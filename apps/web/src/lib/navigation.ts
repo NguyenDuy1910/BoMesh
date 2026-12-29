@@ -23,7 +23,7 @@ import { useSearchParams } from "next/navigation";
 
 import type { Messages, Msg } from "@/i18n/messages";
 import { LATER_PHASE_MODULES } from "@/lib/modules";
-import type { WorkspaceModule, WorkspacePermission } from "@/lib/workspace";
+import type { WorkspaceModule, WorkspaceOffers, WorkspacePermission } from "@/lib/workspace";
 
 /**
  * The information architecture (UX preview `scripts/core/router.js` and
@@ -37,11 +37,14 @@ import type { WorkspaceModule, WorkspacePermission } from "@/lib/workspace";
 export type ShellMode = "auth" | "workspace" | "platform";
 
 /**
- * Where people land (preview `landingRoute()`): Knowledge › Browse, in every workspace — where BoMesh opens (a visitor's
- * preview too), after sign-in, a workspace switch, joining or accepting an invite, and Back to workspace. New chat is the
- * sidebar row below it.
+ * Where people land (preview `landingRoute()`): New chat, in every workspace — where BoMesh opens (a visitor's preview
+ * too), after sign-in, a workspace switch, joining or accepting an invite, and Back to workspace. Knowledge › Browse is
+ * the sidebar row below it.
  */
-export const LANDING_PATH = "/knowledge";
+export const LANDING_PATH = "/chat";
+
+/** Knowledge › Browse: the workspace's knowledge, and where a visitor's address outside the preview (or their search) goes. */
+export const BROWSE_PATH = "/knowledge";
 
 /** The catalog's place names (`m.nav.knowledge`, …): the string entries of `nav`. */
 type PlaceName = { [K in keyof Messages["nav"]]: Messages["nav"][K] extends string ? K : never }[keyof Messages["nav"]];
@@ -216,6 +219,8 @@ export interface NavItem {
   permission?: WorkspacePermission;
   /** Workspace module that must be on. */
   module?: WorkspaceModule;
+  /** Shown only while the workspace has something there for the caller (`WorkspaceOffers`), or to who can set it up. */
+  offer?: keyof WorkspaceOffers;
   badge?: NavBadge;
   /** The badge means something is broken (danger tone). */
   alert?: boolean;
@@ -229,20 +234,21 @@ export interface NavItem {
 export interface NavAccess {
   can: (permission: WorkspacePermission) => boolean;
   hasModule: (module: WorkspaceModule) => boolean;
+  offers: WorkspaceOffers;
   /** Previewing a public workspace without membership: only the preview's pages open (`routeGate`). */
   visitor?: boolean;
 }
 
 /**
  * WORKSPACE: where the organisation's knowledge and work live, filtered by workspace modules. Inbox is the top-row bell.
- * Knowledge comes first (it is where everyone lands); New chat starts a conversation, and the conversations themselves are
- * the sidebar's last group, Recent.
+ * New chat comes first (it is where everyone lands); Knowledge is second; the conversations themselves are the sidebar's
+ * last group, Recent.
  */
 export const MEMBER_NAV: readonly NavItem[] = [
-  { id: "knowledge", label: place("knowledge"), icon: BookOpen, href: "/knowledge", sections: "library", home: place("browse") },
   { id: "chat", label: place("newChat"), icon: MessageSquarePlus, href: "/chat" },
+  { id: "knowledge", label: place("knowledge"), icon: BookOpen, href: "/knowledge", sections: "library", home: place("browse") },
   { id: "work", label: place("work"), icon: Sparkles, href: "/work", module: "work" },
-  { id: "requests", label: place("requests"), icon: ClipboardList, href: "/requests", module: "requests", badge: "requests" },
+  { id: "requests", label: place("requests"), icon: ClipboardList, href: "/requests", module: "requests", offer: "requests", badge: "requests" },
 ];
 
 /**
@@ -251,7 +257,7 @@ export const MEMBER_NAV: readonly NavItem[] = [
  */
 export const YOUR_WORK_NAV: readonly NavItem[] = [
   { id: "projects", label: place("projects"), icon: Folder, href: "/projects" },
-  { id: "spaces", label: place("spaces"), icon: Layers, href: "/spaces", module: "spaces" },
+  { id: "spaces", label: place("spaces"), icon: Layers, href: "/spaces", module: "spaces", offer: "spaces" },
   { id: "contributions", label: place("myContributions"), icon: Upload, href: "/contributions", badge: "contributions" },
 ];
 
@@ -263,26 +269,33 @@ export const MANAGE_NAV: readonly NavItem[] = [
   { id: "overview", label: place("overview"), icon: LayoutDashboard, href: "/overview", permission: "workspaces.getOverview" },
   { id: "people", label: place("people"), icon: Users, href: "/people", permission: "members.create", badge: "people", sections: "people" },
   { id: "assistant", label: place("assistant"), icon: Bot, href: "/assistant", permission: "workspaces.updateAssistant" },
+  { id: "ai-usage", label: place("aiUsage"), icon: ChartColumn, href: "/ai-usage", permission: "workspaces.getAiQuota" },
   { id: "activity", label: place("activity"), icon: Activity, href: "/activity", permission: "auditEvents.list", sections: "activity" },
   { id: "settings", label: place("settings"), icon: Settings, href: "/settings", permission: "workspaces.updateSettings", sections: "settings" },
 ];
 
 /** The platform console (operators): the same shell, a different sidebar. */
 export const PLATFORM_NAV: readonly NavItem[] = [
+  { id: "p-overview", label: place("overview"), icon: LayoutDashboard, href: "/p/overview" },
   { id: "p-workspaces", label: place("workspaces"), icon: Building, href: "/p/workspaces", badge: "platformWorkspaces" },
   { id: "p-users", label: place("users"), icon: Users, href: "/p/users" },
   { id: "p-connectors", label: place("connectors"), icon: Plug, href: "/p/connectors" },
   { id: "p-indexing", label: place("indexing"), icon: Database, href: "/p/indexing", badge: "indexing", alert: true, sections: "indexing" },
-  { id: "p-usage", label: place("usage"), icon: ChartColumn, href: "/p/usage" },
+  { id: "p-usage", label: place("aiUsage"), icon: ChartColumn, href: "/p/usage" },
   { id: "p-audit", label: place("auditLog"), icon: Activity, href: "/p/audit" },
   { id: "p-health", label: place("systemHealth"), icon: Server, href: "/p/health", badge: "health", alert: true },
 ];
 
-export const PLATFORM_CONSOLE: NavItem = { id: "platform", label: place("platformConsole"), icon: Layers, href: "/p/workspaces" };
+export const PLATFORM_CONSOLE: NavItem = { id: "platform", label: place("platformConsole"), icon: Layers, href: "/p/overview" };
 
-/** Whether the caller may open an item. A later-phase module's row stays (as "Coming soon", see `isComingSoon`). */
+/** Whether an item is listed for the caller. A later-phase module's row stays (as "Coming soon", see `isComingSoon`); a
+ *  place with nothing in it for them is left out — its address still opens and says what it is for. */
 export function canSeeNavItem(item: NavItem, access: NavAccess): boolean {
-  return (!item.module || access.hasModule(item.module) || isComingSoon(item)) && (!item.permission || access.can(item.permission));
+  return (
+    (!item.module || access.hasModule(item.module) || isComingSoon(item)) &&
+    (!item.permission || access.can(item.permission)) &&
+    (!item.offer || access.offers[item.offer] || access.can("workspaces.updateSettings"))
+  );
 }
 
 /** The row of a module held back for a later phase (`lib/modules`): shown quieter, with a "Coming soon" tag. */
@@ -341,13 +354,14 @@ export const ROUTES: readonly RouteDef[] = [
   { pattern: "/spaces", title: place("spaces"), mode: "workspace", nav: "spaces", module: "spaces" },
   { pattern: "/space/:id", title: place("space"), mode: "workspace", nav: "spaces", module: "spaces" },
   { pattern: "/work", title: place("work"), mode: "workspace", nav: "work", module: "work", visitor: true },
-  { pattern: "/work/new", title: place("newWork"), mode: "workspace", nav: "work", module: "work" },
   { pattern: "/work/:id", title: place("work"), mode: "workspace", nav: "work", module: "work", bare: true },
   { pattern: "/requests", title: place("requests"), mode: "workspace", nav: "requests", module: "requests", visitor: true },
   { pattern: "/requests/new", title: place("newRequest"), mode: "workspace", nav: "requests", module: "requests" },
   { pattern: "/requests/:id", title: place("request"), mode: "workspace", nav: "requests", module: "requests" },
   // New chat (/chat) starts a conversation; an open one (/chat/:id) is marked in the sidebar's Recent list, not on New chat.
   { pattern: "/chat", title: place("newChat"), mode: "workspace", nav: "chat", bare: true, visitor: true },
+  { pattern: "/samples", title: (m) => m.nav.samples, mode: "workspace", nav: "chat", visitor: true },
+  { pattern: "/samples/:id", title: (m) => m.nav.samples, mode: "workspace", nav: "chat", bare: true, visitor: true },
   { pattern: "/chat/:id", title: place("conversation"), mode: "workspace", nav: "conversation", bare: true },
   { pattern: "/search", title: place("search"), mode: "workspace" },
   { pattern: "/knowledge", title: place("knowledge"), mode: "workspace", nav: "knowledge", visitor: true },
@@ -359,13 +373,15 @@ export const ROUTES: readonly RouteDef[] = [
   { pattern: "/studio/collections/:id", title: place("collection"), mode: "workspace", nav: "studio" },
   { pattern: "/people", title: place("people"), mode: "workspace", nav: "people", permission: "members.create" },
   { pattern: "/assistant", title: place("assistant"), mode: "workspace", nav: "assistant", permission: "workspaces.updateAssistant" },
+  { pattern: "/ai-usage", title: place("aiUsage"), mode: "workspace", nav: "ai-usage", permission: "workspaces.getAiQuota" },
   { pattern: "/activity", title: place("activity"), mode: "workspace", nav: "activity", permission: "auditEvents.list" },
   { pattern: "/settings", title: place("settings"), mode: "workspace", nav: "settings", permission: "workspaces.updateSettings" },
+  { pattern: "/p/overview", title: place("overview"), mode: "platform", nav: "p-overview" },
   { pattern: "/p/workspaces", title: place("workspaces"), mode: "platform", nav: "p-workspaces" },
   { pattern: "/p/users", title: place("users"), mode: "platform", nav: "p-users" },
   { pattern: "/p/connectors", title: place("connectors"), mode: "platform", nav: "p-connectors" },
   { pattern: "/p/indexing", title: place("indexing"), mode: "platform", nav: "p-indexing" },
-  { pattern: "/p/usage", title: place("usage"), mode: "platform", nav: "p-usage" },
+  { pattern: "/p/usage", title: place("aiUsage"), mode: "platform", nav: "p-usage" },
   { pattern: "/p/audit", title: place("auditLog"), mode: "platform", nav: "p-audit" },
   { pattern: "/p/health", title: place("systemHealth"), mode: "platform", nav: "p-health" },
 ];
@@ -419,7 +435,7 @@ export function visitorAddress(pathname: string, query: URLSearchParams): { to: 
   const route = matchRoute(path);
   const words = path === "/knowledge" || path === "/search" ? (query.get("q") ?? "").trim() : "";
   if (route.mode !== "workspace" || (route.visitor && !words)) return null;
-  let to = VISITOR_BASE.find(([re]) => re.test(path))?.[1] ?? LANDING_PATH;
+  let to = VISITOR_BASE.find(([re]) => re.test(path))?.[1] ?? BROWSE_PATH;
   if (path === "/knowledge") {
     const rest = new URLSearchParams([...query].filter(([k, v]) => k !== "q" && v)).toString();
     if (rest) to += `?${rest}`;

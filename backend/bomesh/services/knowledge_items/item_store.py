@@ -83,7 +83,7 @@ PURPOSE_ATTACHMENT = "conversation_attachment"
 
 #: Exports a revision that reuses another revision's content takes over: they
 #: describe products of the bytes (``bomesh.storage.keys`` derived keys).
-_CONTENT_EXPORTS = ("representation", "representation_failure", "cover")
+_CONTENT_EXPORTS = ("representation", "representation_failure", "cover", "outline")
 #: The read-only ``Item`` views of ``ItemIndexState`` that ``set_index_state`` writes.
 _INDEX_VIEWS = frozenset({"index_status", "processed_version", "indexed_revision_number"})
 
@@ -99,6 +99,11 @@ def personal_collection_id(workspace_id: UUID, user_id: UUID) -> UUID:
 def artifact_collection_id(workspace_id: UUID, user_id: UUID) -> UUID:
     """The stable ID of a member's hidden ``conversation_artifacts`` collection."""
     return uuid5(NAMESPACE_URL, f"{_NS}:artifact-collection:{workspace_id}:{user_id}")
+
+
+def artifact_copy_id(workspace_id: UUID, artifact_id: UUID) -> UUID:
+    """The stable ID of an artifact's copy in its owner's My files (``item_model.md`` §4.5)."""
+    return uuid5(NAMESPACE_URL, f"{_NS}:artifact-copy:{workspace_id}:{artifact_id}")
 
 
 def item_content_key(item: Item) -> str:
@@ -1131,6 +1136,7 @@ __all__ = [
     "Cohort",
     "ItemService",
     "artifact_collection_id",
+    "artifact_copy_id",
     "catalog_visibility",
     "collection_subtree",
     "descendants",

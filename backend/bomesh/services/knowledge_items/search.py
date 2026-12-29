@@ -6,9 +6,11 @@ every hit is then re-checked in PostgreSQL before any text is returned
 (``item_model.md`` §4.10, invariant 7).
 
 Facets: the value and interval facets of one request are counted by one
-grouped statement; concept, collection (``ancestors``) and space facets have
-their own. A facet that can only count what the search matched is empty,
-without a statement, when the search matched nothing.
+grouped statement; concept, collection (``ancestors``), space, uncertainty and
+assessment-flag facets by one more, a branch each, over the request's
+documents materialized once when several branches count them. A facet that
+can only count what the search matched is empty, without a statement, when
+the search matched nothing.
 
 A text query is also read against the published taxonomy
 (:mod:`bomesh.services.taxonomy.ranking`): the concepts it names boost the
@@ -26,7 +28,20 @@ from dataclasses import dataclass, replace
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Text, and_, case, cast, func, or_, select, true, tuple_
+from sqlalchemy import (
+    Text,
+    and_,
+    case,
+    cast,
+    func,
+    literal,
+    null,
+    or_,
+    select,
+    true,
+    tuple_,
+    union_all,
+)
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -51,6 +66,7 @@ from bomesh.iam.authorizer import WorkspaceAccess, WorkspaceRef, permission_deni
 from bomesh.iam.visibility import ItemVisibility, governing_collection_id
 from bomesh.knowledge import Evidence, ItemKnowledgeRetriever
 from bomesh.request_timing import stage
+from bomesh.services.ai_usage.metering import ai_usage_scope
 from bomesh.services.kernel.context import RequestContext
 from bomesh.services.knowledge_items.item_store import catalog_visibility
 from bomesh.services.knowledge_items.queries import (
@@ -221,9 +237,13 @@ class ItemSearchService:
         reading: _Reading | None = None
         hits: dict[UUID, _Hit] | None = None
         if query:
-            hits, reading = await self._hits(
-                workspace_id, visibility, query, plan if plan is not None and plan.active else None
-            )
+            with ai_usage_scope(tenant_id=workspace_id, user_id=ctx.user_id, purpose="search"):
+                hits, reading = await self._hits(
+                    workspace_id,
+                    visibility,
+                    query,
+                    plan if plan is not None and plan.active else None,
+                )
         if hits is not None and excluded is not None:
             hits.pop(excluded, None)
         # A text search without hits matches nothing, whatever the filters say.
@@ -469,9 +489,19 @@ class ItemSearchService:
         A facet over the search's own filter counts nothing when the search
         matched nothing; with an empty scope (a text search without hits)
         every facet does. No statement runs for those.
+
+        Concept, collection, space, uncertainty and assessment-flag facets are one
+        more statement, a branch each (concept facets over the same documents and
+        label state share their counts). When several branches count over the
+        request's own filter, its documents are a ``MATERIALIZED`` CTE: the
+        visibility rule is evaluated once for all of them.
         """
         values: dict[int, tuple[FacetValue, ...]] = {}
         grouped: list[tuple[int, FacetRequest]] = []
+        #: ``(state, None)`` batches the facets over the request's filter;
+        #: ``(state, position)`` holds a facet with its own filter, alone.
+        concept_batches: dict[tuple[str, int | None], list[tuple[int, FacetRequest]]] = {}
+        others: list[tuple[int, FacetRequest]] = []
         for position, facet in enumerate(request.facets):
             if (
                 scope_empty
@@ -481,29 +511,55 @@ class ItemSearchService:
                 values[position] = _empty_values(facet)
             elif facet.field in _SCALAR_FACETS or facet.field in _INTERVAL_FACETS:
                 grouped.append((position, facet))
+            elif facet.field in _CONCEPT_FACETS:
+                key = (_CONCEPT_FACETS[facet.field], None if facet.matches_request else position)
+                concept_batches.setdefault(key, []).append((position, facet))
             else:
-                matching = select(Item.id).where(scope, facet.where).subquery()
-                limit = facet.limit or DEFAULT_FACET_LIMIT
-                values[position] = (
-                    await self._concept_facet(
-                        session,
-                        workspace_id,
-                        matching,
-                        limit,
-                        state=_CONCEPT_FACETS[facet.field],
-                        schemes=facet.prefixes,
+                others.append((position, facet))
+        over_request = sum(1 for _, alone in concept_batches if alone is None) + sum(
+            1 for _, facet in others if facet.matches_request
+        )
+        request_matching = select(Item.id).where(scope, request.where)
+        request_documents = (
+            request_matching.cte("request_documents").prefix_with("MATERIALIZED")
+            if over_request > 1
+            else request_matching.subquery("request_documents")
+        )
+
+        def matching(facet: FacetRequest) -> Any:
+            if facet.matches_request:
+                return request_documents
+            return select(Item.id).where(scope, facet.where).subquery()
+
+        branches: list[Any] = []
+        for (state, _), batch in concept_batches.items():
+            branches.extend(
+                self._concept_branches(workspace_id, matching(batch[0][1]), state, batch)
+            )
+        editable = sorted(visibility.editable)
+        for position, facet in others:
+            documents = matching(facet)
+            limit = facet.limit or DEFAULT_FACET_LIMIT
+            if facet.field == "document.uncertainSchemes":
+                branches.append(self._uncertain_branch(position, workspace_id, documents, limit))
+            elif facet.field == ASSESSMENT_FLAGS_FACET:
+                # ``document.assessment`` is the editors': nothing to count without an edit grant.
+                if editable:
+                    branches.append(
+                        self._assessment_flag_branch(position, editable, documents, limit)
                     )
-                    if facet.field in _CONCEPT_FACETS
-                    else await self._uncertain_facet(session, workspace_id, matching, limit)
-                    if facet.field == "document.uncertainSchemes"
-                    else await self._assessment_flag_facet(session, visibility, matching, limit)
-                    if facet.field == ASSESSMENT_FLAGS_FACET
-                    else await self._space_facet(session, workspace_id, matching, limit)
-                    if facet.field == "spaces"
-                    else await self._ancestor_facet(
-                        session, workspace_id, visibility, matching, limit
-                    )
-                )
+            elif facet.field == "spaces":
+                branches.append(self._space_branch(position, workspace_id, documents, limit))
+            else:
+                branches.append(self._ancestor_branch(position, visibility, documents, limit))
+        values.update(
+            await self._facet_values(
+                session,
+                [position for batch in concept_batches.values() for position, _ in batch]
+                + [position for position, _ in others],
+                branches,
+            )
+        )
         if grouped:
             values.update(
                 await self._grouped_facets(session, workspace_id, scope, request.where, grouped)
@@ -661,27 +717,46 @@ class ItemSearchService:
         results.update({p: tuple(entries) for p, entries in values.items()})
         return results
 
-    async def _concept_facet(
-        self,
-        session: AsyncSession,
+    @staticmethod
+    async def _facet_values(
+        session: AsyncSession, positions: Sequence[int], branches: Sequence[Any]
+    ) -> dict[int, tuple[FacetValue, ...]]:
+        """Run facet branches (:func:`_ranked`) as one statement; values by request position."""
+        values: dict[int, list[FacetValue]] = {position: [] for position in positions}
+        if branches:
+            ranked = union_all(*branches).subquery("facet_values")
+            rows = await session.execute(
+                select(
+                    ranked.c.position, ranked.c.value, ranked.c.display_name, ranked.c.documents
+                ).order_by(ranked.c.position, ranked.c.rank)
+            )
+            for position, value, display_name, count in rows.tuples():
+                values[position].append(
+                    FacetValue(value=value, display_name=display_name, document_count=int(count))
+                )
+        return {position: tuple(entries) for position, entries in values.items()}
+
+    @staticmethod
+    def _concept_branches(
         workspace_id: UUID,
         matching: Any,
-        limit: int,
-        *,
         state: str,
-        schemes: Sequence[str],
-    ) -> tuple[FacetValue, ...]:
-        """Counts per concept, hierarchical like the ``document.concepts:`` filter: a concept
-        counts the documents labeled (in ``state``) with it or any concept below it, each
-        once however many labels or parents lead there (poly-hierarchy). ``schemes``
-        (``FacetKey.prefixes``) keeps those schemes' concepts; none = every classification
-        scheme. Values are ``{scheme}/{notation}`` with the current prefLabel."""
+        facets: Sequence[tuple[int, FacetRequest]],
+    ) -> list[Any]:
+        """Concept facets over the same documents and label ``state``: counts per concept,
+        hierarchical like the ``document.concepts:`` filter: a concept counts the documents
+        labeled (in ``state``) with it or any concept below it, each once however many
+        labels or parents lead there (poly-hierarchy). The counts are computed once; each
+        facet keeps its ``limit`` largest concepts of its schemes (``FacetKey.prefixes``;
+        none = every classification scheme). Values are ``{scheme}/{notation}`` with the
+        current prefLabel."""
+        batch = facets[0][0]
         pairs = (
             select(ItemConcept.item_id, ConceptClosure.ancestor_id)
             .join(ConceptClosure, ConceptClosure.descendant_id == ItemConcept.concept_id)
             .where(ItemConcept.item_id.in_(select(matching.c.id)), ItemConcept.state == state)
             .distinct()
-            .subquery("facet_concepts")
+            .subquery(f"facet_concepts_{batch}")
         )
         # Counted per concept before concepts are joined: the visibility filter's row
         # estimate is unreliable (computed states), and joining every concept against
@@ -689,40 +764,41 @@ class ItemSearchService:
         counts = (
             select(pairs.c.ancestor_id, func.count().label("documents"))
             .group_by(pairs.c.ancestor_id)
-            .subquery("facet_counts")
+            .cte(f"facet_counts_{batch}")
         )
-        rows = await session.execute(
-            select(ConceptScheme.code, Concept.notation, preferred_label(Concept.id), counts.c.documents)
+        return [
+            select(
+                *_ranked(
+                    position,
+                    ConceptScheme.code + "/" + Concept.notation,
+                    func.coalesce(func.nullif(preferred_label(Concept.id), ""), Concept.notation),
+                    counts.c.documents,
+                    (counts.c.documents.desc(), ConceptScheme.code, Concept.notation),
+                )
+            )
             .select_from(counts)
             .join(Concept, Concept.id == counts.c.ancestor_id)
             .join(ConceptScheme, ConceptScheme.id == Concept.scheme_id)
             .where(
                 ConceptScheme.tenant_id == workspace_id,
                 ConceptScheme.deleted_at.is_(None),
-                ConceptScheme.code.in_(list(schemes))
-                if schemes
+                ConceptScheme.code.in_(list(facet.prefixes))
+                if facet.prefixes
                 else ConceptScheme.purpose == "classification",
             )
             .order_by(counts.c.documents.desc(), ConceptScheme.code, Concept.notation)
-            .limit(limit)
-        )
-        return tuple(
-            FacetValue(
-                value=f"{scheme}/{notation}",
-                display_name=display_name or notation,
-                document_count=int(count),
-            )
-            for scheme, notation, display_name, count in rows.tuples()
-        )
+            .limit(facet.limit or DEFAULT_FACET_LIMIT)
+            for position, facet in facets
+        ]
 
-    async def _uncertain_facet(
-        self, session: AsyncSession, workspace_id: UUID, matching: Any, limit: int
-    ) -> tuple[FacetValue, ...]:
+    @staticmethod
+    def _uncertain_branch(position: int, workspace_id: UUID, matching: Any, limit: int) -> Any:
         """Counts per scheme of the documents the classifier left uncertain in it (the
         ``document.uncertainSchemes:`` filter); values are scheme codes with their names."""
         documents = func.count()
-        rows = await session.execute(
-            select(ConceptScheme.code, ConceptScheme.scheme_name, documents)
+        order = (documents.desc(), ConceptScheme.code)
+        return (
+            select(*_ranked(position, ConceptScheme.code, ConceptScheme.scheme_name, documents, order))
             .join(ItemClassification, ItemClassification.scheme_id == ConceptScheme.id)
             .where(
                 ItemClassification.item_id.in_(select(matching.c.id)),
@@ -731,23 +807,17 @@ class ItemSearchService:
                 ConceptScheme.deleted_at.is_(None),
             )
             .group_by(ConceptScheme.id, ConceptScheme.code, ConceptScheme.scheme_name)
-            .order_by(documents.desc(), ConceptScheme.code)
+            .order_by(*order)
             .limit(limit)
         )
-        return tuple(
-            FacetValue(value=code, display_name=name, document_count=int(count))
-            for code, name, count in rows.tuples()
-        )
 
-    async def _assessment_flag_facet(
-        self, session: AsyncSession, visibility: ItemVisibility, matching: Any, limit: int
-    ) -> tuple[FacetValue, ...]:
+    @staticmethod
+    def _assessment_flag_branch(
+        position: int, editable: Sequence[UUID], matching: Any, limit: int
+    ) -> Any:
         """Counts per value-assessment flag (the ``document.assessment.flags:`` filter) of
         the documents the caller edits (``document.assessment`` is the editors');
         values are the UPPER_SNAKE flags."""
-        editable = list(visibility.editable)
-        if not editable:
-            return ()
         flagged = (
             select(
                 DocumentProfile.item_id,
@@ -761,66 +831,58 @@ class ItemSearchService:
                     governing_collection_id(Item, live=True).in_(editable),
                 ),
             )
-            .subquery("flagged")
+            .subquery(f"flagged_{position}")
         )
         documents = func.count(func.distinct(flagged.c.item_id))
-        rows = await session.execute(
-            select(func.upper(flagged.c.flag), documents)
+        order = (documents.desc(), flagged.c.flag)
+        return (
+            select(*_ranked(position, func.upper(flagged.c.flag), null(), documents, order))
             .group_by(flagged.c.flag)
-            .order_by(documents.desc(), flagged.c.flag)
+            .order_by(*order)
             .limit(limit)
         )
-        return tuple(
-            FacetValue(value=value, display_name=None, document_count=int(count))
-            for value, count in rows.tuples()
-        )
 
-    async def _ancestor_facet(
-        self,
-        session: AsyncSession,
-        workspace_id: UUID,
-        visibility: ItemVisibility,
-        matching: Any,
-        limit: int,
-    ) -> tuple[FacetValue, ...]:
-        """Counts per readable ancestor collection (the ``Item.ancestors`` truncation)."""
+    @staticmethod
+    def _ancestor_branch(
+        position: int, visibility: ItemVisibility, matching: Any, limit: int
+    ) -> Any:
+        """Counts per readable ancestor collection (the ``Item.ancestors`` truncation).
+        Counted per ancestor before collections are joined (the walk's row estimate is
+        unreliable; joining collections against the uncounted walk became a nested loop)."""
         seed = select(Item.id.label("document_id"), Item.parent_item_id.label("ancestor_id")).where(
             Item.id.in_(select(matching.c.id))
-        ).cte("facet_ancestors", recursive=True)
-        parent = Item.__table__.alias("facet_parent")
+        ).cte(f"facet_ancestors_{position}", recursive=True)
+        parent = Item.__table__.alias(f"facet_parent_{position}")
         tree = seed.union_all(
             select(seed.c.document_id, parent.c.parent_item_id).where(
                 parent.c.id == seed.c.ancestor_id, parent.c.parent_item_id.is_not(None)
             )
         )
-        rows = await session.execute(
-            select(Item.id, Item.item_name, func.count(func.distinct(tree.c.document_id)))
-            .join(tree, tree.c.ancestor_id == Item.id)
+        counts = (
+            select(tree.c.ancestor_id, func.count(func.distinct(tree.c.document_id)).label("documents"))
+            .group_by(tree.c.ancestor_id)
+            .subquery(f"facet_ancestor_counts_{position}")
+        )
+        order = (counts.c.documents.desc(), Item.item_name)
+        return (
+            select(*_ranked(position, Item.id, Item.item_name, counts.c.documents, order))
+            .select_from(counts)
+            .join(Item, Item.id == counts.c.ancestor_id)
             .where(Item.item_kind == "collection", Item.id.in_(visibility.readable))
-            .group_by(Item.id, Item.item_name)
-            .order_by(func.count(func.distinct(tree.c.document_id)).desc(), Item.item_name)
+            .order_by(*order)
             .limit(limit)
         )
-        return tuple(
-            FacetValue(
-                value=str(identifier),
-                display_name=name,
-                document_count=int(count),
-            )
-            for identifier, name, count in rows
-        )
 
-    async def _space_facet(
-        self, session: AsyncSession, workspace_id: UUID, matching: Any, limit: int
-    ) -> tuple[FacetValue, ...]:
+    @staticmethod
+    def _space_branch(position: int, workspace_id: UUID, matching: Any, limit: int) -> Any:
         """Counts per live space whose materials hold the document: pinned itself or under
         a pinned collection (the ``spaces:`` filter). Each document's live self-and-ancestor
         chain is joined to ``space_materials (item_id)``."""
         seed = select(Item.id.label("document_id"), Item.id.label("holder_id")).where(
             Item.id.in_(select(matching.c.id))
-        ).cte("facet_space_chain", recursive=True)
-        holder = Item.__table__.alias("facet_holder")
-        parent = Item.__table__.alias("facet_holder_parent")
+        ).cte(f"facet_space_chain_{position}", recursive=True)
+        holder = Item.__table__.alias(f"facet_holder_{position}")
+        parent = Item.__table__.alias(f"facet_holder_parent_{position}")
         chain = seed.union_all(
             select(seed.c.document_id, parent.c.id).where(
                 holder.c.id == seed.c.holder_id,
@@ -829,19 +891,30 @@ class ItemSearchService:
             )
         )
         documents = func.count(func.distinct(chain.c.document_id))
-        rows = await session.execute(
-            select(Space.code, Space.space_name, documents)
+        order = (documents.desc(), Space.code)
+        return (
+            select(*_ranked(position, Space.code, Space.space_name, documents, order))
             .join(SpaceMaterial, SpaceMaterial.space_id == Space.id)
             .join(chain, chain.c.holder_id == SpaceMaterial.item_id)
             .where(Space.tenant_id == workspace_id, Space.deleted_at.is_(None))
             .group_by(Space.id, Space.code, Space.space_name)
-            .order_by(documents.desc(), Space.code)
+            .order_by(*order)
             .limit(limit)
         )
-        return tuple(
-            FacetValue(value=code, display_name=name, document_count=int(count))
-            for code, name, count in rows
-        )
+
+
+def _ranked(
+    position: int, value: Any, display_name: Any, documents: Any, order: Sequence[Any]
+) -> list[Any]:
+    """The columns of one facet branch: its request position, value, display name, count
+    and rank in its own ``order`` (branches of one statement keep their order by it)."""
+    return [
+        literal(position).label("position"),
+        cast(value, Text).label("value"),
+        cast(display_name, Text).label("display_name"),
+        documents.label("documents"),
+        func.row_number().over(order_by=order).label("rank"),
+    ]
 
 
 def _within(column: Any, interval: Interval) -> Any:

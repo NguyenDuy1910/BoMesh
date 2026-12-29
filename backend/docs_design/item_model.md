@@ -169,12 +169,61 @@ created with the membership; `Member.personalCollection` names it. Conversation
 attachments live there with `purpose CONVERSATION_ATTACHMENT`. Tenant-wide
 roles keep reading it, as today (`services/knowledge_items/item_store.py`).
 
-**4.5 Artifacts stay an Assistant resource.** They already reuse the Item row
-and revision table for storage and previews; exposing them through `items`
-too would give one row two public resources. The items API, search and
-ingestion exclude the hidden Collection of `item_type`
-`conversation_artifacts`. Publishing
-an artifact creates a new Document Item in a collection (`items.create`).
+**4.5 Artifacts stay an Assistant resource; their owner's My files holds a
+copy.** They already reuse the Item row and revision table for storage and
+previews; exposing them through `items` too would give one row two public
+resources. The items API, search and ingestion exclude the hidden Collection
+of `item_type` `conversation_artifacts`. Publishing an artifact creates a new
+Document Item in a collection (`items.create`).
+
+Everything a member uploads or the assistant makes for them is in their My
+files, so every artifact (kinds `FILE`, `DRAFT` — student reports included —
+`STUDY_GUIDE`, `QUIZ`, `EVIDENCE_REVIEW`) also has a *copy*: an ordinary
+KNOWLEDGE Document in the owner's PERSONAL collection (only the owner's, even
+for `audience SPACE`), the member's file from then on.
+
+- Identity: the copy's ID is derived from the artifact
+  (`artifact_copy_id(workspace, artifact)`, uuid5 like
+  `personal_collection_id`), so no column links them and every sync is
+  idempotent. Each copy revision records the artifact revision number it was
+  made from in `item_revisions.external_version` (a source's version, which
+  the artifact is here). No schema change.
+- Content: what the owner would download, rendered as the owner reads the
+  artifact then. A `FILE` reuses its revision (`content_id`, no object copy,
+  as publishing does); a `DRAFT`, `STUDY_GUIDE` or `QUIZ` is its DOCX export
+  (a report in its academic layout, as ExportArtifact makes it); an
+  `EVIDENCE_REVIEW` its Markdown. An export is new derived content with its
+  own `content_id`. A `FILE` My files refuses as KNOWLEDGE (image, ZIP) gets
+  no copy. Display name: the artifact's title when the copy is created;
+  later renames on either side are independent.
+- When: the first complete revision creates the copy — the generation
+  operation completed, or the agent wrote a FILE — and each newer artifact
+  revision (assistant, edit, rollback, deleted newest edit) appends one copy
+  revision. A person's edits sync after 30 quiet seconds, a newer edit
+  restarting the wait, so an autosave burst is one revision. The API process
+  schedules syncs after the artifact's commit (the artifact engine's
+  background tasks, turned on at startup); a sync never fails the artifact
+  write: an artifact that is generating, failed or deleted, whose owner left
+  the workspace or cannot read every source now, or a storage error, leaves
+  the copy at its last revision (logged), and the next revision tries again.
+  Syncs pending when the API stops are dropped; `python -m script.artifact_copies
+  <workspace> [--member <user>]` catches up (idempotent).
+- Lifecycle: the copy is `PUBLISHED` in My files and waits `PENDING` like an
+  upload; nothing processes it until its owner does. Deleting the copy is
+  final: later revisions never recreate it (the tombstoned row keeps the ID
+  taken). Deleting the artifact keeps the copy — it is the member's file;
+  the artifact's undo window does not reach into My files.
+- Retrieval: a processed copy feeds retrieval for its owner like any
+  personal document, so a later answer may cite what the assistant wrote.
+  Accepted explicitly, unmarked: the member processes the copy themselves,
+  a citation of it names a PERSONAL document (`document.collectionKind`) the
+  owner sees as their own file, and no other member retrieves it.
+
+Rejected: an `artifacts.library_item_id` column (the derived ID already names
+the copy; a column would be kept equal by hand); exposing the artifact's own
+Item in My files (one row, two resources); a shortcut (shortcuts show
+Documents of the tree, and the artifact Item is hidden); a durable queue or a
+worker job (copies are idempotent and caught up by the script).
 
 **4.6 Publication is a placement fact plus one flag.** A document is visible
 to the readers of its governing collection when it is `PUBLISHED`; editors
@@ -481,6 +530,8 @@ closure (facets over thousands of hits).
 | 54 | `document_profiles` value assessment: `assessment_verdict` (`ok`/`review`/`reject`), `assessment_value` (`high`/`medium`/`low`/`none`, NULL without a model answer), `assessment_flags text[]`, `assessment jsonb` (`reasons`, `evidence`, `duplicates`, `model`, `prompt_version`), `assessment_revision`, `content_simhash bigint`, acknowledgement `assessment_acknowledged_revision`, `assessment_acknowledged_by_user_id`, `assessment_acknowledged_at`, `assessment_note varchar(500)`; indexes `(assessment_verdict, item_id)` and GIN `assessment_flags` (none on `content_simhash`: a Hamming test needs a scan of the tenant's assessed profiles) | personal-data lists, junk, test files and copies were published and embedded like knowledge; nothing stored a value judgement a publish could be gated on, filtered or acknowledged | a separate `document_assessments` table (1:1 with the profile, written by the same CLASSIFYING step: one more join on every filter); `item_classifications` rows (per scheme, not per document); `qualityIssues` only (no verdict, no acknowledgement); everything in one JSON column (the verdict and flags are filtered and faceted) | nullable columns, `assessment_flags` default `{}`; existing documents get an assessment at their next analysis | `document.assessment`, filters `document.assessment.*`, facet `document.assessment.flags`, PublishItem/ApproveContribution `acknowledgeAssessment`, `assessmentNote`, reason `ASSESSMENT_REVIEW_REQUIRED` |
 | 55 | `ingestion_runs.trigger_type` `publish` | publishing must start indexing without a person creating a run, and many single publications must not create many runs | index in the publish request (a long model and embedding call inside an API transaction); a run per publication (thousands of one-document runs); a separate queue table (a second run lifecycle) | extended value list; a publication appends to the tenant's queued `publish` run (≤ 1000 items) | `IngestionRun.trigger` PUBLISH (output only) |
 | 56 | `message_citations.markers int[]` | every marker of one document showed the same number and opened its first stored passage: which passage a `[n]` stood for was in the stream's annotations only, so after a reload a chip in a table row opened another row | the reader-facing number per passage (breaks one number per document); character offsets in a JSON column (no typed array, same content); recompute from the text (a marker shows a document, not a passage) | `{}` default (answers stored before keep opening their document) | `Citation.markers` (output only, message citations) |
+| 57 | `item_revisions.exports.outline` (artifacts: a quiz's question count and topics; a report's cover title, type label and chapter count) | a list of work showed only names, and quizzes made from one document share theirs: nothing told them apart without reading every text | read each text while listing (an object read per row); columns on `artifacts` (facts of a revision's content, stale after a rollback); the text cover's first lines (no count, a report's are raw header lines) | a key in an existing JSON column, written with the revision and taken over by a revision that reuses its content | `Artifact.outline` (output only) |
+| 58 | `artifacts.quiz_draft jsonb` (a quiz's questions while they are written: request, planned parts, one entry per question with its state) | a quiz existed only once every question was written and checked: its owner waited without seeing one, could change nothing, and a run that was stopped or lost its server lost all of it | a revision per question (partial quizzes would be readable, takeable and in the history, and every list would see a revision that is not the quiz); a `quiz_questions` table (no identity or lifecycle beyond its artifact, never filtered, always read and written whole under the artifact's row lock, gone once the quiz is stored); the operation's in-memory activity log (lost with the process, and an operation is not what goes on after a stop); the object store (no lock with the owner's edits) | one nullable column, NULL for every existing row; CHECK only for kind quiz | `Artifact.quizDraft`, EditQuizQuestion, RewriteQuizQuestion |
 
 No item column is a JSON document: every attribute is a typed column, the
 provider facts of a synced Document live in `external_resources.provider_data`
@@ -512,8 +563,9 @@ resource persistence".
    quality issues) and `ancestors` (field and facet) are shown only for items
    the caller can read.
 5. References (item shortcuts, saved, recent, space materials, home, featured,
-   shares, citations in shared conversations and artifacts) never grant access; every read re-checks 3
-   and an unreadable referenced item answers exactly like an absent one.
+   shares, citations in artifacts) never grant access; every read re-checks 3
+   and an unreadable referenced item answers exactly like an absent one. A link
+   to a conversation or an artifact (invariant 13) shows no Item.
 6. A move that changes the governing boundary requires `items.setIamPolicy`
    on the source boundary as well as `items.create` on the destination. A
    subtree delete/undelete requires `items.delete`/`items.undelete` on every
@@ -545,6 +597,13 @@ resource persistence".
     applies). Nothing else of an Item — content, preview, revisions,
     snippets, references, Get — reaches a visitor; a filter naming an item
     outside that catalog is PERMISSION_DENIED.
+13. A link to a conversation or an artifact (`api_design.md` §4) is read by
+    people who hold no grant here, so it is filtered for the workspace: what
+    was written from a document, and that document's name, may be shown only
+    while the document is live and in the creator's own personal collection or
+    readable through the `all_members` grants alone. An artifact of the creator
+    (and its My-files copy) counts as the documents it was made from. Checked in
+    PostgreSQL on every read; the document itself is never served.
 
 ## 7. Workflows
 
@@ -741,3 +800,7 @@ document resources; document status → `contentState`; processing state →
    Confirm this is acceptable for "My files" privacy.
 2. **No batch move/delete.** Bulk actions issue one call per item; add
    `items:batchMove` only if latency becomes a problem.
+3. **Assistant-written copies in My files** (4.5). Once processed, a copy can
+   be cited in its owner's later answers as their own file; tenant admins
+   (risk 1) read it as they read any personal document. Accepted; revisit
+   with a marker if answers must tell assistant-written files apart.

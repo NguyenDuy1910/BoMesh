@@ -21,9 +21,11 @@ sys.path.insert(0, str(_TESTS_ROOT.parent / "backend"))
 from PIL import Image
 
 from bomesh.agent import (
+    ListedResource,
     ResolvedStepSettings,
     ResourceListing,
     ResourceRef,
+    ResourceText,
     TextInput,
     TurnContext,
     TurnEnvironmentSnapshot,
@@ -103,13 +105,18 @@ class FakeSandbox:
 class FakeResolver:
     def __init__(self) -> None:
         self.materialized: list[ResourceRef] = []
-        self.entries: tuple[ResourceRef, ...] = ()
+        self.entries: tuple[ListedResource, ...] = ()
+        self.lines: tuple[str, ...] | None = None
 
     async def inspect(self, resource: ResourceRef) -> dict[str, object]:
         return {"id": resource.id, "name": resource.name}
 
-    async def read(self, resource: ResourceRef, *, max_characters: int) -> str:
-        return f"text of {resource.name}"
+    async def read(
+        self, resource: ResourceRef, *, offset: int, limit: int | None, max_characters: int
+    ) -> ResourceText:
+        lines = self.lines or (f"text of {resource.name}",)
+        shown = lines[offset - 1 : None if limit is None else offset - 1 + limit]
+        return ResourceText("\n".join(shown), offset, offset - 1 + len(shown), len(lines))
 
     async def materialize(self, resource: ResourceRef) -> tuple[InputImage, ...]:
         self.materialized.append(resource)
@@ -383,6 +390,41 @@ async def test_items_keep_text_reads_and_images_become_image_content(sandbox: Fa
 
 
 @pytest.mark.asyncio
+async def test_a_document_is_read_on_to_its_end(sandbox: FakeSandbox) -> None:
+    document = ResourceRef(id="file-1", name="notes.docx", mime_type="text/plain")
+    harness = Harness(sandbox, resources=(document,))
+    harness.resolver.lines = ("one", "two", "three")
+
+    first = await harness.call(ReadResource(), resource_id="file-1", limit=2)
+    last = await harness.call(ReadResource(), resource_id="file-1", offset=3)
+    past = await harness.call(ReadResource(), resource_id="file-1", offset=4)
+    refused = await harness.call(ReadResource(), resource_id="file-1", offset=0)
+
+    assert first.content == "notes.docx, lines 1-2 of 3:\n\none\ntwo\n\nNot the end: read it again with offset 3."
+    assert last.content == "notes.docx, lines 3-3 of 3:\n\nthree"
+    assert past.content == "notes.docx ends at line 3."
+    assert refused.metadata["outcome"] == "invalid_input"
+
+
+@pytest.mark.asyncio
+async def test_a_name_or_an_id_copied_wrong_names_the_one_document_it_can_mean(sandbox: FakeSandbox) -> None:
+    routing = ResourceRef(id="8f14d5f1-7445-551c-a8ed-50c55cdab120", name="Routing", mime_type="application/pdf")
+    twins = tuple(
+        ResourceRef(id=f"25ec560c-0e25-4f62-917e-c65a053a830{end}", name=f"Twin {end}", mime_type="application/pdf")
+        for end in "ab"
+    )
+    harness = Harness(sandbox, resources=(routing, *twins))
+
+    near = await harness.call(ReadResource(), resource_id="8f14d5f1-7445-551f-a8ed-50c55cdab120")
+    named = await harness.call(ReadResource(), resource_id="Routing")
+    ambiguous = await harness.call(ReadResource(), resource_id="25ec560c-0e25-4f62-917e-c65a053a830f")
+    unknown = await harness.call(ReadResource(), resource_id="99999999-7445-551c-a8ed-50c55cdab120")
+
+    assert near.content == named.content == "text of Routing"
+    assert [refused.metadata["outcome"] for refused in (ambiguous, unknown)] == ["not_found", "not_found"]
+
+
+@pytest.mark.asyncio
 async def test_a_found_documents_collection_lists_every_document_as_a_resource(sandbox: FakeSandbox) -> None:
     # Search found one plan; its collection holds three. Listing the collection makes
     # every plan a resource of the turn, so each can be read or copied into the sandbox.
@@ -394,8 +436,14 @@ async def test_a_found_documents_collection_lists_every_document_as_a_resource(s
     harness = Harness(sandbox)
     harness.turn.add_found_resources([found])
     harness.resources = harness.turn.resources
-    harness.resolver.entries = tuple(
-        ResourceRef(id=f"plan-{letter}", name=f"Plan {letter}", mime_type="application/pdf") for letter in "ABC"
+    harness.resolver.entries = (
+        *(
+            ListedResource(ResourceRef(id=f"plan-{letter}", name=f"Plan {letter}", mime_type="application/pdf"), "pdf")
+            for letter in "AB"
+        ),
+        ListedResource(
+            ResourceRef(id="plan-C", name="Plan C", mime_type="application/pdf"), "pdf", copies=2, made_by_assistant=True
+        ),
     )
 
     assert [(r.id, r.is_collection) for r in harness.turn.resources] == [
@@ -404,9 +452,11 @@ async def test_a_found_documents_collection_lists_every_document_as_a_resource(s
     first = await harness.call(ReadResource(), resource_id="col-1", limit=2)
     rest = await harness.call(ReadResource(), resource_id="col-1", offset=3)
 
-    assert first.content.splitlines()[1:3] == ["- plan-A | application/pdf | Plan A", "- plan-B | application/pdf | Plan B"]
+    assert first.content.splitlines()[1:3] == ["- Plan A (id plan-A) | pdf", "- Plan B (id plan-B) | pdf"]
     assert first.content.endswith("More entries: read it again with offset 3.")
-    assert rest.content.splitlines()[1:] == ["- plan-C | application/pdf | Plan C"]
+    assert rest.content.splitlines()[1:] == [
+        "- Plan C (id plan-C) | pdf | uploaded 2 times | made by the assistant, not uploaded",
+    ]
     assert {"plan-A", "plan-B", "plan-C"} <= {r.id for r in harness.turn.resources}
     assert {"plan-A", "plan-B", "plan-C"} <= harness.turn.found_resource_ids
 

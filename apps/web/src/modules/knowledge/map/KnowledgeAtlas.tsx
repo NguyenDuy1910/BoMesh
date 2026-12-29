@@ -14,6 +14,7 @@ import {
   Lock,
   Maximize,
   Minus,
+  Network,
   Plus,
   RotateCcw,
   Search,
@@ -26,12 +27,14 @@ import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, use
 
 import { EmptyState, ErrorState, IconButton, LinkButton, SearchInput } from "@/components/ui";
 import { mapText } from "@/i18n/messages/map";
+import { samplesText } from "@/i18n/messages/samples";
 import { resourceId } from "@/lib/api/client";
 import { plural } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { useRequireMember } from "@/modules/auth/gate";
 import { taxonomyHref } from "@/modules/curation";
+import { SampleEmpty } from "@/modules/samples";
 
 import type { ConceptScheme, Item } from "../api";
 import { BaseMark } from "../bases/components/BaseMark";
@@ -805,14 +808,8 @@ function Inspector({
   );
 }
 
+/** No published document yet (preview `emptyBody`): what the map will draw, and a finished answer meanwhile. */
 function EmptyAtlas() {
-  const tm = useMessages(mapText).atlas;
-  return (
-    <EmptyState
-      icon={Search}
-      title={tm.emptyTitle}
-      description={tm.emptyDescription}
-      boxed
-    />
-  );
+  const t = useMessages(samplesText).empty.map;
+  return <SampleEmpty icon={Network} title={t.title} description={t.desc} kinds={["ANSWER"]} />;
 }

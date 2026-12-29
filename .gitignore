@@ -75,3 +75,50 @@ Desktop.ini
 /backend/script/ingestion_prod/.env.ingestion
 /backend/script/ingestion_prod/*/state.sqlite*
 /backend/script/ingestion_prod/*/reports/
+
+# Archives, recordings, database dumps and Office lock files, anywhere
+*.zip
+*.rar
+*.7z
+*.tar
+*.tar.gz
+*.tgz
+*.mp4
+*.mov
+*.dump
+*.bak
+~$*
+
+# Documents and images dropped at the repository root or beside scripts. Not ignored elsewhere: app assets, test
+# fixtures, design/ and reference/ are part of the project.
+/*.pdf
+/*.doc
+/*.docx
+/*.ppt
+/*.pptx
+/*.xls
+/*.xlsx
+/*.png
+/*.jpg
+/*.jpeg
+/*.webp
+/*.gif
+/*.heic
+/backend/script/**/*.pdf
+/backend/script/**/*.doc
+/backend/script/**/*.docx
+/backend/script/**/*.ppt
+/backend/script/**/*.pptx
+/backend/script/**/*.xls
+/backend/script/**/*.xlsx
+/backend/script/**/*.png
+/backend/script/**/*.jpg
+/backend/script/**/*.jpeg
+/backend/script/**/*.webp
+/backend/script/**/*.gif
+/backend/script/**/*.heic
+/backend/script/**/downloads/
+
+# Screenshots of the running web app
+/docs/web-images/
+/screenshots/

@@ -161,9 +161,8 @@ a.sp-head__people:hover { color: var(--foreground); }
 .ln-meta > * + *::before { content: '·'; margin: 0 8px; color: var(--muted); }
 .ln-meta a { color: inherit; }
 .ln-meta a:hover { color: var(--foreground); }
-.ln-kicker { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; line-height: 16px; font-weight: var(--weight-semibold); letter-spacing: .06em; text-transform: uppercase; color: var(--accent-ink, var(--accent)); }
-.ln-kicker .chip { letter-spacing: 0; text-transform: none; }
-.ln-label { margin-bottom: 8px; font-size: 12px; line-height: 16px; font-weight: var(--weight-semibold); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.ln-kicker { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; line-height: 16px; font-weight: var(--weight-semibold); color: var(--accent-ink, var(--accent)); }
+.ln-label { margin-bottom: 8px; font-size: 12px; line-height: 16px; font-weight: var(--weight-semibold); color: var(--muted); }
 .ln-note { display: flex; align-items: flex-start; gap: 6px; margin-top: 12px; font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--muted); }
 .ln-note .i { flex: none; margin-top: 2px; }
 .ln-quiet { font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--muted); }

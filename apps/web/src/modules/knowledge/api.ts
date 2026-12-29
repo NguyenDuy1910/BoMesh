@@ -360,13 +360,6 @@ export async function deleteSavedItem(workspace: string, item: string): Promise<
   );
 }
 
-export async function listRecentItems(workspace: string, pageSize = 50): Promise<RecentItem[]> {
-  const page = await call(
-    api.GET("/api/v1/workspaces/{workspace}/members/{member}/recentItems", { params: { path: me(workspace), query: { pageSize } } }),
-  );
-  return page.recentItems ?? [];
-}
-
 /** Records a view (the Reader calls it on open). */
 export function recordRecentItem(workspace: string, item: string): Promise<RecentItem> {
   return call(

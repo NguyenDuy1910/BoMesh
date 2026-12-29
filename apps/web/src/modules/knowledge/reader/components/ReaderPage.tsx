@@ -3,6 +3,7 @@
 import { Button } from "@heroui/react";
 import clsx from "clsx";
 import { ChevronDown, ChevronUp, History, Info, LogIn, Quote, RotateCcw, Search, ShieldCheck, Sparkles, UserPlus, X } from "lucide-react";
+import dynamic from "next/dynamic";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -11,9 +12,11 @@ import { Callout } from "@/components/ui/Callout";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { IconButton } from "@/components/ui/IconButton";
+import { SelectionToolbar } from "@/components/ui/SelectionToolbar";
 import { StatusChip } from "@/components/ui/StatusChip";
 import { readerText } from "@/i18n/messages/reader";
 import { ApiError } from "@/lib/api/client";
+import { useAppear } from "@/lib/appear";
 import { fmtDate } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
@@ -27,23 +30,26 @@ import { useItemPermissions, useKnowledgeModel, useListItems, useMember, useReco
 import { DemoChip } from "../../components/KnowledgeHeader";
 import { ResourceMenu, SaveButton, type MenuEntry } from "../../components/ResourceActions";
 import { TrustChip, useTrust } from "../../components/TrustChip";
-import { askHref, citationParams, explainPassagePrompt, parseOrigin, parseReaderQuery, revisionNumber, type ReaderTarget } from "../links";
-import { useConversationCitations, useProcessDocument, useReaderItem, useRevision, useRevisions, useSubmission } from "../queries";
+import { citationParams, explainPassagePrompt, parseOrigin, parseReaderQuery, revisionNumber, type ReaderTarget } from "../links";
+import { useConversationCitations, useProcessDocument, useReaderItem, useRevision, useRevisions, useStartReaderReads, useSubmission } from "../queries";
 import { AboutPane } from "./AboutPane";
 import { DocumentSurface, type SurfaceCitation, type SurfaceHighlight, type SurfaceMarks } from "./DocumentSurface";
 import { Meta, ProcessingNote, RAIL_MIN, Rail, RailSkeleton, ReaderHead, SkeletonPage, Unavailable, Updated, useCollapsingHead, useWidth } from "./ReaderParts";
 import { RelatedPane } from "./RelatedPane";
-import { SelectionToolbar } from "./SelectionToolbar";
 import { SubmissionView } from "./SubmissionView";
 import { useOriginCrumbs } from "./useOriginCrumbs";
+
+/* The panel is a conversation: its code loads when something is asked. */
+const AskPanel = dynamic(() => import("@/modules/chat/components/AskPanel").then((mod) => mod.AskPanel), { ssr: false });
 
 /**
  * The Reader (`/doc/[id]`, preview `P.docViewer`): the document's Original, its one rendering. The top row carries
  * the trail (back to where it was opened from) and Ask · Save · ⋯; the head below is the document's identity and the
  * reading bar. A citation (the address's, or those the conversation in `?from=` cites here) opens the Original of its
  * revision with its Highlights drawn — boxes over the PDF pages, cell ranges in the grid — or its quote marked in
- * text, and the reading bar steps through them; `?q=` marks a search. Ask (the header's, or a selected passage's) goes
- * to New chat with the document attached (`askHref`). The side panel (About · Related) opens on demand from ⋯.
+ * text, and the reading bar steps through them; `?q=` marks a search. Ask (the header's, or a selected passage's) opens a
+ * conversation about this document beside it (`AskPanel`), so reading goes on; it searches only this document. The other
+ * side panel (About · Related) opens on demand from ⋯; one panel at a time.
  * Deep links: `?rev=&ver=&ref=&quote=&loc=&hl=&q=&page=&from=&v=` (`../links`).
  * A visitor sees what Browse shows of it and signs in to read it ({@link VisitorDocument}).
  */
@@ -115,12 +121,21 @@ function VisitorDocumentView({ resource: r }: { resource: Resource }) {
 
 function MemberReader({ itemId }: { itemId: string }) {
   const t = useMessages(readerText);
+  const params = useSearchParams();
+  const address = useMemo(() => parseReaderQuery(params), [params]);
+  // The reads that need only the ID start now, alongside the document; an older version or citations (`v`, a citation,
+  // a conversation's citations) may open another revision, whose preview waits for the document.
+  useStartReaderReads(itemId, !address.v && !address.target && parseOrigin(address.from)?.kind !== "conversation");
   const item = useReaderItem(itemId);
   const { toResource } = useKnowledgeModel();
   const resource = useMemo(() => (item.data ? toResource(item.data) : null), [item.data, toResource]);
   const published = item.data?.document?.publicationState !== "UNPUBLISHED";
-  // A member's candidate document lives in their "My files": show it as a submission while a contribution is open.
-  const submission = useSubmission(itemId, { enabled: !!resource && (!published || !resource.isPersonal) });
+  // A member's candidate document lives in their "My files": show it as a submission while a contribution is open. The
+  // read started with the document; a published personal document doesn't use it.
+  const wantsSubmission = !!resource && (!published || !resource.isPersonal);
+  const submission = useSubmission(itemId, { enabled: wantsSubmission });
+  const candidacy = wantsSubmission ? submission.data : undefined;
+  const appear = useAppear(item.isPending);
 
   if (item.isPending) return <ReaderSkeleton />;
   if (item.isError) {
@@ -136,22 +151,32 @@ function MemberReader({ itemId }: { itemId: string }) {
     );
   }
   if (!resource || resource.item.itemKind !== "DOCUMENT" || resource.deleted) return <Unavailable />;
-  if (submission.data || !published) {
+  if (candidacy || !published) {
     if (submission.isPending && published) return <ReaderSkeleton />;
-    return <SubmissionView key={resource.id} resource={resource} contribution={submission.data ?? null} />;
+    return <SubmissionView key={resource.id} resource={resource} contribution={candidacy ?? null} />;
   }
-  return <Reader key={resource.id} resource={resource} />;
+  return <Reader key={resource.id} resource={resource} appear={appear} />;
 }
 
+/** The Reader while the document loads; its head is laid out like {@link ReaderHead} (file tile, title line, meta line), so
+ *  the document's identity takes its place without moving anything. */
 function ReaderSkeleton() {
   return (
     <div className="rdr">
       <header className="rdr-head">
         <div className="rdr-head__row">
-          <span className="skeleton" style={{ width: 40, height: 40, borderRadius: 10 }} />
-          <div className="rdr-head__main stack gap-6">
-            <span className="skeleton skeleton--title" style={{ width: "40%" }} />
-            <span className="skeleton skeleton--line" style={{ width: "30%" }} />
+          <span className="skeleton rdr-skel-icon" />
+          <div className="rdr-head__main">
+            <div className="rdr-head__title-row">
+              <span className="rdr-head__title">
+                <span className="skeleton skeleton--text" style={{ width: 280 }} />
+              </span>
+            </div>
+            <div className="rdr-head__meta">
+              <span>
+                <span className="skeleton skeleton--text" style={{ width: 200 }} />
+              </span>
+            </div>
           </div>
         </div>
       </header>
@@ -169,7 +194,7 @@ type Tab = "about" | "related";
 /** The address's query keys the Reader rewrites in place. */
 type QueryKey = "q" | "page" | "from" | "v" | "rev" | "ver" | "ref" | "quote" | "loc" | "hl";
 
-function Reader({ resource: r }: { resource: Resource }) {
+function Reader({ resource: r, appear }: { resource: Resource; appear?: string }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -270,7 +295,17 @@ function Reader({ resource: r }: { resource: Resource }) {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<Tab>("about");
   const railBody = useRef<HTMLDivElement>(null);
+  /* Asking: one conversation about this document while the page is open, also when its panel is closed and opened again. */
+  const [ask, setAsk] = useState<{ text: string; n: number } | null>(null);
+  const [askedIn, setAskedIn] = useState<string | null>(null);
+  const askDocs = useMemo(() => [r.name], [r.name]);
+  const closeAsk = useCallback(() => setAsk(null), []);
+  const openAsk = (text: string) => {
+    setOpen(false);
+    setAsk({ text, n: Date.now() });
+  };
   const openPane = (t: Tab) => {
+    setAsk(null);
     setOpen(true);
     setTab(t);
     requestAnimationFrame(() => railBody.current && (railBody.current.scrollTop = 0));
@@ -312,7 +347,7 @@ function Reader({ resource: r }: { resource: Resource }) {
   const actions = (
     <>
       {askable ? (
-        <Button variant="primary" className="rdr-ask-btn" aria-label={t.askAbout} onPress={() => router.push(askHref(r.id))}>
+        <Button variant="primary" className="rdr-ask-btn" aria-label={t.askAbout} onPress={() => openAsk("")}>
           <Sparkles className="i" aria-hidden />
           <span>{t.ask}</span>
         </Button>
@@ -444,7 +479,7 @@ function Reader({ resource: r }: { resource: Resource }) {
   return (
     <div className={clsx("rdr", collapsed && "is-collapsed")} ref={rootRef}>
       <PageChrome hero title={r.title} extra={chips} meta={<Meta parts={meta} className="row gap-6" />} actions={actions} crumbs={crumbs} />
-      <ReaderHead resource={r} chips={chips} meta={meta} headRef={headRef}>
+      <ReaderHead resource={r} chips={chips} meta={meta} headRef={headRef} appear={appear}>
         {hits}
       </ReaderHead>
       <div className={clsx("rdr-body", open && "has-rail")}>
@@ -474,8 +509,9 @@ function Reader({ resource: r }: { resource: Resource }) {
             {pane}
           </Rail>
         ) : null}
+        {ask ? <AskPanel ask={ask} docs={askDocs} placeholder={t.askAbout} conversation={askedIn} onConversation={setAskedIn} onClose={closeAsk} /> : null}
       </div>
-      {readable ? <SelectionToolbar root={rootRef} onAsk={askable ? (t) => router.push(askHref(r.id, explainPassagePrompt(t))) : undefined} /> : null}
+      {readable ? <SelectionToolbar within=".doc-page" min={12} onAsk={askable ? (passage) => openAsk(explainPassagePrompt(passage)) : undefined} /> : null}
     </div>
   );
 }

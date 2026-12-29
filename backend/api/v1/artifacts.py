@@ -19,23 +19,34 @@ from api.dto.artifacts import (
     ArtifactMessage,
     ArtifactRevisionMessage,
     CommitArtifactRequest,
+    EditQuizQuestionRequest,
+    GradeQuizRequest,
+    GradeQuizResponse,
     ListArtifactRevisionsResponse,
     ListArtifactsResponse,
+    ListArtifactTemplatesResponse,
     PublishArtifactRequest,
     PublishArtifactResponse,
+    QuizPaperMessage,
     ReviseArtifactRequest,
+    RewriteQuizQuestionRequest,
     RollbackArtifactRequest,
     UndeleteArtifactRequest,
     View,
     artifact_filters,
     artifact_message,
+    artifact_template_message,
     artifact_update,
+    grade_quiz_response,
     new_artifact,
     parse_revision,
+    quiz_answers,
+    quiz_paper_message,
     revision_message,
+    template_kind_filter,
 )
 from api.dto.operations import OperationMessage, operation_message
-from api.v1.deps import Context, service
+from api.v1.deps import Context, OptionalContext, service
 from api.v1.listing import ListParams, list_query
 from bomesh.services.artifacts.artifact_store import artifact_name
 from bomesh.services.artifacts.artifacts import ArtifactResourceService
@@ -65,6 +76,7 @@ _FIELDS = MutableFields(
 _ARTIFACTS = "/workspaces/{workspace:id}/artifacts"
 _ARTIFACT = f"{_ARTIFACTS}/{{artifact:id}}"
 _REVISION = f"{_ARTIFACT}/revisions/{{revision:id}}"
+_TEMPLATES = "/workspaces/{workspace:id}/artifactTemplates"
 
 
 def _download(download: Download) -> Response:
@@ -168,8 +180,11 @@ async def revise_artifact(
     ctx: Context,
     artifacts: Artifacts,
     operations: Operations,
+    request_id: RequestId = None,
 ) -> OperationMessage:
-    operation = await artifacts.revise(ctx, workspace, artifact, body.revise(), etag=body.etag)
+    operation = await artifacts.revise(
+        ctx, workspace, artifact, body.revise(), etag=body.etag, request_id=request_id
+    )
     return operation_message(await operations.describe(operation))
 
 
@@ -181,6 +196,26 @@ async def commit_artifact(
         ctx, workspace, artifact, text=body.text, change_summary=body.change_summary, etag=body.etag
     )
     return artifact_message(record)
+
+
+@router.post(f"{_ARTIFACT}:editQuizQuestion", name="EditQuizQuestion")
+async def edit_quiz_question(
+    workspace: UUID, artifact: UUID, body: EditQuizQuestionRequest, ctx: Context, artifacts: Artifacts
+) -> ArtifactMessage:
+    return artifact_message(
+        await artifacts.edit_quiz_question(ctx, workspace, artifact, body.question, body.edit())
+    )
+
+
+@router.post(f"{_ARTIFACT}:rewriteQuizQuestion", name="RewriteQuizQuestion")
+async def rewrite_quiz_question(
+    workspace: UUID, artifact: UUID, body: RewriteQuizQuestionRequest, ctx: Context, artifacts: Artifacts
+) -> ArtifactMessage:
+    return artifact_message(
+        await artifacts.rewrite_quiz_question(
+            ctx, workspace, artifact, body.question, note=body.note, overwrite=body.overwrite_edited
+        )
+    )
 
 
 @router.get(f"{_ARTIFACT}:export", name="ExportArtifact", response_class=Response)
@@ -197,6 +232,17 @@ async def export_artifact(
     return _download(download)
 
 
+@router.post(f"{_ARTIFACT}:gradeQuiz", name="GradeQuiz")
+async def grade_quiz(
+    workspace: UUID, artifact: UUID, body: GradeQuizRequest, ctx: Context, artifacts: Artifacts
+) -> GradeQuizResponse:
+    number = parse_revision(body.revision, workspace, artifact, field="revision")
+    record = await artifacts.grade_quiz(
+        ctx, workspace, artifact, revision=number, answers=quiz_answers(body)
+    )
+    return grade_quiz_response(record)
+
+
 @router.post(f"{_ARTIFACT}:publish", name="PublishArtifact")
 async def publish_artifact(
     workspace: UUID,
@@ -211,6 +257,37 @@ async def publish_artifact(
         ctx, workspace, artifact, collection, etag=body.etag, request_id=request_id
     )
     return PublishArtifactResponse(item=item)
+
+
+@router.get(f"{_ARTIFACT}:readQuizPaper", name="ReadQuizPaper")
+async def read_quiz_paper(
+    workspace: UUID, artifact: UUID, ctx: Context, artifacts: Artifacts
+) -> QuizPaperMessage:
+    return quiz_paper_message(await artifacts.quiz_paper(ctx, workspace, artifact))
+
+
+# -- Templates --------------------------------------------------------------------------------
+
+
+@router.get(_TEMPLATES, name="ListArtifactTemplates")
+async def list_artifact_templates(
+    workspace: UUID,
+    params: Annotated[ListParams, Depends()],
+    ctx: OptionalContext,
+    artifacts: Artifacts,
+) -> ListArtifactTemplatesResponse:
+    kind = template_kind_filter(params.filter)
+    paging = PageRequest.from_params(
+        params.page_size,
+        params.page_token,
+        query_fingerprint(parent=f"workspaces/{workspace}", filter=params.filter or ""),
+    )
+    templates = await artifacts.templates(ctx, workspace, kind=kind)
+    page = paging.page(templates[paging.offset : paging.offset + paging.fetch_limit])
+    return ListArtifactTemplatesResponse(
+        artifact_templates=[artifact_template_message(workspace, template) for template in page.items],
+        next_page_token=page.next_page_token or None,
+    )
 
 
 # -- Revisions --------------------------------------------------------------------------------

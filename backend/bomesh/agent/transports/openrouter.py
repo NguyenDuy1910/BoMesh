@@ -22,11 +22,14 @@ Four things are genuinely OpenRouter-specific and are normalized here:
 * embeddings, which are a separate API with a separate client and a raw payload
   contract, deliberately not routed through the Responses client.
 
-Non-streaming responses and embeddings are asked again while they fail
-transiently, and an exhausted key or a provider that stays down raises
+Every request is asked again while it fails transiently, and an exhausted key
+or a provider that stays down raises
 :class:`~bomesh.provider_gate.ProviderUnavailableError`
-(:func:`~bomesh.provider_gate.call_with_retries`). Streaming requests keep the
-SDK's own retries: the agent's sampling loop owns what follows.
+(:func:`~bomesh.provider_gate.call_with_retries`); opening a stream has a
+smaller budget and the agent's sampling loop owns what follows. The usage each
+response reports, its ``cost`` included (OpenRouter always sends both), is
+counted here (:mod:`bomesh.services.ai_usage.metering`), except a stream's,
+which ends in :mod:`bomesh.agent.transports.responses_adapter`.
 """
 
 from __future__ import annotations
@@ -44,7 +47,13 @@ from openai.types.responses import (
 )
 
 from bomesh.document_index import EmbeddingRejectedError
-from bomesh.provider_gate import DEFAULT_RETRY_POLICY, RetryPolicy, call_with_retries
+from bomesh.provider_gate import (
+    DEFAULT_RETRY_POLICY,
+    STREAM_RETRY_POLICY,
+    RetryPolicy,
+    call_with_retries,
+)
+from bomesh.services.ai_usage.metering import record_usage
 
 #: Embedding responses no retry can change: bad request, unknown model, a
 #: refused input. (A rejected key or spent credit is ProviderUnavailableError.)
@@ -152,6 +161,7 @@ class OpenRouterTransport:
             ),
             policy=self._retry_policy,
         )
+        record_usage(self.provider, response.usage, model=response.model or selected_model)
         return cast(Response, response)
 
     async def stream_response(
@@ -165,11 +175,14 @@ class OpenRouterTransport:
 
         if "stream" in params:
             raise ValueError("stream_response controls the stream parameter")
-        stream = await self._responses().responses.create(
-            model=self._model(model),
-            input=input,
-            stream=True,
-            **self._with_session(params),
+        selected_model = self._model(model)
+        session_params = self._with_session(params)
+        stream = await call_with_retries(
+            self.provider,
+            lambda: self._single_attempt().responses.create(
+                model=selected_model, input=input, stream=True, **session_params
+            ),
+            policy=STREAM_RETRY_POLICY,
         )
         return cast(AsyncStream[ResponseStreamEvent], stream)
 
@@ -209,6 +222,9 @@ class OpenRouterTransport:
         payload = response.json()
         if not isinstance(payload, dict):
             raise ValueError("OpenRouter returned a non-object response")
+        record_usage(
+            self.provider, payload.get("usage"), model=payload.get("model") or selected_model
+        )
         return payload
 
     async def embed_query(self, query: str) -> list[float]:

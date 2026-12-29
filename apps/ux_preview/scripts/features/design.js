@@ -134,7 +134,7 @@
       trail: `<span class="reveal-on-hover">${btn('', { v: 'ghost', size: 'sm', icon: i === 1 ? 'bookmark-filled' : 'bookmark', tip: i === 1 ? 'Saved' : 'Save', cls: i === 1 ? 'is-on' : '', ...press('Save') })}${iconBtn('more', 'More actions', { size: 'sm', ...press('More') })}</span>`,
     })));
     const intent = isQuestion(q) ? 'Ask AI ranks first' : q.trim() ? 'Search documents ranks first' : 'Type to see which action leads';
-    const ask = `<div class="stack gap-8">${input({ id: 'ds-ask', bind: 'ds.ask', value: q, placeholder: 'Try “how do I…” or “travel policy”', attrs: 'data-live' })}<div class="row gap-8">${chip(intent, { tone: isQuestion(q) ? 'accent' : 'default', icon: isQuestion(q) ? 'sparkles' : 'search' })}</div><p class="t-xs muted"><span class="mono">isQuestion(q)</span> — orders Search documents / Ask AI in ⌘K.</p></div>`;
+    const ask = `<div class="stack gap-8">${input({ id: 'ds-ask', bind: 'ds.ask', value: q, placeholder: 'Try “how do I…” or “travel policy”', attrs: 'data-live' })}<div class="row gap-8">${chip(intent, { tone: isQuestion(q) ? 'accent' : 'default', icon: isQuestion(q) ? 'ask' : 'search' })}</div><p class="t-xs muted"><span class="mono">isQuestion(q)</span> — orders Search documents / Ask AI in ⌘K.</p></div>`;
     const many = ['Overview', 'Documents', 'Sources', 'Access', 'Activity', 'Settings', 'Usage', 'Audit log'].map((l, i) => ({ id: 't' + i, label: l }));
     const narrow = `<div class="ds-narrow">${tabs(many, d.tabN || 't0', '', { act: 'ds-tab-n', label: 'Overflow example' })}</div><p class="t-xs muted mt-8">Tabs scroll inside narrow containers; an edge fade shows there is more and the current tab stays in view.</p>`;
     const wrapRow = `<div class="ds-narrow">${list([item({ lead: itemIcon('user-plus', 'warning'), title: 'Linh Tran requested view access to HR Policies', desc: '“For the onboarding guide.”', lines: 2, trail: btn('Deny', { v: 'ghost', ...press('Deny') }) + btn('Approve', { v: 'secondary', ...press('Approve') }) })])}</div><p class="t-xs muted mt-8">Below 680 px, row actions and section actions wrap under the content. Row buttons are always secondary sm (decisions: Approve secondary, Deny ghost).</p>`;
@@ -178,6 +178,9 @@
       ${demo('Icon choices', choices)}
       ${demo('Disclosure and option list', `<p class="t-sm muted mb-12">Advanced options and long pickers fold away; the summary shows the current choice.</p><div class="ds-picker">${picker}</div>`)}
       ${demo('Clickable cards', `<p class="t-sm muted mb-12">The whole card is the target: it lifts on hover and presses on click. Only cards that do something lift.</p>${lift}`, 'ds-demo--flat')}
+      ${demo('Report layout from a department sample', `<p class="t-sm muted mb-12">For Report’s options in New chat and a report’s Layout panel (design 02). The web client reads the .docx in the browser and uploads nothing. The prototype can’t read Word files, so a .docx shows the department sample from the design; a .doc, a file over 20 MB or another type shows its real failure.</p>
+        <div class="stack gap-16">${X.reportLayout.html('ds')}
+        ${[['reading', 'Reading'], ['partly', 'Partly read'], ['failed', 'Failed, previous layout kept']].map(([k, l]) => `<div><div class="t-label mb-8">${esc(l)}</div>${X.reportLayout.example(k)}</div>`).join('')}</div>`)}
     </div>`, { id: 'ds-patterns', desc: 'Dialogs, choices and pickers built from the same parts everywhere.' });
   }
 
@@ -187,8 +190,8 @@
     const per = 5, shown = paginate(PAGE_ITEMS, 'dsPage', per);
     const bc = `<nav class="breadcrumbs" aria-label="Breadcrumb example"><span>Knowledge</span>${ic('chevron-right')}<span>HR Policies</span>${ic('chevron-right')}<span aria-current="page">Employee Handbook 2026.pdf</span></nav>`;
     return section('Navigation', `<div class="stack gap-16">
-      ${demo('Tabs', `<div class="stack gap-16"><div><div class="t-label mb-8">Primary</div>${tabs([{ id: 'all', label: 'All', count: 24 }, { id: 'docs', label: 'Documents', count: 18 }, { id: 'sources', label: 'Sources', count: 2, alert: true }], d.tabP, '', { variant: 'primary', act: 'ds-tab-p' })}</div>
-        <div><div class="t-label mb-8">Secondary</div>${tabs([{ id: 'documents', label: 'Documents', icon: 'file-text', count: 18 }, { id: 'sources', label: 'Sources', icon: 'plug' }, { id: 'access', label: 'Access', icon: 'users' }, { id: 'settings', label: 'Settings', icon: 'settings' }], d.tabS, '', { act: 'ds-tab-s' })}</div></div>`)}
+      ${demo('Tabs', `<div class="stack gap-16"><div><div class="t-label mb-8">Primary</div>${tabs([{ id: 'all', label: 'All' }, { id: 'docs', label: 'Documents' }, { id: 'sources', label: 'Sources', count: 2 }], d.tabP, '', { variant: 'primary', act: 'ds-tab-p' })}</div>
+        <div><div class="t-label mb-8">Secondary</div>${tabs([{ id: 'documents', label: 'Documents', icon: 'file-text' }, { id: 'sources', label: 'Sources', icon: 'plug' }, { id: 'access', label: 'Access', icon: 'users' }, { id: 'settings', label: 'Settings', icon: 'settings' }], d.tabS, '', { act: 'ds-tab-s' })}</div></div>`)}
       <div class="grid cols-2 ds-start">
         ${demo('Breadcrumbs', bc)}
         ${demo('Pagination', `${list(shown.map(n => item({ lead: fileIcon('md', 'sm'), title: esc(n) })), 'list--plain')}${pager(PAGE_ITEMS.length, 'dsPage', per)}`)}

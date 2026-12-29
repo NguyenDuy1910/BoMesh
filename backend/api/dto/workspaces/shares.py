@@ -6,11 +6,15 @@ from typing import Literal, get_args
 from uuid import UUID
 
 from api.aip import filtering
+from api.aip.fieldmask import MutableFields
 from api.aip.filtering import FilterSchema
 from api.aip.messages import ProtoMessage, Timestamp
 from api.aip.ordering import OrderSchema
 from bomesh.db.models import ResourceShare
+from bomesh.services.artifacts.quiz import QuizQuestion
+from bomesh.services.sharing.content import SharedMessage
 from bomesh.services.workspaces.shares import (
+    OpenedShare,
     ShareDraft,
     ShareRecord,
     ShareResolution,
@@ -21,8 +25,11 @@ from bomesh.services.workspaces.records import parse_member_name
 from sqlalchemy import func
 
 Kind = Literal["SHARE", "INVITE"]
-Audience = Literal["WORKSPACE", "PEOPLE", "ANYONE"]
+Audience = Literal["WORKSPACE", "PEOPLE", "ANYONE", "PUBLIC", "INVITED"]
 State = Literal["ACTIVE", "EXPIRED", "EXHAUSTED", "REVOKED"]
+
+#: What UpdateShare changes, on a link to a conversation or an artifact.
+SHARE_FIELDS = MutableFields(("audience", "invitedEmails", "expireTime"))
 
 
 class ShareMessage(ProtoMessage):
@@ -40,6 +47,8 @@ class ShareMessage(ProtoMessage):
     creator: str | None = None
     create_time: Timestamp | None = None
     last_use_time: Timestamp | None = None
+    invited_emails: list[str] | None = None
+    content_time: Timestamp | None = None
 
     def draft(self) -> ShareDraft:
         """The writable fields; output-only ones are ignored on create."""
@@ -49,6 +58,7 @@ class ShareMessage(ProtoMessage):
             role=self.role,
             audience=self.audience,
             recipients=tuple(self.recipients or ()),
+            invited_emails=tuple(self.invited_emails or ()),
             expire_time=self.expire_time,
             max_uses=self.max_uses,
         )
@@ -64,15 +74,61 @@ class ShareTokenRequest(ProtoMessage):
 
 
 class ShareResolutionMessage(ProtoMessage):
-    share: str
-    kind: Kind
-    target: str
+    share: str | None = None
+    kind: Kind | None = None
+    audience: Audience | None = None
+    target: str | None = None
     target_display_name: str | None = None
     workspace_display_name: str | None = None
     role: str | None = None
     can_open: bool
     can_accept: bool
     reason: str | None = None
+
+
+class SharedSourceMessage(ProtoMessage):
+    number: int
+    display_name: str
+
+
+class SharedTurnMessage(ProtoMessage):
+    role: Literal["USER", "ASSISTANT"]
+    available: bool | None = None
+    text: str | None = None
+    sources: list[SharedSourceMessage] | None = None
+    files: list[str] | None = None
+
+
+class SharedConversationMessage(ProtoMessage):
+    messages: list[SharedTurnMessage]
+
+
+class SharedQuizQuestionMessage(ProtoMessage):
+    topic: str | None = None
+    question: str
+    options: list[str]
+    correct_option: int
+    explanation: str | None = None
+    source_display_name: str | None = None
+
+
+class SharedQuizMessage(ProtoMessage):
+    questions: list[SharedQuizQuestionMessage]
+    withheld_count: int | None = None
+
+
+class SharedDocumentMessage(ProtoMessage):
+    available: bool
+
+
+class SharedContentMessage(ProtoMessage):
+    display_name: str
+    shared_by: str | None = None
+    content_time: Timestamp
+    own: bool | None = None
+    conversation: SharedConversationMessage | None = None
+    quiz: SharedQuizMessage | None = None
+    document: SharedDocumentMessage | None = None
 
 
 def share_message(record: ShareRecord) -> ShareMessage:
@@ -91,6 +147,8 @@ def share_message(record: ShareRecord) -> ShareMessage:
         creator=record.creator,
         create_time=record.created_at,
         last_use_time=record.last_used_at,
+        invited_emails=list(record.invited_emails) or None,
+        content_time=record.content_at,
     )
 
 
@@ -98,6 +156,7 @@ def resolution_message(resolution: ShareResolution) -> ShareResolutionMessage:
     return ShareResolutionMessage(
         share=resolution.share,
         kind=resolution.kind,
+        audience=resolution.audience,
         target=resolution.target,
         target_display_name=resolution.target_display_name,
         workspace_display_name=resolution.workspace_display_name,
@@ -105,6 +164,50 @@ def resolution_message(resolution: ShareResolution) -> ShareResolutionMessage:
         can_open=resolution.can_open,
         can_accept=resolution.can_accept,
         reason=resolution.reason,
+    )
+
+
+def shared_content_message(opened: OpenedShare) -> SharedContentMessage:
+    content = opened.content
+    return SharedContentMessage(
+        display_name=opened.display_name,
+        shared_by=opened.shared_by,
+        content_time=opened.content_at,
+        own=opened.own or None,
+        conversation=SharedConversationMessage(messages=[_shared_message(m) for m in content.messages])
+        if content.messages is not None
+        else None,
+        quiz=SharedQuizMessage(
+            questions=[_shared_question(question) for question in content.quiz.questions],
+            withheld_count=content.quiz.withheld_count or None,
+        )
+        if content.quiz is not None
+        else None,
+        document=SharedDocumentMessage(available=content.document_available)
+        if content.document_available is not None
+        else None,
+    )
+
+
+def _shared_message(message: SharedMessage) -> SharedTurnMessage:
+    if not message.available:
+        return SharedTurnMessage(role=message.role, available=False)
+    return SharedTurnMessage(
+        role=message.role,
+        text=message.text,
+        sources=[SharedSourceMessage(number=n, display_name=name) for n, name in message.sources] or None,
+        files=list(message.files) or None,
+    )
+
+
+def _shared_question(question: QuizQuestion) -> SharedQuizQuestionMessage:
+    return SharedQuizQuestionMessage(
+        topic=question.topic or None,
+        question=question.text,
+        options=list(question.options),
+        correct_option=question.answer,
+        explanation=question.explanation or None,
+        source_display_name=question.source.label if question.source is not None else None,
     )
 
 

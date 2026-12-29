@@ -9,7 +9,7 @@ import { useMessages } from "@/lib/i18n";
 
 import { markedText, sourceLookup } from "../citations";
 import { cancelFrame, onNextFrame } from "../frame";
-import { CitationContext, MarkdownBlock, Segments } from "../markdown-blocks";
+import { CitationContext, MarkdownBlock, Segments, type CitationRendering } from "../markdown-blocks";
 import { CommitEngine, type Hold } from "../reveal/commit";
 import { crossReferencesOf, RevealPacer, segmentMarkdown, snapToBoundary } from "../streaming-markdown";
 import type { AnswerMarker, AnswerSource } from "../turn";
@@ -33,14 +33,16 @@ export interface AnswerMarkdownProps {
   /** The source shown in the panel (its markers are pressed). */
   activeN?: number | null;
   onCite?: (n: number, marker?: AnswerMarker) => void;
+  /** Shows a marker that opens nothing (`CitationRendering.renderCite`); keep one identity across renders. */
+  renderCite?: CitationRendering["renderCite"];
   className?: string;
 }
 
 const NO_MARKERS: readonly AnswerMarker[] = [];
 
-export function AnswerMarkdown({ text, sources, markers = NO_MARKERS, streaming = false, activeN, onCite, className }: AnswerMarkdownProps) {
+export function AnswerMarkdown({ text, sources, markers = NO_MARKERS, streaming = false, activeN, onCite, renderCite, className }: AnswerMarkdownProps) {
   const lookup = useMemo(() => sourceLookup(sources), [sources]);
-  const value = useMemo(() => ({ lookup, markers, activeN, onCite }), [lookup, markers, activeN, onCite]);
+  const value = useMemo(() => ({ lookup, markers, activeN, onCite, renderCite }), [lookup, markers, activeN, onCite, renderCite]);
   const shown = useMemo(() => markedText(text, markers), [text, markers]);
   return (
     <CitationContext.Provider value={value}>

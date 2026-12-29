@@ -66,9 +66,9 @@
   (X.sections ||= {}).people = () => sections().nav();
   P.people = ({ query }) => {
     const s = sections(), tab = s.section(query);
-    const head = pageHeader({ title: s.title(query), actions: TAB_ACTION[tab]() });
+    const head = X.adm.header({ title: s.title(query), actions: TAB_ACTION[tab]() });
     const body = { members: membersTab, groups: groupsTab, roles: rolesTab, requests: requestsTab }[tab]();
-    return `<div class="page page--wide">${head}${body}</div>`;
+    return `<div class="page page--admin">${head}${body}</div>`;
   };
 
   /* ══════════════ Members ══════════════ */

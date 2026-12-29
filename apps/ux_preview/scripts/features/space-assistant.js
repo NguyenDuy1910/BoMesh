@@ -108,22 +108,22 @@
     const docs = docsOf(sp), unit = curUnit(sp), title = unit && X.learnUnitTitle?.(sp, unit);
     if (title) {
       const starts = X.learnStarters?.(sp, unit) || [];
-      return `<div class="sa-intro">${ic('sparkles', 'sa-intro__icon')}<p class="sa-intro__title">${esc(inLang('Ask about this unit', 'Hỏi về phần này'))}</p><p class="sa-intro__desc">${esc('Answers come from this unit’s sources first, with citations. On a practice question you get a hint, not the answer.')}</p>
+      return `<div class="sa-intro">${ic('ask', 'sa-intro__icon')}<p class="sa-intro__title">${esc(inLang('Ask about this unit', 'Hỏi về phần này'))}</p><p class="sa-intro__desc">${esc('Answers come from this unit’s sources first, with citations. On a practice question you get a hint, not the answer.')}</p>
         ${starts.length ? `<div class="sa-starts">${starts.map(c => `<button type="button" class="sa-start" data-act="sa-open" ${dataAttrs({ space: sp.id, unit, mode: c.mode, q: c.label })}>${ic(c.icon, 'i-sm')}<span>${esc(c.label)}</span></button>`).join('')}</div>` : ''}</div>`;
     }
     const caps = (X.spaceCapabilities?.(sp, docs) || []).filter(c => c.signal || c.id === 'summarize').slice(0, 3);
-    return `<div class="sa-intro">${ic('sparkles', 'sa-intro__icon')}<p class="sa-intro__title">${esc(inLang(`Ask about ${sp.name}`, `Hỏi về ${sp.name}`))}</p><p class="sa-intro__desc">${esc(`Answers come only from the ${plural(docs.length, 'document')} you can open here, with their sources.`)}</p>
+    return `<div class="sa-intro">${ic('ask', 'sa-intro__icon')}<p class="sa-intro__title">${esc(inLang(`Ask about ${sp.name}`, `Hỏi về ${sp.name}`))}</p><p class="sa-intro__desc">${esc(`Answers come only from the ${plural(docs.length, 'document')} you can open here, with their sources.`)}</p>
       ${caps.length ? `<div class="sa-starts">${caps.map(c => `<button type="button" class="sa-start" data-act="sk-cap" ${dataAttrs({ space: sp.id, cap: c.id })}>${ic(c.icon, 'i-sm')}<span>${esc(c.label)}</span></button>`).join('')}</div>` : ''}</div>`;
   }
   X.spaceAssistant = sp => {
     const s = st(sp); if (!s.open || !may(sp)) return '';
     const body = s.msgs.length ? s.msgs.map(m => message(sp, m)).join('') + (s.busy ? `<div class="sa-msg sa-msg--ai sa-busy" role="status">${spinner()}<span>${esc('Reading this space’s documents…')}</span></div>` : '') : intro(sp);
     const unit = curUnit(sp), ut = unit && X.learnUnitTitle?.(sp, unit);
-    const head = `<header class="panel__header">${ic('sparkles', 'i-sm sa-head__icon')}<span class="panel__title">${esc('Assistant')}</span>${s.msgs.length ? iconBtn('message-plus', 'New conversation', { act: 'sa-clear', data: { space: sp.id }, size: 'sm' }) : ''}${iconBtn('x', 'Close', { act: 'sa-close', data: { space: sp.id }, size: 'sm' })}</header>${ut ? `<p class="sa-ctx">${ic('graduation', 'i-xs')}<span class="truncate" translate="no">${esc(ut)}</span></p>` : ''}`;
+    const head = `<header class="panel__header">${ic('ask', 'i-sm sa-head__icon')}<span class="panel__title">${esc('Assistant')}</span>${s.msgs.length ? iconBtn('message-plus', 'New conversation', { act: 'sa-clear', data: { space: sp.id }, size: 'sm' }) : ''}${iconBtn('x', 'Close', { act: 'sa-close', data: { space: sp.id }, size: 'sm' })}</header>${ut ? `<p class="sa-ctx">${ic('graduation', 'i-xs')}<span class="truncate" translate="no">${esc(ut)}</span></p>` : ''}`;
     const composer = `<div class="sa-compose">${input({ id: 'sa-q', bind: `sa_${sp.id}.q`, value: s.q, placeholder: inLang(`Ask about ${sp.name}`, `Hỏi về ${sp.name}`), onEnter: 'sa-send', cls: 'sa-compose__input', attrs: `data-space="${esc(sp.id)}" aria-label="${esc('Ask a question')}" ${s.busy ? 'disabled' : ''}` })}${btn('', { v: 'primary', size: 'sm', icon: 'arrow-up', act: 'sa-send', data: { space: sp.id }, tip: 'Send', disabled: s.busy })}</div>`;
     return `<aside class="split__panel sa" id="sa" aria-label="${esc('Assistant')}">${head}<div class="panel__body sa-body" id="sa-body" data-keep-scroll>${body}</div><footer class="sa-foot">${composer}<p class="sa-foot__note">${ic('lock', 'i-xs')}<span>${esc('Only you see this conversation.')}</span></p></footer></aside>`;
   };
-  X.spaceAssistButton = sp => (may(sp) ? btn('Assistant', { v: st(sp).open ? 'secondary' : 'tertiary', icon: 'sparkles', act: 'sa-toggle', data: { space: sp.id }, aria: `aria-pressed="${st(sp).open}"` }) : '');
+  X.spaceAssistButton = sp => (may(sp) ? btn('Assistant', { v: st(sp).open ? 'secondary' : 'tertiary', icon: 'ask', act: 'sa-toggle', data: { space: sp.id }, aria: `aria-pressed="${st(sp).open}"` }) : '');
 
   /* ═══════════════ Actions ═══════════════ */
   const spOf = el => spaceById(el?.dataset?.space);

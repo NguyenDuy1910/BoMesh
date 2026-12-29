@@ -8,7 +8,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Page } from "@/components/ui/Page";
 import { shellText } from "@/i18n/messages/shell";
 import { useMessages } from "@/lib/i18n";
-import { LANDING_PATH } from "@/lib/navigation";
+import { BROWSE_PATH } from "@/lib/navigation";
 
 /** An address that doesn't exist (preview `P.notFound`). */
 export function NotFoundState() {
@@ -20,7 +20,7 @@ export function NotFoundState() {
         title={t.notFound.title}
         description={t.notFound.description}
         actions={
-          <Link href={LANDING_PATH} className={buttonVariants({ variant: "primary" })}>
+          <Link href={BROWSE_PATH} className={buttonVariants({ variant: "primary" })}>
             {t.browseKnowledge}
           </Link>
         }

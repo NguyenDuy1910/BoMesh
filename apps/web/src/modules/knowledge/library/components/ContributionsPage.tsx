@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@heroui/react";
+import clsx from "clsx";
 import { Pencil, Upload } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -8,6 +9,7 @@ import { useEffect, useMemo, useState } from "react";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { FileIcon } from "@/components/ui/FileIcon";
+import { LinkButton } from "@/components/ui/LinkButton";
 import { List, ListItem } from "@/components/ui/List";
 import { NoMatches } from "@/components/ui/NoMatches";
 import { Page } from "@/components/ui/Page";
@@ -17,9 +19,11 @@ import { SearchInput } from "@/components/ui/SearchInput";
 import { Segmented } from "@/components/ui/Segmented";
 import { SkeletonRows } from "@/components/ui/SkeletonRows";
 import { libraryText } from "@/i18n/messages/library";
+import { useAppear } from "@/lib/appear";
 import { SEARCH_PAUSE_MS, useDebounced } from "@/lib/debounce";
 import { fmtNum } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
+import { BROWSE_PATH } from "@/lib/navigation";
 import { useWorkspace } from "@/lib/workspace";
 
 import { quote } from "../../api";
@@ -52,6 +56,8 @@ export function ContributionsPage() {
   const term = useDebounced(q, SEARCH_PAUSE_MS).trim().replace(/\*/g, "");
   const query = useMyContributionPage(seg, term ? `itemDisplayName = ${quote(`*${term}*`)}` : "");
   const counts = useMyContributionCounts();
+  /** The list read after the first paint fades in where its skeleton rows were. */
+  const appear = useAppear(!visitor && query.isPending);
   const [open, setOpen] = useState<{ id: string; revise?: boolean } | null>(null);
   const canContribute = can("contributions.create");
 
@@ -73,16 +79,26 @@ export function ContributionsPage() {
 
   const drawer = open ? <ContributionDrawer key={open.id} id={open.id} focusRevise={open.revise} onClose={() => setOpen(null)} /> : null;
 
+  /* Nothing sent yet: the empty state carries Contribute, so the top row doesn't repeat it. */
+  const none = visitor || (!!query.data && !everything && seg === "all" && !term);
   let body;
   if (!visitor && query.isError && !query.data) body = <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
   else if (!visitor && (query.isPending || (views.isPending && list.length && !rows.some((v) => v.candidate || v.revised)))) body = <SkeletonRows rows={4} />;
-  else if (visitor || (!everything && seg === "all" && !term)) {
+  else if (none) {
     body = (
       <EmptyState
         icon={Upload}
         title={t.contributions.emptyTitle}
         description={canContribute ? t.contributions.emptyCanContribute : t.contributions.empty}
+        actions={
+          canContribute ? (
+            <ContributeButton variant="primary" />
+          ) : (
+            <LinkButton href={BROWSE_PATH}>{t.saved.browse}</LinkButton>
+          )
+        }
         boxed
+        className={appear}
       />
     );
   } else {
@@ -94,7 +110,7 @@ export function ContributionsPage() {
     });
     body = (
       <>
-        <div className="toolbar lib-bar">
+        <div className={clsx("toolbar lib-bar", appear)}>
           <div className="lib-ctb-seg">
             <Segmented value={seg} label={t.contributions.show} onChange={setSeg} options={options} />
           </div>
@@ -102,7 +118,7 @@ export function ContributionsPage() {
         </div>
         {rows.length ? (
           <>
-            <List className="lib-list">
+            <List className={clsx("lib-list", appear)}>
               {rows.map((v) => (
                 <ListItem
                   key={v.id}
@@ -157,7 +173,7 @@ export function ContributionsPage() {
 
   return (
     <Page width="wide" className="lib">
-      <PageHeader title={m.nav.myContributions} actions={canContribute ? <ContributeButton variant="primary" /> : null} />
+      <PageHeader title={m.nav.myContributions} actions={canContribute && !none ? <ContributeButton variant="primary" /> : null} />
       {body}
       {drawer}
     </Page>

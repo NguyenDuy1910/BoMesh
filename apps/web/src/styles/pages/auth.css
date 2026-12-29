@@ -18,9 +18,13 @@
 .au-google svg { flex: none; }
 /* Web: the Google Identity Services button host keeps one 40 px row while it loads; the spinner sits in that row, under
    the button Google draws, so the form never grows and shrinks when the button arrives. */
-.au-google { display: grid; min-height: 40px; }
+.au-google { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 40px; }
 .au-google > * { grid-area: 1 / 1; }
 .au-google__wait { display: grid; place-items: center; height: 40px; }
+/* Google's `width` is a minimum: the personalized "Continue as …" button grows with the name and email. The row keeps the
+   column's width (the track never grows to the button) and the button keeps its own, centred: a wider button overhangs
+   both sides evenly into the dialog's padding instead of pushing the right edge out. */
+.au-google > div > * { flex: none; }
 .au-or { display: flex; align-items: center; gap: 12px; margin: 20px 0; color: var(--muted); font-size: 12px; }
 .au-or::before, .au-or::after { content: ""; flex: 1 1 auto; height: 1px; background: var(--separator); }
 .au-google-terms { margin: 8px 0 0; text-align: center; }

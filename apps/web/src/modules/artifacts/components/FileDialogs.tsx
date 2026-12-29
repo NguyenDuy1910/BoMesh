@@ -2,7 +2,7 @@
 
 import { Button, Description, FieldError, Input, Label, ListBox, Select, TextField } from "@heroui/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { BookOpen, Lock, Pencil, Users } from "lucide-react";
+import { BookOpen, Pencil, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -103,12 +103,12 @@ export function RenameDialog({ artifact, isOpen, onClose }: { artifact: Artifact
 
 /**
  * Save to knowledge (preview `wk-publish`): the current version becomes a new
- * published document in a collection the caller can add to.
+ * published document in a shared collection the caller can add to (My files
+ * already holds the file's copy).
  */
 export function PublishDialog({ artifact, version, isOpen, onClose }: { artifact: Artifact; version: number; isOpen: boolean; onClose: () => void }) {
   const { id } = useWorkspace();
   const qc = useQueryClient();
-  const m = useMessages();
   const t = useMessages(artifactsText);
   const router = useRouter();
   const targets = usePublishTargets({ enabled: isOpen });
@@ -117,14 +117,8 @@ export function PublishDialog({ artifact, version, isOpen, onClose }: { artifact
   const [docName, setDocName] = useState(baseName(fileNameOf(artifact)));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const target = list.find((t) => t.item.name === picked) ?? list[0];
-
-  const WhoIcon = target?.personal ? Lock : Users;
-  const who = !target
-    ? ""
-    : target.personal
-      ? t.publish.onlyYou
-      : t.publish.withAccess({ place: target.item.displayName ?? t.publish.thisCollection });
+  const target = list.find((c) => c.name === picked) ?? list[0];
+  const who = target ? t.publish.withAccess({ place: target.displayName ?? t.publish.thisCollection }) : "";
 
   const save = async () => {
     const name = docName.trim();
@@ -132,22 +126,18 @@ export function PublishDialog({ artifact, version, isOpen, onClose }: { artifact
       setError(t.publish.enterDocumentName);
       return;
     }
-    if (!target?.item.name) return;
+    if (!target?.name) return;
     setBusy(true);
     try {
-      const item = await publishArtifact(id, artifact.name ?? "", target.item.name, artifact.etag);
+      const item = await publishArtifact(id, artifact.name ?? "", target.name, artifact.etag);
       // PublishArtifact names the document after the file; a different name is a rename.
       if (item && name !== (artifact.displayName ?? "")) await updateItem(id, resourceId(item), { displayName: name }, ["displayName"]);
       invalidateKnowledge(qc, id);
       onClose();
-      const kb = target.item.displayName ?? t.publish.knowledge;
+      const kb = target.displayName ?? t.publish.knowledge;
       /* Editors manage the collection in Studio; everyone else meets it as a Browse filter. */
-      const href = target.personal
-        ? "/knowledge/library?tab=files"
-        : isEditor(target.item)
-          ? `/studio/collections/${resourceId(target.item.name)}`
-          : catalogHref({ filters: { kb: [resourceId(target.item.name)] } });
-      toast(t.publish.savedTo({ place: target.personal ? m.nav.myFiles : kb }), { action: { label: t.publish.open, onPress: () => router.push(href) } });
+      const href = isEditor(target) ? `/studio/collections/${resourceId(target.name)}` : catalogHref({ filters: { kb: [resourceId(target.name)] } });
+      toast(t.publish.savedTo({ place: kb }), { action: { label: t.publish.open, onPress: () => router.push(href) } });
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -185,7 +175,7 @@ export function PublishDialog({ artifact, version, isOpen, onClose }: { artifact
         </div>
       </div>
       <div className="stack gap-16">
-        <Select value={target?.item.name ?? null} onChange={(v) => setPicked(String(v))} isDisabled={targets.isPending || !list.length}>
+        <Select value={target?.name ?? null} onChange={(v) => setPicked(String(v))} isDisabled={targets.isPending || !list.length}>
           <Label>{t.publish.collection}</Label>
           <Select.Trigger>
             <Select.Value />
@@ -194,8 +184,8 @@ export function PublishDialog({ artifact, version, isOpen, onClose }: { artifact
           <Select.Popover>
             <ListBox>
               {list.map((option) => (
-                <ListBox.Item key={option.item.name} id={option.item.name ?? ""} textValue={option.personal ? m.nav.myFiles : (option.item.displayName ?? "")}>
-                  {option.personal ? m.nav.myFiles : option.item.displayName}
+                <ListBox.Item key={option.name} id={option.name ?? ""} textValue={option.displayName ?? ""}>
+                  {option.displayName}
                   <ListBox.ItemIndicator />
                 </ListBox.Item>
               ))}
@@ -205,7 +195,7 @@ export function PublishDialog({ artifact, version, isOpen, onClose }: { artifact
             <Description>{errorMessage(targets.error)}</Description>
           ) : who ? (
             <Description className="wk-pub__who">
-              <WhoIcon className="i i-xs" aria-hidden />
+              <Users className="i i-xs" aria-hidden />
               <span>{who}</span>
             </Description>
           ) : null}

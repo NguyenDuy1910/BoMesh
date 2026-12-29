@@ -5,9 +5,9 @@ from __future__ import annotations
 import logging
 import posixpath
 import shlex
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from bomesh.agent import SandboxRuntime, TurnContext, sandbox_path
 from bomesh.agent.execution import OUTPUTS_DIR, SANDBOX_HOME, SKILLS_ROOT
@@ -228,20 +228,14 @@ async def present_problems(
 def _verifier(skills: Sequence[SkillMeta], path: str) -> tuple[str, str] | None:
     """(skill name, verify script) of the first skill declaring this file's extension."""
 
-    extension = posixpath.splitext(path)[1].lstrip(".").casefold()
+    extension = posixpath.splitext(path)[1].casefold()
     if not extension:
         return None
     for skill in skills:
-        metadata: Mapping[str, Any] = skill.metadata or {}
-        script = metadata.get("verify")
-        extensions = metadata.get("file_extensions") or ()
-        if not isinstance(script, str) or not isinstance(extensions, (list, tuple)):
-            continue
-        script = script.strip()
-        if not script or script.startswith("/") or ".." in script.split("/"):
-            continue
-        if extension in {str(value).lstrip(".").casefold() for value in extensions}:
-            return skill.name, script
+        # The loader validated both: ``verify`` is a path inside the skill and
+        # ``file_extensions`` are lower-case ``.ext`` values.
+        if skill.verify and extension in skill.file_extensions:
+            return skill.name, skill.verify
     return None
 
 

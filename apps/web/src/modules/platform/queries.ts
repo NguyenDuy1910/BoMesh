@@ -137,6 +137,13 @@ export function useIngestionSummaries() {
   });
 }
 
+/** Indexing rows of every workspace; undefined while they load. */
+export function useIndexingRows() {
+  const workspaces = usePlatformWorkspaces();
+  const summaries = useIngestionSummaries();
+  return workspaces.data && summaries.data ? buildIndexing(workspaces.data, summaries.data.now, summaries.data.day) : undefined;
+}
+
 /** One server page of the last 7 days' jobs matching `q`, newest first. */
 export function useTaskPages(q: TaskQuery, pageSize: number, enabled = true) {
   return useTokenPages([...pk.tasks, "page", q, pageSize], (pageToken) => listTasksPage(q, pageSize, pageToken), { enabled, staleTime: 30_000 });
@@ -175,10 +182,8 @@ export function useIncidents() {
  * `failedJobs` = failed jobs in the last 24 hours (Indexing › Jobs), `health` = components degraded or down.
  */
 export function usePlatformNavBadges(): { indexing?: number; failedJobs?: number; health?: number } {
-  const workspaces = usePlatformWorkspaces();
-  const summaries = useIngestionSummaries();
   const components = useComponents();
-  const rows = workspaces.data && summaries.data ? buildIndexing(workspaces.data, summaries.data.now, summaries.data.day) : undefined;
+  const rows = useIndexingRows();
   return {
     indexing: rows ? indexingAlerts(rows) : undefined,
     failedJobs: rows ? rows.reduce((a, r) => a + r.failed, 0) : undefined,

@@ -30,8 +30,8 @@
 .rdr-rail { flex: none; width: 360px; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--separator); background: var(--surface); animation: slidein var(--dur) var(--ease-out-fluid); }
 .rdr-rail__head { flex: none; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 8px 0 12px; border-bottom: 1px solid var(--separator); }
 /* About · Related: underline tabs that sit on the panel's own divider. */
-.rdr-rail__head .tabs { flex: 1 1 auto; min-width: 0; border-bottom: 0; align-self: stretch; display: flex; align-items: flex-end; }
-.rdr-rail__head .tabs__tab { height: 47px; padding: 0 8px; font-size: 13px; }
+.rdr-rail__head .tabs { flex: 1 1 auto; min-width: 0; background: none; align-self: stretch; display: flex; align-items: flex-end; }
+.rdr-rail__head .tabs__tab { height: 47px; }
 .rdr-rail__title { flex: 1 1 auto; min-width: 0; font-size: 14px; line-height: 20px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .rdr-rail__body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 20px; }
 .rdr-scrim { display: none; }
@@ -213,10 +213,6 @@
 .doc-unmarked { max-width: 816px; margin: 0 auto 16px; }
 .doc-unmarked .cv-quote { margin: 0; }
 .rdr-canvas:has(.doc-viewer--sheet) > .doc-unmarked, .pv-doc--sheet > .doc-unmarked { max-width: none; margin: 0; padding: 16px 16px 0; }
-
-/* Ask-about-a-selection toolbar */
-.doc-sel { position: absolute; z-index: var(--z-popover); display: flex; gap: 2px; padding: 4px; border-radius: var(--radius-3xl); background: var(--foreground); color: var(--background); box-shadow: var(--overlay-shadow); animation: rise var(--dur) var(--ease-out); }
-.doc-sel .button--ghost { --button-fg: var(--background); --button-bg-hover: color-mix(in oklab, var(--background) 14%, transparent); }
 
 /* ───── Responsive ───── */
 @container app (max-width: 1023px) {

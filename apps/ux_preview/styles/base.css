@@ -32,9 +32,10 @@ table { border-collapse: separate; border-spacing: 0; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-md); }
 [hidden] { display: none !important; }
 
-/* Icons — Lucide-style strokes from the sprite in scripts/core/icons.js */
-.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
-.i-xs { width: 12px; height: 12px; }
+/* Icons: filled outlines (Phosphor regular) from the sprite in scripts/core/icons.js, on a 256 grid. A stroke in the same
+   colour thickens a glyph: a little at 12 px, where the regular line would thin out, more for a tick that is the message. */
+.i { width: 16px; height: 16px; flex: none; fill: currentColor; stroke: none; stroke-width: 0; stroke-linecap: round; stroke-linejoin: round; }
+.i-xs { width: 12px; height: 12px; stroke: currentColor; stroke-width: 6; }
 .i-sm { width: 14px; height: 14px; }
 .i-lg { width: 20px; height: 20px; }
 .i-xl { width: 24px; height: 24px; }

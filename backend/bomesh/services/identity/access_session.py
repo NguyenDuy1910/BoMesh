@@ -13,15 +13,15 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import and_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from bomesh.db.models import AccessSession, AuthIdentity, User
+from bomesh.db.models import AccessSession, AuthIdentity, TenantMembership, User
 from bomesh.errors import FailedPrecondition, Unauthenticated
 from bomesh.iam.authorizer import Principal
 from bomesh.services.identity.jwt_tokens import JwtTokenService
 
-#: ``last_seen_at`` and ``users.last_active_at`` are written at most this often.
+#: ``last_seen_at``, ``users.last_active_at`` and ``tenant_memberships.last_active_at`` are written at most this often.
 _LAST_SEEN_RESOLUTION = timedelta(minutes=1)
 
 
@@ -70,19 +70,32 @@ class AccessSessionService:
         )
         return IssuedSession(session=row, access_token=token)
 
-    async def authenticate(self, token: str) -> Principal:
-        """Resolve a bearer token to its :class:`Principal`, or UNAUTHENTICATED."""
+    async def authenticate(self, token: str, *, workspace_id: UUID | None = None) -> Principal:
+        """Resolve a bearer token to its :class:`Principal`, or UNAUTHENTICATED.
+
+        ``workspace_id`` is the workspace the request names: its member was active there
+        (``tenant_memberships.last_active_at``, written as rarely as the session's own).
+        """
         claims = self._tokens.verify(token)
         # The session, its user and its sign-in identity (if any) in one statement.
         found = (
             await self._session.execute(
-                select(AccessSession, User, AuthIdentity)
+                select(AccessSession, User, AuthIdentity, TenantMembership)
                 .outerjoin(User, User.id == AccessSession.user_id)
                 .outerjoin(AuthIdentity, AuthIdentity.id == AccessSession.auth_identity_id)
+                .outerjoin(
+                    TenantMembership,
+                    and_(
+                        TenantMembership.user_id == AccessSession.user_id,
+                        TenantMembership.tenant_id == workspace_id,
+                        TenantMembership.status == "active",
+                        TenantMembership.deleted_at.is_(None),
+                    ),
+                )
                 .where(AccessSession.id == claims.session_id)
             )
         ).one_or_none()
-        row, user, identity = found if found is not None else (None, None, None)
+        row, user, identity, member = found if found is not None else (None, None, None, None)
         if row is None or row.user_id != claims.user_id:
             raise Unauthenticated("The session is unavailable.")
         now = datetime.now(UTC)
@@ -102,7 +115,11 @@ class AccessSessionService:
         if row.last_seen_at is None or now - row.last_seen_at >= _LAST_SEEN_RESOLUTION:
             row.last_seen_at = now
             user.last_active_at = now
-            await self._session.flush()
+        if member is not None and (
+            member.last_active_at is None or now - member.last_active_at >= _LAST_SEEN_RESOLUTION
+        ):
+            member.last_active_at = now
+        await self._session.flush()
         return Principal(user_id=row.user_id, session_id=row.id)
 
     async def end(self, session_id: UUID, *, reason: str = "logout") -> AccessSession:

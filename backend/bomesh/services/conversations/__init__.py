@@ -2,7 +2,7 @@
 
 Services, one per resource (built with ``from_runtime``):
 :class:`~.conversations.ConversationResourceService` (conversations and
-``:converse``; Get also for shared readers), :class:`~.messages.MessageService`
+``:converse``), :class:`~.messages.MessageService`
 (messages and feedback). The turn engine: :mod:`.chat` runs one
 agent turn, :mod:`.turn_store` persists turns, :mod:`.sandbox_session` keeps a
 conversation's sandbox state.

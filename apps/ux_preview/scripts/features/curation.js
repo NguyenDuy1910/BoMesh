@@ -219,7 +219,7 @@
     if (tab === 'sources') return X.src?.addBtn?.() || '';
     return '';
   }
-  const page = (head, body) => `<div class="page page--wide page--studio cur">${head}${body ?? skelRows(6)}</div>`;
+  const page = (head, body) => `<div class="page page--admin page--studio cur">${head}${body ?? skelRows(6)}</div>`;
   P.studio = ({ query }) => {
     const allowed = tabsAllowed();
     if (!allowed.length) return noAccessPage();
@@ -229,11 +229,11 @@
     if (tab === 'documents') {
       const c = counts(), view = viewOf(query, c);
       const body = view === 'review' ? reviewView(query, c) : view === 'processing' ? processingView(query, c) : documentsTab(query, c);
-      return page(pageHeader({ title, extra, actions: headerAction(tab, view) }), docTabs(view, c) + (view !== 'review' ? processStrip(view) : '') + body);
+      return page(X.adm.header({ title, extra, actions: headerAction(tab, view) }), docTabs(view, c) + (view !== 'review' ? processStrip(view) : '') + body);
     }
-    if (tab === 'taxonomy') return page(pageHeader({ title: 'Classification', actions: X.md?.headerActions?.(query) || '' }), X.md?.tab?.({ query }) || '');
+    if (tab === 'taxonomy') return page(X.adm.header({ title: 'Classification', actions: X.md?.headerActions?.(query) || '' }), X.md?.tab?.({ query }) || '');
     // The section's name is the title; the sidebar lists the sections under Knowledge Studio (X.studioNav).
-    return page(pageHeader({ title, extra, actions: headerAction(tab) }), tab === 'collections' ? X.kb?.tab?.({ query }) : X.src?.tab?.({ query }));
+    return page(X.adm.header({ title, extra, actions: headerAction(tab) }), tab === 'collections' ? X.kb?.tab?.({ query }) : X.src?.tab?.({ query }));
   };
   /** legacyOf without the empty values, or null. */
   function legacyAddress(query) {
@@ -250,10 +250,10 @@
     S.cur.query = q;
   };
 
-  /** Documents' three views (page tabs: views of one set of documents, in the order work flows). Processing counts what
-      isn't processed (information); Review counts what waits for a decision (accent); All carries no count. */
+  /** Documents' three views (page tabs: views of one set of documents, in the order work flows). Only Review carries a
+      number: what waits for a decision. How much is in Processing is its list's to say. */
   function docTabs(view, c) {
-    const items = VIEWS.map(([id, label, tone]) => ({ id, label: labelOf(label), ...(id !== 'all' && c[id] ? { count: c[id], alert: tone === 'accent', tone } : {}) }));
+    const items = VIEWS.map(([id, label, tone]) => ({ id, label: labelOf(label), ...(tone === 'accent' ? { count: c[id], tone } : {}) }));
     return contextBar(tabs(items, view, BASE, { act: 'doc-view', label: 'Documents views' }));
   }
   A['doc-view'] = el => setQuery({ view: el.dataset.value, sel: '', quality: '', state: '' });
@@ -528,7 +528,7 @@
   /** The form: Document name → Collection (who will see it) → Classification → Summary, each in the one field pattern,
       under one quiet line saying who filled them in. */
   function suggestionsCard(d, f) {
-    const ai = aiOf(d), from = ai.status === 'done' ? `<p class="cur-insp__sub">${ic('sparkles', 'i-xs')}<span>${esc(classifiedBy(d, ai))}</span></p>` : '';
+    const ai = aiOf(d), from = ai.status === 'done' ? `<p class="cur-insp__sub">${ic('bot', 'i-xs')}<span>${esc(classifiedBy(d, ai))}</span></p>` : '';
     const sec = body => `<section class="cur-insp__sec cur-sugs" aria-label="Classification">${from}${body}</section>`;
     if (!f) return sec(`<div class="cur-analyzing">${spinner()}<span>Reading the file and classifying it against your rules…</span></div>`);
     // Name: the clean title processing wrote for a messy file name, first because it's the first thing a reviewer fixes.
@@ -566,7 +566,7 @@
     // workspace admin decides in Classification › Suggestions). Unchanged, what's awaiting review is published as it is.
     const decideIn = canManageTaxonomy() ? ` <a class="link" href="#${taxonomyHref('suggestions')}">Decide in Classification → Suggestions</a>` : '';
     const note = (icon, text) => `<p class="cur-concept-note">${ic(icon, 'i-xs')}<span><span>${esc(text)}</span>${decideIn}</span></p>`;
-    const learned = changed && !ai.confirmed ? note('sparkles', 'Your change is used to improve classification.') : '';
+    const learned = changed && !ai.confirmed ? note('bot', 'Your change is used to improve classification.') : '';
     const waiting = !changed && ai.concepts.some(x => x.state === 'suggested') ? note('clock', 'Concepts awaiting review are published as suggestions.') : '';
     const classTag = changed ? fieldTag({ edited: true }) : ai.confirmed ? byContributor : fieldTag({ suggested: ai.concepts.length > 0 });
     const classification = field('Classification', classTag, `<div class="cur-schemes" role="group" aria-label="Classification">${classSchemes().map(schemeRow).join('')}</div>`, learned + waiting);
@@ -613,9 +613,9 @@
   /** Per reason: how it shows, what the primary does (hint), and the two decisions [label, status, icon, action?]. */
   const BATCH = {
     duplicate: { label: 'Possible duplicates', icon: 'copy', tone: 'warning', hint: 'The published copies stay the only ones people find.',
-      main: ['Keep the published ones', 'declined', 'check'], alt: ['Publish them too', 'approved', 'upload'] },
+      main: ['Keep the published ones', 'declined', 'check'], alt: ['Publish them too', 'approved', 'publish'] },
     personal: { label: 'Personal data', icon: 'shield', tone: 'danger', hint: 'Unpublished, they stay out of search and answers.',
-      main: ['Keep unpublished', 'declined', 'eye-off'], alt: ['Publish anyway…', 'approved', 'upload', 'rb-pii'] },
+      main: ['Keep unpublished', 'declined', 'eye-off'], alt: ['Publish anyway…', 'approved', 'publish', 'rb-pii'] },
     version: { label: 'Possible new versions', icon: 'history', tone: 'accent', hint: 'Each replaces the published document it updates.',
       main: ['Publish as new versions', 'replaced', 'history'], alt: ['Keep current versions', 'declined', 'x'] },
   };
@@ -857,7 +857,7 @@
       desc: esc(`${who.label} will be able to find and read them, and the assistant can quote them in answers.`),
       body: alertBox('warning', 'What was found', esc(b.note), '', { icon: 'shield' }),
       footStart: 'You can undo right after.',
-      foot: btn('Cancel', { v: 'ghost', act: 'close-modal' }) + btn('Publish anyway', { v: 'danger', icon: 'upload', act: 'rb-pii-go' }),
+      foot: btn('Cancel', { v: 'ghost', act: 'close-modal' }) + btn('Publish anyway', { v: 'danger', icon: 'publish', act: 'rb-pii-go' }),
     };
   };
   A['rb-pii-go'] = () => { const id = S.modal?.props?.id; closeModal(); decideBatch(id, 'approved'); };
@@ -1419,7 +1419,7 @@
   };
   const EVENTS = {
     submitted: ['upload', 'Submitted', ''], resubmitted: ['upload', 'Resubmitted', ''], changes: ['pencil', 'Changes requested', 'warning'],
-    rejected: ['x-circle', 'Declined', 'danger'], approved: ['check-circle', 'Approved to publish', 'success'], published: ['upload', 'Published again', 'success'],
+    rejected: ['x-circle', 'Declined', 'danger'], approved: ['check-circle', 'Approved to publish', 'success'], published: ['publish', 'Published again', 'success'],
     unpublished: ['eye-off', 'Unpublished', ''], withdrawn: ['archive', 'Withdrawn', ''],
   };
   function timeline(d) {

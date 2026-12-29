@@ -27,6 +27,7 @@ from bomesh.agent import (
     AttachmentRef,
     ImageInput,
     ResourceRef,
+    ResourceText,
     ResolvedStepSettings,
     SandboxArtifact,
     Session,
@@ -158,9 +159,11 @@ class RecordingResourceResolver:
     async def inspect(self, resource: ResourceRef) -> dict[str, object]:
         return {"id": resource.id}
 
-    async def read(self, resource: ResourceRef, *, max_characters: int) -> str:
+    async def read(
+        self, resource: ResourceRef, *, offset: int, limit: int | None, max_characters: int
+    ) -> ResourceText:
         self.read_resources.append(resource)
-        return "resource text"
+        return ResourceText("resource text", 1, 1, 1)
 
     async def materialize(self, resource: ResourceRef):  # type: ignore[no-untyped-def]
         self.materialized.append(resource)
@@ -459,6 +462,8 @@ async def test_step_context_is_immutable_and_model_input_is_materialized_per_ste
         "resources",
         "tool_names",
         "workspace_instructions",
+        "mode_instructions",
+        "mode_skills",
         "tools_enabled",
         "limit",
     )

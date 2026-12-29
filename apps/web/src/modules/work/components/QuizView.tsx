@@ -1,20 +1,23 @@
 "use client";
 
-import { Button, Input, Label, ProgressBar, Skeleton, TextArea, TextField } from "@heroui/react";
-import { ArrowLeft, ArrowRight, BookOpen, Check, CircleCheck, CircleX, EyeOff, List, Pencil, Play, Plus, RefreshCw, RotateCcw, Send, Trash2, TriangleAlert, Users, X } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { Button, Dropdown, Input, Label, Skeleton, TextArea, TextField } from "@heroui/react";
+import { ArrowLeft, Check, Download, Eye, EyeOff, FileText, Pencil, Plus, RefreshCw, Send, Trash2, TriangleAlert, Users, X } from "lucide-react";
+import { useState, type FormEvent } from "react";
 
-import { Callout, confirm, EmptyState, ErrorState, IconButton, ItemIcon, Section, SkeletonRows, Tip, toast } from "@/components/ui";
+import { Callout, confirm, ErrorState, IconButton, SkeletonRows, Tip, toast } from "@/components/ui";
 import { workText } from "@/i18n/messages/work";
-import { errorMessage, resourceId } from "@/lib/api/client";
-import { pct, plural } from "@/lib/format";
+import { ApiError, errorMessage } from "@/lib/api/client";
+import { plural } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
-import { useWorkspace } from "@/lib/workspace";
 
-import { isSpaceStaff, newWorkHref, workflowsFor } from "../kinds";
-import { parseQuiz, QUIZ_KEYS, serializeQuiz, type QuizQuestion } from "../model";
-import { useArtifactText } from "../queries";
+import type { DownloadFormat } from "../actions";
+import { isSpaceStaff } from "../kinds";
+import { WRITE_MISSING } from "../canvas";
+import { useArtifactText, useQuizPaper } from "../queries";
+import { parseQuiz, QUIZ_KEYS, quizParts, replaceInstructions, serializeQuiz, type QuizQuestion } from "../quiz";
+import { MathText } from "./MathText";
+import { QuestionSource, scrollToTop } from "./paper";
+import { QuizTake } from "./QuizTake";
 import type { WorkViewProps } from "./WorkItemPage";
 import { WorkMarkdown } from "./WorkMarkdown";
 
@@ -39,18 +42,54 @@ export function QuizActions({ artifact: a, canEdit, space, actions }: WorkViewPr
   );
 }
 
-/** Quiz: answer key for the teaching team, take flow for learners (preview `renderQuiz`). */
-export function QuizView(props: WorkViewProps) {
-  const { artifact: a, canEdit, space } = props;
+/**
+ * Quiz: the cover, paper and graded paper for everyone taking it (preview `renderQuiz`), from its paper without the
+ * key (ReadQuizPaper, graded by GradeQuiz); the questions with their answer key — the full text, which only the owner
+ * reads — for whoever may change them: the teaching team of its space always, its owner from *View and edit* on the
+ * cover or the graded paper, and back.
+ */
+export function QuizView({ fresh, ...props }: WorkViewProps & { fresh?: boolean }) {
+  const { canEdit, space } = props;
+  /* Kept above the attempt (which restarts with each revision), so an edit leaves its owner in the editing view. A quiz
+     just watched being written (`fresh`) opens there: its owner goes on reading the questions where they were. */
+  const [editing, setEditing] = useState(!!fresh);
+  if (canEdit && isSpaceStaff(space)) return <QuizText {...props} />;
+  const show = (next: boolean) => {
+    setEditing(next);
+    scrollToTop({ focus: next ? "#quiz-edit-back" : "#quiz-edit" });
+  };
+  if (canEdit && editing) return <QuizText {...props} fresh={fresh} onBack={() => show(false)} />;
+  return <QuizTaker {...props} onEdit={canEdit ? () => show(true) : undefined} />;
+}
+
+/** Sources the reader cannot open now withhold the quiz (its text and its paper alike). */
+function HiddenQuiz() {
+  const w = useMessages(workText);
+  return <Callout tone="warning" icon={TriangleAlert} title={w.quiz.hiddenTitle} description={w.hiddenText} />;
+}
+
+/** Taking the quiz from its paper; a new revision of the paper starts a new attempt. */
+function QuizTaker(props: WorkViewProps & { onEdit?: () => void }) {
+  const { artifact: a, canEdit } = props;
+  const paper = useQuizPaper(a);
+  if (paper.isPending && a.revision) return <SkeletonRows rows={6} />;
+  if (paper.isError) {
+    if ((a.hiddenSourceCount ?? 0) > 0) return <HiddenQuiz />;
+    // A text that is not in the quiz form can't be taken: its owner gets it as it is, to see or repair.
+    if (canEdit && paper.error instanceof ApiError && paper.error.code === "FAILED_PRECONDITION") return <QuizText {...props} />;
+    return <ErrorState error={paper.error} onRetry={() => void paper.refetch()} />;
+  }
+  const revision = paper.data?.revision ?? "";
+  return <QuizTake key={revision} {...props} paper={paper.data?.questions ?? []} revision={revision} />;
+}
+
+/** The full text with its key, for whoever may change it: the questions to edit, or the text as it is when it isn't a quiz. */
+export function QuizText(props: WorkViewProps & { onBack?: () => void; fresh?: boolean }) {
+  const { artifact: a } = props;
   const text = useArtifactText(a);
   const w = useMessages(workText);
   if (text.isPending && a.revision) return <SkeletonRows rows={6} />;
-  if (text.isError)
-    return (a.hiddenSourceCount ?? 0) > 0 ? (
-      <Callout tone="warning" icon={TriangleAlert} title={w.quiz.hiddenTitle} description={w.hiddenText} />
-    ) : (
-      <ErrorState error={text.error} onRetry={() => void text.refetch()} />
-    );
+  if (text.isError) return (a.hiddenSourceCount ?? 0) > 0 ? <HiddenQuiz /> : <ErrorState error={text.error} onRetry={() => void text.refetch()} />;
   const qs = parseQuiz(text.data ?? "");
   if (!qs)
     return (
@@ -61,13 +100,12 @@ export function QuizView(props: WorkViewProps) {
         </div>
       </div>
     );
-  if (canEdit && isSpaceStaff(space)) return <StaffView {...props} questions={qs} />;
-  return <TakeFlow {...props} questions={qs} practice={canEdit} />;
+  return <StaffView {...props} questions={qs} />;
 }
 
-/* ═══════════════ Teaching team: questions with the answer key ═══════════════ */
+/* ═══════════════ Questions with the answer key: the teaching team, and a quiz's owner ═══════════════ */
 
-interface EditState {
+export interface EditState {
   id: string;
   isNew: boolean;
   q: string;
@@ -77,12 +115,28 @@ interface EditState {
   err: string;
 }
 
-function StaffView({ artifact: a, space, actions, questions }: WorkViewProps & { questions: QuizQuestion[] }) {
-  const t = useMessages(workText).quiz;
+/**
+ * Every question on one sheet, its answer, explanation and source (or *General knowledge*) shown on request, each to edit, replace by a new one
+ * written in its place, or delete; and Add question. Each change is a new revision (CommitArtifact; a replacement is
+ * ReviseArtifact `Replace: N`). `onBack`: the owner came from the cover and goes back to it; without it this is the
+ * teaching team's page, with the quiz's publication state.
+ */
+function StaffView({ artifact: a, space, actions, questions, onBack, fresh }: WorkViewProps & { questions: QuizQuestion[]; onBack?: () => void; fresh?: boolean }) {
+  const w = useMessages(workText);
+  const t = w.quiz;
+  /** The question open in the editor, with the values it opens with (what is typed lives in the editor, so a key
+   *  press redraws the editor alone, never the whole list of questions). */
   const [edit, setEdit] = useState<EditState | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  /** The question a new one is being asked for (how it should differ is typed in its form). */
+  const [replacing, setReplacing] = useState<string | null>(null);
   const published = a.audience === "SPACE";
   const generating = a.state === "GENERATING";
+  /* The teaching team checks the answers; an owner may still want to take the quiz. */
+  const [shown, setShown] = useKeyShown(isSpaceStaff(space));
+  const parts = quizParts(questions).flatMap((part) => part.topic ?? []);
+  /* The key is one line per question: a line break typed into a field becomes a space. */
+  const oneLine = (s: string) => s.trim().replace(/\s+/g, " ");
 
   const save = async (next: QuizQuestion[], summary: string) => {
     try {
@@ -94,13 +148,10 @@ function StaffView({ artifact: a, space, actions, questions }: WorkViewProps & {
     }
   };
 
-  const saveEdit = async () => {
-    if (!edit) return;
-    if (!edit.q.trim() || edit.options.some((o) => !o.trim())) {
-      setEdit({ ...edit, err: t.fillAll });
-      return;
-    }
-    const q: QuizQuestion = { id: edit.id, q: edit.q.trim(), options: edit.options.map((o) => o.trim()), answer: edit.answer, explain: edit.explain.trim() };
+  const saveEdit = async (edit: EditState) => {
+    // An edit keeps the question's part and source; a new question joins the last part, where it is added.
+    const kept = edit.isNew ? { topic: questions.at(-1)?.topic } : questions.find((x) => x.id === edit.id);
+    const q: QuizQuestion = { ...kept, id: edit.id, q: oneLine(edit.q), options: edit.options.map(oneLine), answer: edit.answer, explain: oneLine(edit.explain) };
     const next = edit.isNew ? [...questions, q] : questions.map((x) => (x.id === edit.id ? q : x));
     const i = next.findIndex((x) => x.id === edit.id);
     if (await save(next, edit.isNew ? t.addedSummary : t.editedSummary(i + 1))) {
@@ -117,14 +168,20 @@ function StaffView({ artifact: a, space, actions, questions }: WorkViewProps & {
     if (await save(next, t.removed(i + 1)))
       toast(t.removed(i + 1), { undo: () => void save(questions, t.restoredSummary(i + 1)) });
   };
-  const regen = async (q: QuizQuestion, i: number) => {
+  const regen = async (q: QuizQuestion, i: number, note: string) => {
+    setReplacing(null);
     setBusy(q.id);
-    const ok = await actions.revise(
-      { instructions: `Replace only question ${i + 1} (“${q.q}”) with a different question from the materials. Keep every other question and the answer key format exactly as they are.` },
-      { failure: t.replaceFailed },
-    );
+    const ok = await actions.revise({ instructions: replaceInstructions(i + 1, note) }, { failure: t.replaceFailed });
     setBusy(null);
     if (ok) toast(t.replaced);
+  };
+  /* Places no question passed the check for: the server keeps them, and writes them on request. */
+  const missing = a.quizDraft?.questions?.length ?? 0;
+  const [filling, setFilling] = useState(false);
+  const fill = async () => {
+    setFilling(true);
+    await actions.revise({ instructions: WRITE_MISSING }, { failure: t.missingFailed });
+    setFilling(false);
   };
   const open = (q: QuizQuestion | null) =>
     setEdit(
@@ -135,66 +192,114 @@ function StaffView({ artifact: a, space, actions, questions }: WorkViewProps & {
 
   return (
     <>
-      <div className="quiz-status">
-        {published ? (
-          <>
-            <Users className="i i-sm" aria-hidden />
-            <span>
-              {t.publishedToLead} <span translate="no">{space?.displayName}</span>
-            </span>
-          </>
-        ) : (
-          <>
-            <EyeOff className="i i-sm" aria-hidden />
-            <span>{t.draftStatus}</span>
-          </>
-        )}
-      </div>
-      <div className="quiz-list" translate="no">
-        {questions.map((q, i) =>
-          edit && edit.id === q.id ? (
-            <QuestionEditor key={q.id} state={edit} index={i} onChange={setEdit} onSave={() => void saveEdit()} onCancel={() => setEdit(null)} />
-          ) : busy === q.id ? (
-            <div key={q.id} className="card quiz-q" aria-busy="true">
-              <Skeleton className="skeleton--line" style={{ width: "70%" }} />
-              <Skeleton className="skeleton--line" style={{ width: "45%" }} />
-              <Skeleton className="skeleton--line" style={{ width: "55%" }} />
-            </div>
+      {onBack ? (
+        <div className="quiz-edit-bar">
+          <Button id="quiz-edit-back" size="sm" variant={fresh ? "primary" : "ghost"} className={fresh ? undefined : "button--muted"} onPress={onBack}>
+            {fresh ? null : <ArrowLeft className="i" aria-hidden />}
+            {fresh ? t.take : t.backToQuiz}
+          </Button>
+        </div>
+      ) : null}
+      {isSpaceStaff(space) ? (
+        <div className="quiz-status">
+          {published ? (
+            <>
+              <Users className="i i-sm" aria-hidden />
+              <span>
+                {t.publishedToLead} <span translate="no">{space?.displayName}</span>
+              </span>
+            </>
           ) : (
-            <div key={q.id} className="card quiz-q">
-              <div className="quiz-q__head">
-                <span className="quiz-q__n">{i + 1}</span>
-                <div className="quiz-q__text">{q.q}</div>
-                <div className="quiz-q__acts" translate="yes">
-                  <IconButton icon={Pencil} tip={t.edit} size="sm" onPress={() => open(q)} isDisabled={!!edit || generating} />
-                  <IconButton icon={RefreshCw} tip={t.regenerate} size="sm" onPress={() => void regen(q, i)} isDisabled={!!edit || !!busy || generating} />
-                  <IconButton icon={Trash2} tip={t.remove} size="sm" onPress={() => void remove(i)} isDisabled={!!edit || generating} />
-                </div>
+            <>
+              <EyeOff className="i i-sm" aria-hidden />
+              <span>{t.draftStatus}</span>
+            </>
+          )}
+        </div>
+      ) : null}
+      {missing ? (
+        <Callout
+          className="mb-16"
+          title={t.missing(missing)}
+          description={t.missingText}
+          actions={
+            <Button size="sm" variant="secondary" isPending={filling} isDisabled={generating || !!edit} onPress={() => void fill()}>
+              {t.writeMissing}
+            </Button>
+          }
+        />
+      ) : null}
+      <div className="paper quiz-page">
+        <div className="quiz-page__head">
+          <div className="quiz-page__lead">
+            <p className="quiz-live__now">{plural(questions.length, "question")}</p>
+            {parts.length ? (
+              <p className="quiz-live__frame" translate="no">
+                {parts.join(" · ")}
+              </p>
+            ) : null}
+          </div>
+          <div className="quiz-page__tools">
+            <KeyToggle shown={shown} onChange={setShown} />
+            <Dropdown>
+              <IconButton icon={Download} tip={t.download} size="sm" />
+              <Dropdown.Popover placement="bottom end">
+                <Dropdown.Menu aria-label={t.download} onAction={(key) => void actions.download(String(key) as DownloadFormat)}>
+                  <Dropdown.Item id="word" textValue={w.item.downloadWord}>
+                    <FileText className="i" aria-hidden />
+                    <Label>{w.item.downloadWord}</Label>
+                  </Dropdown.Item>
+                  <Dropdown.Item id="pdf" textValue={w.item.downloadPdf}>
+                    <Download className="i" aria-hidden />
+                    <Label>{w.item.downloadPdf}</Label>
+                  </Dropdown.Item>
+                </Dropdown.Menu>
+              </Dropdown.Popover>
+            </Dropdown>
+          </div>
+        </div>
+        <div className="quiz-list" translate="no">
+          {questions.map((q, i) =>
+            edit && edit.id === q.id ? (
+              <QuestionEditor key={q.id} initial={edit} index={i} onSave={(e) => void saveEdit(e)} onCancel={() => setEdit(null)} />
+            ) : busy === q.id ? (
+              <div key={q.id} className="quiz-q" aria-busy="true">
+                <Skeleton className="skeleton--line" style={{ width: "70%" }} />
+                <Skeleton className="skeleton--line" style={{ width: "45%" }} />
+                <Skeleton className="skeleton--line" style={{ width: "55%" }} />
               </div>
-              <ol className="quiz-key">
-                {q.options.map((o, j) => (
-                  <li key={j} className={`quiz-key__opt${j === q.answer ? " is-correct" : ""}`}>
-                    <span className="quiz-opt__key">{QUIZ_KEYS[j]}</span>
-                    <span className="grow">{o}</span>
-                    {j === q.answer ? (
-                      <span className="quiz-key__tag" translate="yes">
-                        <Check className="i i-sm" aria-hidden />
-                        {t.correct}
-                      </span>
-                    ) : null}
-                  </li>
-                ))}
-              </ol>
-              {q.explain ? <div className="quiz-q__explain">{q.explain}</div> : null}
-              {q.answer < 0 ? (
-                <div className="quiz-q__foot" translate="yes">
-                  <span className="t-xs muted">{t.noAnswer}</span>
+            ) : (
+              <div key={q.id} className="quiz-q">
+                <div className="quiz-q__head">
+                  <span className="quiz-q__n">{i + 1}</span>
+                  <div className="quiz-q__text">
+                    <MathText text={q.q} />
+                  </div>
+                  <div className="quiz-q__acts" translate="yes">
+                    <IconButton icon={Pencil} tip={t.edit} size="sm" onPress={() => open(q)} isDisabled={!!edit || generating} />
+                    <IconButton
+                      icon={RefreshCw}
+                      tip={t.regenerate}
+                      size="sm"
+                      onPress={() => setReplacing(replacing === q.id ? null : q.id)}
+                      isDisabled={!!edit || !!busy || generating}
+                    />
+                    <IconButton icon={Trash2} tip={t.remove} size="sm" onPress={() => void remove(i)} isDisabled={!!edit || generating} />
+                  </div>
                 </div>
-              ) : null}
-            </div>
-          ),
-        )}
-        {edit?.isNew ? <QuestionEditor state={edit} index={questions.length} onChange={setEdit} onSave={() => void saveEdit()} onCancel={() => setEdit(null)} /> : null}
+                <AnsweredQuestion question={q} shown={shown} />
+                {shown || q.answer < 0 ? (
+                  <div className="quiz-q__foot" translate="yes">
+                    {q.answer < 0 ? <span className="t-xs muted">{t.noAnswer}</span> : null}
+                    {shown ? <QuestionSource source={q.source} /> : null}
+                  </div>
+                ) : null}
+                {replacing === q.id ? <ReplaceForm onSubmit={(note) => void regen(q, i, note)} onCancel={() => setReplacing(null)} /> : null}
+              </div>
+            ),
+          )}
+          {edit?.isNew ? <QuestionEditor key={edit.id} initial={edit} index={questions.length} onSave={(e) => void saveEdit(e)} onCancel={() => setEdit(null)} /> : null}
+        </div>
       </div>
       {edit ? null : (
         <div className="quiz-add">
@@ -208,9 +313,101 @@ function StaffView({ artifact: a, space, actions, questions }: WorkViewProps & {
   );
 }
 
-function QuestionEditor({ state: e, index, onChange, onSave, onCancel }: { state: EditState; index: number; onChange: (s: EditState) => void; onSave: () => void; onCancel: () => void }) {
+/** Showing or hiding the answers holds while the app is open, from a quiz being written to its finished page. */
+let keyShown: boolean | null = null;
+
+/** Whether a page shows its questions' right answers, explanations and sources; `initial` until the person says. */
+export function useKeyShown(initial: boolean): [boolean, (shown: boolean) => void] {
+  const [shown, setShown] = useState(keyShown ?? initial);
+  return [
+    shown,
+    (next) => {
+      keyShown = next;
+      setShown(next);
+    },
+  ];
+}
+
+/** Show or hide the answers of the whole page. */
+export function KeyToggle({ shown, onChange }: { shown: boolean; onChange: (shown: boolean) => void }) {
   const t = useMessages(workText).quiz;
+  return (
+    <Button size="sm" variant="ghost" onPress={() => onChange(!shown)}>
+      {shown ? <EyeOff className="i" aria-hidden /> : <Eye className="i" aria-hidden />}
+      {shown ? t.hideKey : t.showKey}
+    </Button>
+  );
+}
+
+/** A question's options; with `shown`, the right one marked and its explanation. */
+export function AnsweredQuestion({ question: q, shown }: { question: Pick<QuizQuestion, "options" | "answer" | "explain">; shown: boolean }) {
+  const t = useMessages(workText).quiz;
+  const answer = shown ? q.answer : -1;
+  return (
+    <>
+      <ol className="quiz-key">
+        {q.options.map((o, j) => (
+          <li key={j} className={`quiz-key__opt${j === answer ? " is-correct" : ""}`}>
+            <span className="quiz-opt__key">{QUIZ_KEYS[j]}</span>
+            <span className="grow">
+              <MathText text={o} />
+            </span>
+            {j === answer ? (
+              <span className="quiz-key__tag" translate="yes">
+                <Check className="i i-sm" aria-hidden />
+                {t.correct}
+              </span>
+            ) : null}
+          </li>
+        ))}
+      </ol>
+      {shown && q.explain ? (
+        <div className="quiz-q__explain">
+          <MathText text={q.explain} />
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+/** How the new question should differ (optional), then the request for it. */
+export function ReplaceForm({ onSubmit, onCancel }: { onSubmit: (note: string) => void; onCancel: () => void }) {
+  const t = useMessages(workText).quiz;
+  const [note, setNote] = useState("");
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    onSubmit(note);
+  };
+  return (
+    <form className="quiz-replace" translate="yes" onSubmit={submit} onKeyDown={(e) => e.key === "Escape" && onCancel()}>
+      <TextField className="field" value={note} onChange={setNote} autoFocus>
+        <Label>
+          {t.replaceNote} <span className="label__opt">{t.optional}</span>
+        </Label>
+        <Input placeholder={t.replaceNotePlaceholder} maxLength={200} />
+      </TextField>
+      <div className="quiz-edit__foot">
+        <span className="grow" />
+        <Button variant="ghost" onPress={onCancel}>
+          {t.cancel}
+        </Button>
+        <Button variant="primary" type="submit">
+          <RefreshCw className="i" aria-hidden />
+          {t.replaceGo}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+export function QuestionEditor({ initial, index, onSave, onCancel }: { initial: EditState; index: number; onSave: (s: EditState) => void; onCancel: () => void }) {
+  const t = useMessages(workText).quiz;
+  const [e, onChange] = useState(initial);
   const missing = e.err ? e.options.map((o) => !o.trim()) : [];
+  const save = () => {
+    if (!e.q.trim() || e.options.some((o) => !o.trim())) onChange({ ...e, err: t.fillAll });
+    else onSave(e);
+  };
   return (
     <div className="card quiz-q quiz-q--edit" translate="yes">
       <div className="t-subheading">{e.isNew ? t.newQuestion : t.editQuestion(index + 1)}</div>
@@ -254,7 +451,7 @@ function QuestionEditor({ state: e, index, onChange, onSave, onCancel }: { state
         <Label>
           {t.explanation} <span className="label__opt">{t.optional}</span>
         </Label>
-        <TextArea rows={2} translate="no" />
+        <TextArea rows={3} translate="no" />
         <span className="description">{t.explanationHelp}</span>
       </TextField>
       {e.err ? (
@@ -268,264 +465,9 @@ function QuestionEditor({ state: e, index, onChange, onSave, onCancel }: { state
         <Button variant="ghost" onPress={onCancel}>
           {t.cancel}
         </Button>
-        <Button variant="primary" onPress={onSave}>
+        <Button variant="primary" onPress={save}>
           {t.save}
         </Button>
-      </div>
-    </div>
-  );
-}
-
-/* ═══════════════ Learners: take the quiz ═══════════════ */
-
-interface Attempt {
-  answers: (number | null)[];
-  score: number;
-}
-
-function TakeFlow({ artifact: a, space, questions: qs, practice }: WorkViewProps & { questions: QuizQuestion[]; practice: boolean }) {
-  const t = useMessages(workText);
-  const router = useRouter();
-  const { settings } = useWorkspace();
-  const [mode, setMode] = useState<"start" | "taking" | "result">("start");
-  const [i, setI] = useState(0);
-  const [answers, setAnswers] = useState<(number | null)[]>([]);
-  const [last, setLast] = useState<Attempt | null>(null);
-  const keyed = qs.filter((q) => q.answer >= 0);
-  if (!keyed.length) return <EmptyState icon={List} title={t.quiz.noQuestions} boxed />;
-
-  const n = keyed.length;
-  const scroll = () => document.getElementById("scroll")?.scrollTo({ top: 0 });
-  const start = () => {
-    setAnswers([]);
-    setI(0);
-    setMode("taking");
-    scroll();
-  };
-  const finish = (picked: (number | null)[]) => {
-    const score = keyed.filter((q, j) => picked[j] === q.answer).length;
-    setLast({ answers: picked, score });
-    setMode("result");
-    scroll();
-    toast(t.quiz.scored({ score, total: n }));
-  };
-  const submit = async () => {
-    const picked = keyed.map((_, j) => answers[j] ?? null);
-    const open = picked.filter((x) => x === null).length;
-    if (practice && !open) return finish(picked);
-    const ok = await confirm({
-      title: open ? t.quiz.submitWithOpen(open) : t.quiz.submitTitle,
-      description: open ? t.quiz.openCountWrong : t.quiz.submitText,
-      confirmLabel: t.quiz.submit,
-      tone: "accent",
-    });
-    if (ok) finish(picked);
-  };
-
-  if (mode === "taking") {
-    const q = keyed[Math.min(i, n - 1)];
-    const ans = answers[i] ?? null;
-    const locked = practice && ans !== null;
-    const right = ans === q.answer;
-    const answered = answers.filter((x) => x !== null && x !== undefined).length;
-    return (
-      <div className="card card--lg quiz-take">
-        <div className="quiz-take__top">
-          <span className="t-sm medium">{t.quiz.progress({ at: i + 1, total: n })}</span>
-          <span className="t-sm muted num">{t.quiz.answered(answered)}</span>
-        </div>
-        <ProgressBar aria-label={t.quiz.progress({ at: i + 1, total: n })} value={((i + 1) / n) * 100}>
-          <ProgressBar.Track>
-            <ProgressBar.Fill />
-          </ProgressBar.Track>
-        </ProgressBar>
-        <h2 className="quiz-take__q" id="qt-label" translate="no">
-          {q.q}
-        </h2>
-        <div className="quiz-opts" role="radiogroup" aria-labelledby="qt-label" translate="no">
-          {q.options.map((o, j) => {
-            const st = locked ? (j === q.answer ? "is-correct" : j === ans ? "is-wrong" : "") : "";
-            return (
-              <label key={j} className={`quiz-opt ${ans === j ? "is-picked" : ""} ${st}`}>
-                <input
-                  type="radio"
-                  name={`qt-${q.id}`}
-                  value={j}
-                  checked={ans === j}
-                  disabled={locked}
-                  onChange={() => setAnswers((prev) => Object.assign([...prev], { [i]: j }))}
-                />
-                <span className="quiz-opt__key">{QUIZ_KEYS[j]}</span>
-                <span className="quiz-opt__text">{o}</span>
-                {locked && j === q.answer ? <CircleCheck className="i quiz-opt__icon" aria-hidden /> : locked && j === ans ? <CircleX className="i quiz-opt__icon" aria-hidden /> : null}
-              </label>
-            );
-          })}
-        </div>
-        {locked ? (
-          <div className={`quiz-feedback ${right ? "is-right" : "is-wrong"}`} role="status">
-            <div className="quiz-feedback__title">
-              {right ? <CircleCheck className="i i-sm" aria-hidden /> : <CircleX className="i i-sm" aria-hidden />}
-              {right ? t.quiz.correct : t.quiz.notQuite(QUIZ_KEYS[q.answer])}
-            </div>
-            {q.explain ? <p translate="no">{q.explain}</p> : null}
-          </div>
-        ) : null}
-        <div className="quiz-take__nav">
-          <Button variant="tertiary" onPress={() => setI(Math.max(0, i - 1))} isDisabled={i === 0}>
-            <ArrowLeft className="i" aria-hidden />
-            {t.quiz.back}
-          </Button>
-          <Button variant="ghost" onPress={() => setMode(last ? "result" : "start")}>
-            {t.quiz.exit}
-          </Button>
-          <span className="grow" />
-          {i === n - 1 ? (
-            <Button variant="primary" onPress={() => void submit()}>
-              <Check className="i" aria-hidden />
-              {practice ? t.quiz.seeResults : t.quiz.submit}
-            </Button>
-          ) : (
-            <Button variant={ans !== null ? "primary" : "tertiary"} onPress={() => setI(i + 1)}>
-              {t.quiz.next}
-              <ArrowRight className="i" aria-hidden />
-            </Button>
-          )}
-        </div>
-      </div>
-    );
-  }
-
-  if (mode === "result" && last) {
-    const p = pct(last.score, n);
-    const missed = keyed.filter((q, j) => last.answers[j] !== q.answer);
-    const msg = p >= 80 ? t.quiz.strong : p >= 50 ? t.quiz.good : t.quiz.weak;
-    const canGuide = (space ? workflowsFor(settings, space) : []).some((f) => f.id === "STUDY_GUIDE");
-    const short = (a.displayName ?? "").split(" — ")[0];
-    return (
-      <>
-        <div className="card card--lg quiz-score">
-          <div className="quiz-score__row">
-            <div>
-              <div className="t-label">{t.quiz.yourScore}</div>
-              <div className="quiz-score__num num">
-                {last.score}
-                <span>/{n}</span>
-              </div>
-            </div>
-            <div className="grow">
-              <div className="t-subheading">{msg}</div>
-              <div className="t-sm muted">
-                {t.quiz.scoreLine({ pct: p, missed: missed.length })}
-              </div>
-            </div>
-          </div>
-          <ProgressBar aria-label={t.quiz.score} value={p} color={p >= 80 ? "success" : p >= 50 ? "warning" : "danger"}>
-            <ProgressBar.Track>
-              <ProgressBar.Fill />
-            </ProgressBar.Track>
-          </ProgressBar>
-          <div className="quiz-next">
-            <div className="t-label">{t.quiz.nextStep}</div>
-            <div className="row gap-8 wrap">
-              {canGuide ? (
-                <Button
-                  variant="primary"
-                  onPress={() =>
-                    router.push(
-                      newWorkHref({
-                        workflow: "STUDY_GUIDE",
-                        space: a.space ? resourceId(a.space) : undefined,
-                        docs: a.sourceItems,
-                        title: missed.length ? t.titles.missed(short) : t.titles.studyGuide(short),
-                      }),
-                    )
-                  }
-                >
-                  <BookOpen className="i" aria-hidden />
-                  {missed.length ? t.quiz.guideMissed : t.quiz.guide}
-                </Button>
-              ) : null}
-              <Button variant="tertiary" onPress={start}>
-                <RotateCcw className="i" aria-hidden />
-                {t.quiz.tryAgain}
-              </Button>
-            </div>
-          </div>
-        </div>
-        <Section title={t.quiz.yourAnswers}>
-          <div className="quiz-list" translate="no">
-            {keyed.map((q, j) => {
-              const ans = last.answers[j];
-              const ok = ans === q.answer;
-              return (
-                <div key={q.id} className="card quiz-q quiz-q--review">
-                  <div className="quiz-q__head">
-                    <span className={`quiz-q__n ${ok ? "is-right" : "is-wrong"}`} aria-label={ok ? t.quiz.correct : t.quiz.incorrect}>
-                      {ok ? <Check className="i i-sm" aria-hidden /> : <X className="i i-sm" aria-hidden />}
-                    </span>
-                    <div className="quiz-q__text">
-                      {j + 1}. {q.q}
-                    </div>
-                  </div>
-                  <ol className="quiz-key">
-                    {q.options.map((o, k) => (
-                      <li key={k} className={`quiz-key__opt ${k === q.answer ? "is-correct" : k === ans ? "is-wrong" : ""}`}>
-                        <span className="quiz-opt__key">{QUIZ_KEYS[k]}</span>
-                        <span className="grow">{o}</span>
-                        {k === q.answer ? (
-                          <span className="quiz-key__tag" translate="yes">
-                            <Check className="i i-sm" aria-hidden />
-                            {k === ans ? t.quiz.yourAnswer : t.quiz.correctAnswer}
-                          </span>
-                        ) : k === ans ? (
-                          <span className="quiz-key__tag" translate="yes">
-                            <X className="i i-sm" aria-hidden />
-                            {t.quiz.yourAnswer}
-                          </span>
-                        ) : null}
-                      </li>
-                    ))}
-                  </ol>
-                  {ans === null ? (
-                    <div className="t-xs muted" translate="yes">
-                      {t.quiz.notAnswered}
-                    </div>
-                  ) : null}
-                  {q.explain ? <div className="quiz-q__explain">{q.explain}</div> : null}
-                </div>
-              );
-            })}
-          </div>
-        </Section>
-      </>
-    );
-  }
-
-  return (
-    <div className="card card--lg quiz-start">
-      <ItemIcon icon={practice ? Play : CircleCheck} tone="accent" />
-      <div>
-        <h2 className="t-heading">{practice ? t.quiz.practiceTitle : t.quiz.readyTitle}</h2>
-        <p className="t-sm muted mt-4">
-          {practice ? t.quiz.practiceText : t.quiz.readyText}
-        </p>
-      </div>
-      <div className="quiz-facts">
-        <span className="quiz-fact">{plural(n, "question")}</span>
-        <span className="quiz-fact">{t.quiz.noTimeLimit}</span>
-        {practice ? <span className="quiz-fact">{t.quiz.instantFeedback}</span> : null}
-      </div>
-      <div className="row gap-8 wrap">
-        <Button variant="primary" onPress={start}>
-          <Play className="i" aria-hidden />
-          {last ? t.quiz.tryAgain : t.quiz.start}
-        </Button>
-        {last ? (
-          <Button variant="tertiary" onPress={() => setMode("result")}>
-            {t.quiz.lastResult}
-          </Button>
-        ) : null}
       </div>
     </div>
   );

@@ -18,6 +18,11 @@ export type ArtifactSnapshot = Schema<"ArtifactSnapshot">;
 export type Operation = Schema<"Operation">;
 export type ReviseArtifactRequest = Schema<"ReviseArtifactRequest">;
 export type CommitArtifactRequest = Schema<"CommitArtifactRequest">;
+export type ArtifactTemplate = Schema<"ArtifactTemplate">;
+export type ArtifactTemplateKind = NonNullable<ArtifactTemplate["kind"]>;
+export type QuizPaper = Schema<"QuizPaper">;
+export type GradeQuizRequest = Schema<"GradeQuizRequest">;
+export type GradeQuizResponse = Schema<"GradeQuizResponse">;
 
 const path = (workspace: string, artifact: string) => ({ workspace, artifact: resourceId(artifact) });
 const revPath = (workspace: string, artifact: string, revision: string | number) => ({
@@ -51,6 +56,12 @@ export async function getArtifact(workspace: string, artifact: string, view: "BA
   // The media binding shares this path; without `alt=media` the body is always the Artifact.
   if (typeof data === "string") throw new Error("Unexpected artifact response.");
   return data;
+}
+
+/** ListArtifactTemplates: the ready-made ways to ask for a report (DRAFT) or a quiz (QUIZ); static per deployment, one page holds them all. */
+export async function listArtifactTemplates(workspace: string): Promise<ArtifactTemplate[]> {
+  const data = await call(api.GET("/api/v1/workspaces/{workspace}/artifactTemplates", { params: { path: { workspace }, query: { pageSize: 100 } } }));
+  return data.artifactTemplates ?? [];
 }
 
 /** CreateArtifact → Operation (`response` is the Artifact when done; the artifact exists at once, GENERATING). */
@@ -104,6 +115,18 @@ export async function publishArtifact(workspace: string, artifact: string, colle
   return res.item ?? "";
 }
 
+/* ═══════════════ Taking a quiz ═══════════════ */
+
+/** ReadQuizPaper: a quiz's current revision without its answer key, explanations or sources; it names its revision. */
+export function readQuizPaper(workspace: string, artifact: string): Promise<QuizPaper> {
+  return call(api.GET("/api/v1/workspaces/{workspace}/artifacts/{artifact}:readQuizPaper", { params: { path: path(workspace, artifact) } }));
+}
+
+/** GradeQuiz: the key of each submitted question of `revision` (FAILED_PRECONDITION once it is not the current one), nothing about the rest. */
+export function gradeQuiz(workspace: string, artifact: string, body: GradeQuizRequest): Promise<GradeQuizResponse> {
+  return call(api.POST("/api/v1/workspaces/{workspace}/artifacts/{artifact}:gradeQuiz", { params: { path: path(workspace, artifact) }, body }));
+}
+
 /* ═══════════════ Revisions ═══════════════ */
 
 /** How many revisions the version history lists (the newest ones). */
@@ -117,6 +140,16 @@ export async function listRevisions(workspace: string, artifact: string): Promis
     }),
   );
   return page.revisions ?? [];
+}
+
+/** One page of revisions, newest first; `nextPageToken` reads the older ones (ListArtifactRevisions pages by token). */
+export async function listRevisionPage(workspace: string, artifact: string, { pageSize, pageToken }: { pageSize: number; pageToken?: string }): Promise<{ revisions: ArtifactRevision[]; nextPageToken: string | null }> {
+  const page = await call(
+    api.GET("/api/v1/workspaces/{workspace}/artifacts/{artifact}/revisions", {
+      params: { path: path(workspace, artifact), query: { pageSize, pageToken } },
+    }),
+  );
+  return { revisions: page.revisions ?? [], nextPageToken: page.nextPageToken || null };
 }
 
 /** One revision with its snapshot and, for a binary document, its `structureVersion` (read with GetItemContent). */
@@ -184,10 +217,32 @@ export function saveFile({ blob, fileName }: DownloadedFile): void {
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
+/* ═══════════════ A quiz while it is written ═══════════════ */
+
+/** EditQuizQuestion: the owner's words in one place of `quizDraft`; `QUIZ_DRAFT_CLOSED` once the quiz is stored. */
+export function editQuizQuestion(workspace: string, artifact: string, body: Schema<"EditQuizQuestionRequest">): Promise<Artifact> {
+  return call(api.POST("/api/v1/workspaces/{workspace}/artifacts/{artifact}:editQuizQuestion", { params: { path: { workspace, artifact } }, body }));
+}
+
+/** RewriteQuizQuestion: another question in one place; the run writes it, or the next one when the quiz is stopped. */
+export function rewriteQuizQuestion(workspace: string, artifact: string, body: Schema<"RewriteQuizQuestionRequest">): Promise<Artifact> {
+  return call(api.POST("/api/v1/workspaces/{workspace}/artifacts/{artifact}:rewriteQuizQuestion", { params: { path: { workspace, artifact } }, body }));
+}
+
 /* ═══════════════ Operations ═══════════════ */
 
 export function getOperation(name: string): Promise<Operation> {
   return call(api.GET("/api/v1/operations/{operation}", { params: { path: { operation: resourceId(name) } } }));
+}
+
+/** ListOperations: the caller's own operations, newest first. `filter`: `done`, `metadata.target` (the resource acted on). */
+export function listOperations(query: { filter?: string; pageSize?: number } = {}): Promise<Schema<"ListOperationsResponse">> {
+  return call(api.GET("/api/v1/operations", { params: { query } }));
+}
+
+/** CancelOperation: best effort; the operation ends with error CANCELLED (an artifact being generated is left FAILED). */
+export function cancelOperation(name: string): Promise<unknown> {
+  return call(api.POST("/api/v1/operations/{operation}:cancel", { params: { path: { operation: resourceId(name) } }, body: {} }));
 }
 
 /**

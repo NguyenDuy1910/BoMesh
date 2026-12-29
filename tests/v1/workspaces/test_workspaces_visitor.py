@@ -170,17 +170,26 @@ async def test_settings_and_assistant_are_reduced(client: ApiClient, world: Worl
     assistant = await client.get(f"{ws_path(workspace)}/assistant")
     assert assistant.status_code == 200, assistant.text
     body = assistant.json()
-    assert set(body) <= {"name", "welcomeMessage", "starterPrompts"}
+    assert set(body) <= {"name", "welcomeMessage", "starterPrompts", "modes"}
     assert body["welcomeMessage"] == "Xin chào"
     assert [p["title"] for p in body["starterPrompts"]] == ["Everyone"]
-
+    # The same modes as a member (what they start with too); only sending asks to sign in.
     full = (await owner_api.get(f"{ws_path(workspace)}/assistant")).json()
+    assert [m["key"] for m in body["modes"]] == ["ask", "practice", "report"]
+    assert body["modes"] == full["modes"]
+    templates = await client.get(f"{ws_path(workspace)}/artifactTemplates")
+    assert templates.status_code == 200, templates.text
+    assert {t["kind"] for t in templates.json()["artifactTemplates"]} == {"DRAFT", "QUIZ"}
+    started = await client.post(f"{ws_path(workspace)}/conversations", json={"mode": "practice"})
+    assert started.status_code == 401
+
     assert full["instructions"] == "Secret instructions"
     assert len(full["starterPrompts"]) == 2
 
     private = await world.make_workspace(owner)
     assert (await client.get(f"{ws_path(private)}/settings")).status_code == 401
     assert (await client.get(f"{ws_path(private)}/assistant")).status_code == 401
+    assert (await client.get(f"{ws_path(private)}/artifactTemplates")).status_code == 401
 
 
 async def test_predefined_roles_and_permissions_need_no_token(client: ApiClient) -> None:

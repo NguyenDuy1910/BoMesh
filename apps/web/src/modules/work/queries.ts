@@ -5,13 +5,14 @@ import { useQuery } from "@tanstack/react-query";
 import { ApiError, call, api, resourceId, type Schema } from "@/lib/api/client";
 import { useTokenPages } from "@/lib/paging";
 import { useWorkspace } from "@/lib/workspace";
-import { getArtifact, getOperation, getRevision, listArtifacts } from "@/modules/artifacts/api";
+import { getArtifact, getOperation, getRevision, listArtifacts, listOperations, readQuizPaper } from "@/modules/artifacts/api";
 import { artifactKeys } from "@/modules/artifacts/queries";
 import { batchGetItems, listItems, quote, type Item } from "@/modules/knowledge/api";
 import { useItemsByName } from "@/modules/knowledge/queries";
 
 import { WORK_KINDS, type WorkKind } from "./kinds";
 import { reviewGenerating, type Artifact } from "./model";
+import { paperQuestions } from "./quiz";
 
 type Space = Schema<"Space">;
 
@@ -21,51 +22,34 @@ export const workKeys = {
   docs: (ws: string, scope: string) => [ws, "items", "work-docs", scope] as const,
 };
 
-/** Rows per page of `/work`. */
-export const WORK_PAGE = 25;
+/** Cards per page of `/work`: whole rows at four, three, two and one across. */
+export const WORK_PAGE = 24;
 
-/** Only Work kinds (FILE artifacts are attachments, never listed as work). */
-const WORK_KIND_FILTER = `(${(Object.keys(WORK_KINDS) as WorkKind[]).map((k) => `kind = ${k}`).join(" OR ")})`;
+/** Only Work kinds (FILE artifacts are attachments, never listed as work); `q` matches titles (case-insensitive substring). */
+const workFilter = (q: string) => [`(${(Object.keys(WORK_KINDS) as WorkKind[]).map((k) => `kind = ${k}`).join(" OR ")})`, q && `displayName = ${quote(`*${q}*`)}`].filter(Boolean).join(" AND ");
 
-export interface WorkListFilter {
-  /** Mine (owned by the caller) or shared with me (SPACE-audience work of my spaces owned by others). */
-  tab: "mine" | "shared";
-  kind?: string;
-  /** Bare space ID. */
-  space?: string;
-  /** Title search (case-insensitive substring). */
-  q?: string;
-}
-
-function workFilter(ws: string, me: string, { tab, kind, space, q }: WorkListFilter): string {
-  return [
-    kind ? `kind = ${kind}` : WORK_KIND_FILTER,
-    tab === "mine" ? `owner = ${quote(me)}` : `NOT owner = ${quote(me)}`,
-    space && `space = ${quote(`workspaces/${ws}/spaces/${space}`)}`,
-    q && `displayName = ${quote(`*${q}*`)}`,
-  ]
-    .filter(Boolean)
-    .join(" AND ");
-}
-
-/** One page of Work artifacts the caller can read, newest first; re-read every 3 s while a row on it is being generated. */
-export function useWorkList(filter: WorkListFilter) {
+/**
+ * One page of the Work artifacts the caller can read whose title holds `q` — mine and those shared with my spaces, the
+ * page groups them (`groupWork`) — newest first; re-read every 3 s while a card on it is being generated.
+ */
+export function useWorkList(q: string) {
   const { id, member } = useWorkspace();
-  const f = workFilter(id, member?.name ?? "", filter);
+  const f = workFilter(q);
   return useTokenPages([...workKeys.list(id), f], (pageToken) => listArtifacts(id, { filter: f, orderBy: "updateTime desc", pageSize: WORK_PAGE, pageToken }), {
     enabled: !!member?.name,
     refetchInterval: (page) => ((page?.artifacts ?? []).some((a) => a.state === "GENERATING") ? 3000 : false),
   });
 }
 
-/** How many Work artifacts match a tab (`pageSize=1` → `totalSize`). */
-export function useWorkCount(tab: WorkListFilter["tab"]) {
+/** How many Work artifacts the caller can read, unsearched (`pageSize=1` → `totalSize`): first run or a list, search or not;
+ *  `own`: only the ones they made. */
+export function useWorkCount({ own = false, enabled = true }: { own?: boolean; enabled?: boolean } = {}) {
   const { id, member } = useWorkspace();
-  const f = workFilter(id, member?.name ?? "", { tab });
+  const f = [workFilter(""), own && member?.name && `owner = ${quote(member.name)}`].filter(Boolean).join(" AND ");
   return useQuery({
     queryKey: [...workKeys.list(id), "count", f],
     queryFn: async () => (await listArtifacts(id, { filter: f, pageSize: 1 })).totalSize ?? 0,
-    enabled: !!member?.name,
+    enabled: enabled && !!member?.name,
     staleTime: 30_000,
   });
 }
@@ -86,8 +70,12 @@ export function useWorkItem(artifact: string) {
   });
 }
 
-/** The operation that last generated an artifact on this device (its error explains a failure). */
-export function useOperation(name: string | null | undefined) {
+/**
+ * The operation that last generated an artifact on this device (its error explains a failure). `poll`: re-read every
+ * 1.5 s while it is not done — the fallback of `useOperationRun` when its stream is unavailable; a page that watches
+ * the stream reads the operation once.
+ */
+export function useOperation(name: string | null | undefined, { poll = true }: { poll?: boolean } = {}) {
   const { id } = useWorkspace();
   return useQuery({
     queryKey: workKeys.operation(id, name ?? ""),
@@ -95,8 +83,28 @@ export function useOperation(name: string | null | undefined) {
     enabled: !!name,
     retry: false,
     staleTime: 60_000,
-    refetchInterval: (query) => (query.state.data && !query.state.data.done ? 1500 : false),
+    refetchInterval: (query) => (poll && query.state.data && !query.state.data.done ? 1500 : false),
   });
+}
+
+/**
+ * The operation of an artifact's run: the one this device kept (`known`), else — the run was started elsewhere: by the
+ * assistant in a chat, or on another device — the caller's latest operation on the artifact, looked up while it is
+ * being generated or after it failed. So Stop, the run's stage and the reason of a failure are there wherever the run
+ * began.
+ */
+export function useRunOperation(artifact: Artifact | undefined, known: string | null | undefined): string | null {
+  const { id } = useWorkspace();
+  const name = artifact?.name ?? "";
+  const state = artifact?.state;
+  const found = useQuery({
+    queryKey: [...workKeys.operation(id, ""), "of", name],
+    queryFn: async () => (await listOperations({ filter: `metadata.target = ${quote(name)}`, pageSize: 1 })).operations?.[0]?.name ?? null,
+    enabled: !!name && !known && (state === "GENERATING" || state === "FAILED"),
+    staleTime: 60_000,
+    retry: false,
+  });
+  return known ?? found.data ?? null;
 }
 
 /**
@@ -108,11 +116,33 @@ export function useArtifactText(artifact: Artifact | undefined) {
   const key = resourceId(artifact?.name);
   const revision = artifact?.revision ?? "";
   return useQuery({
-    queryKey: [...artifactKeys.one(id, key), "text", revision],
+    queryKey: [...artifactKeys.one(id, key), "text", revision] as const,
     queryFn: async () => (await getRevision(id, key, resourceId(revision))).snapshot?.text ?? "",
     enabled: !!key && !!revision && artifact?.kind !== "EVIDENCE_REVIEW",
     staleTime: Infinity,
     /* A new revision of the same artifact keeps the previous text until it arrives (no skeleton flash). */
+    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey.includes(key) ? previous : undefined),
+    retry: false,
+  });
+}
+
+/**
+ * The paper of a quiz for whoever takes it (ReadQuizPaper): its questions without their key, and the revision they are
+ * (the attempt is kept, and graded, by it); re-read when the artifact's revision moves.
+ */
+export function useQuizPaper(artifact: Artifact | undefined) {
+  const { id } = useWorkspace();
+  const key = resourceId(artifact?.name);
+  const revision = artifact?.revision ?? "";
+  return useQuery({
+    queryKey: [...artifactKeys.one(id, key), "paper", revision] as const,
+    queryFn: async () => {
+      const paper = await readQuizPaper(id, key);
+      return { revision: paper.revision ?? "", questions: paperQuestions(paper.questions ?? []) };
+    },
+    enabled: !!key && !!revision && artifact?.kind === "QUIZ",
+    staleTime: Infinity,
+    /* A new revision keeps the previous paper on screen until it arrives (no skeleton flash). */
     placeholderData: (previous, previousQuery) => (previousQuery?.queryKey.includes(key) ? previous : undefined),
     retry: false,
   });
@@ -209,7 +239,8 @@ export function useMaterialDocs(space: Space | null, { mine = false, q = "", ena
   /** A space that lends nothing: no document to list. */
   const none = !!terms && !!scope.data && !terms.length;
   const filter = [
-    "itemKind = DOCUMENT AND document.purpose = KNOWLEDGE",
+    // My files holds everything the member uploaded, files attached in New chat included (they live only there).
+    personal ? `itemKind = DOCUMENT AND (document.purpose = KNOWLEDGE OR ancestors:${quote(personal)})` : "itemKind = DOCUMENT AND document.purpose = KNOWLEDGE",
     terms?.length && `(${terms.join(" OR ")})`,
     !space?.name && !mine && personal && `NOT ancestors:${quote(personal)}`,
     q && `displayName = ${quote(`*${q}*`)}`,
@@ -247,49 +278,4 @@ export function useMaterialDocs(space: Space | null, { mine = false, q = "", ena
     error: scope.error ?? pages.error,
     refetch: () => void (scope.error ? scope.refetch() : pages.refetch()),
   };
-}
-
-/**
- * Documents handed to `/work/new` in `docs` (bare IDs), grouped by collection. They stay listed and
- * selectable whatever space is browsed: the space only scopes browsing.
- */
-export function usePassedDocs(ids: readonly string[]) {
-  const { id, member } = useWorkspace();
-  const personal = member?.personalCollection;
-  return useQuery({
-    queryKey: workKeys.docs(id, `passed|${ids.join(",")}`),
-    enabled: ids.length > 0,
-    staleTime: 30_000,
-    queryFn: async (): Promise<DocGroup[]> => {
-      const found = new Map((await batchGetItems(id, [...ids])).map((d) => [resourceId(d.name), d]));
-      const docs = ids.flatMap((d) => found.get(resourceId(d)) ?? []).filter(isDoc);
-      const parents = [...new Set(docs.map((d) => d.parentItem ?? "").filter(Boolean))];
-      const parent = new Map((await batchGetItems(id, parents)).filter((c) => !!c.name).map((c) => [c.name ?? "", c]));
-      const groups = new Map<string, DocGroup>();
-      for (const d of docs) {
-        const p = parent.get(d.parentItem ?? "");
-        /** Other members' My files never feed my work (admins can read them). */
-        if (p?.itemType === "PERSONAL" && p.name !== personal) continue;
-        const key = d.parentItem ?? "";
-        const g = groups.get(key) ?? { collection: key, label: p?.displayName ?? "", personal: p?.itemType === "PERSONAL", docs: [] };
-        g.docs.push(d);
-        groups.set(key, g);
-      }
-      return [...groups.values()];
-    },
-  });
-}
-
-/** A space's material groups plus the passed documents it lacks (passed ones first, or in their collection's group). */
-export function withPassedDocs(groups: DocGroup[] | undefined, passed: DocGroup[] | undefined): DocGroup[] | undefined {
-  if (!groups || !passed?.length) return groups;
-  const have = new Set(groups.flatMap((g) => g.docs.map((d) => d.name)));
-  const extra = passed.map((g) => ({ ...g, docs: g.docs.filter((d) => !have.has(d.name)) })).filter((g) => g.docs.length);
-  const byName = (a: Item, b: Item) => (a.displayName ?? "").localeCompare(b.displayName ?? "");
-  const merged = groups.map((g) => {
-    const e = extra.find((x) => x.collection === g.collection);
-    return e ? { ...g, docs: [...g.docs, ...e.docs].sort(byName) } : g;
-  });
-  const fresh = extra.filter((e) => !groups.some((g) => g.collection === e.collection)).map((g) => ({ ...g, docs: [...g.docs].sort(byName) }));
-  return [...fresh, ...merged];
 }

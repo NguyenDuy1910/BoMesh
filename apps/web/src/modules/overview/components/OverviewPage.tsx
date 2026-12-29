@@ -1,26 +1,32 @@
 "use client";
 
-import { ArrowDown, ArrowUp, ClipboardList, Files, MessageSquare, RefreshCw, UserPlus, Users } from "lucide-react";
+import { CircleCheck, UserPlus } from "lucide-react";
 
-import { ErrorState, Page, PageHeader, Section, SkeletonCards, SkeletonRows, Sparkline, StatCard } from "@/components/ui";
+import { AdminHeader, DayChart, Lines, Panel, Stats, type Line, type Stat } from "@/components/admin";
+import { EmptyState, ErrorState, Page, SkeletonCards, SkeletonRows, type Tone } from "@/components/ui";
+import { aiUsageText } from "@/i18n/messages/ai-usage";
 import { overviewText } from "@/i18n/messages/overview";
-import { fmtNum, pct } from "@/lib/format";
+import { fmtCompact, fmtDate, fmtNum, pct } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
+import { usedPercent } from "@/modules/ai-usage/model";
+import { useWorkspaceQuota } from "@/modules/ai-usage/queries";
 import { LinkButton } from "@/modules/curation/components/parts";
 
 import type { WorkspaceOverview } from "../api";
-import { useOverview, useSearchable, useServiceKpi, useSources } from "../queries";
-import { AttentionList, useAttention } from "./Attention";
-import { Health, healthDue, useHealthMetrics } from "./Health";
+import { useOverview, useSearchable } from "../queries";
+import { useAttention, type Attn } from "./Attention";
+import { healthDue, useHealthMetrics, type HealthMetric } from "./Health";
 import { KnowledgeGaps } from "./KnowledgeGaps";
-import { SetupGuide, isFreshWorkspace, setupNext, useSetupSteps } from "./Setup";
+import { isFreshWorkspace, setupNext, SetupGuide, useSetupSteps } from "./Setup";
 
 const kpi = (o: WorkspaceOverview | undefined, key: string) => o?.kpis?.find((k) => k.key === key);
+const MARK: Partial<Record<Tone, Line["mark"]>> = { danger: "bad", warning: "warn", accent: "warn" };
 
 /**
- * Overview (preview `P.overview`): what needs me first (operations), then Knowledge health (Studio → Documents' views),
- * knowledge gaps and how the week went. A workspace with nothing set up gets the setup checklist as the whole page.
+ * Overview (preview `P.overview`, docs/ADMIN.md): how the week went in four figures, questions by day beside everything that
+ * needs someone, then the questions the documents couldn't answer. A workspace with nothing set up gets the setup checklist as
+ * the whole page.
  */
 export function OverviewPage() {
   const m = useMessages();
@@ -32,7 +38,7 @@ export function OverviewPage() {
   const items = useAttention(week.data, setupNext(steps));
   const health = useHealthMetrics();
   const n = items ? items.length + healthDue(health) : null;
-  const meta = fresh || n === null ? undefined : n ? t.needYou(n) : t.nothingNeedsYou;
+  const meta = fresh ? undefined : n === null ? " " : n ? t.needYou(n) : t.nothingNeedsYou;
 
   let body;
   if (week.isError) {
@@ -53,123 +59,96 @@ export function OverviewPage() {
   } else if (!week.data || !items) {
     body = (
       <>
-        <SkeletonRows rows={3} />
-        <div className="mt-32">
-          <SkeletonCards cards={3} />
+        <SkeletonCards cards={4} />
+        <div className="mt-16">
+          <SkeletonRows rows={6} />
         </div>
       </>
     );
   } else {
     body = (
       <>
-        <Section title={t.sections.attention}>
-          <AttentionList items={items} />
-        </Section>
-        {health ? (
-          <Section title={t.sections.health}>
-            <Health metrics={health} />
-          </Section>
-        ) : null}
+        <Figures overview={week.data} />
+        <div className="adm-row adm-row--main">
+          <QuestionsByDay />
+          <NeedsAttention items={items} health={health} />
+        </div>
         <KnowledgeGaps />
-        <Section title={t.sections.thisWeek}>
-          <Kpis overview={week.data} />
-        </Section>
       </>
     );
   }
 
   return (
-    <Page>
-      <PageHeader title={m.nav.overview} meta={meta} />
+    <Page width="admin">
+      <AdminHeader title={m.nav.overview} meta={meta} />
       {body}
     </Page>
   );
 }
 
-/** Change against last week; nothing when last week had none to compare with (a "↑0%" there would be wrong). */
-function Delta({ now, prev }: { now: number; prev: number | undefined }) {
+/** The week in figures: each says what to compare it with, and opens where it comes from. */
+function Figures({ overview }: { overview: WorkspaceOverview }) {
+  const t = useMessages(overviewText).kpi;
+  const ai = useMessages(aiUsageText);
+  const { can } = useWorkspace();
+  const searchable = useSearchable();
+  const quota = useWorkspaceQuota();
+  const questions = kpi(overview, "questions");
+  const active = kpi(overview, "activeMembers");
+  const { published = 0, ready = 0 } = searchable.data ?? {};
+  const items: Stat[] = [
+    { label: t.questions, value: fmtNum(questions?.value ?? 0), note: questions?.previousValue === undefined ? undefined : t.lastWeek(fmtNum(questions.previousValue)) },
+    { label: t.activeMembers, value: fmtNum(active?.value ?? 0), note: t.thisWeek, href: "/people" },
+    {
+      label: t.searchable,
+      value: searchable.data ? `${pct(ready, published)}%` : "—",
+      note: searchable.data ? t.searchableMeta({ ready, published }) : undefined,
+      href: "/studio?tab=documents&view=all",
+    },
+  ];
+  if (can("workspaces.getAiQuota")) {
+    const used = Number(quota.data?.usedTokenCount ?? 0);
+    const percent = usedPercent(used, quota.data?.monthlyTokenLimit);
+    items.push({
+      label: percent === null ? ai.platform.used : t.aiLimit,
+      value: !quota.data ? "—" : percent === null ? fmtCompact(used) : `${Math.round(percent)}%`,
+      unit: quota.data && percent === null ? ai.tokens : undefined,
+      meter: percent ?? undefined,
+      note: percent === null ? ai.stats.noLimit : t.thisMonth,
+      tone: percent !== null && percent >= 100 ? "bad" : percent !== null && percent >= 80 ? "warn" : undefined,
+      href: "/ai-usage",
+    });
+  }
+  return <Stats items={items} />;
+}
+
+function QuestionsByDay() {
   const t = useMessages(overviewText);
-  if (!prev) return null;
-  const d = Math.round(((now - prev) / prev) * 100);
-  const Icon = d < 0 ? ArrowDown : ArrowUp;
+  const month = useOverview("P30D");
+  const days = (month.data?.dailyUsage ?? []).map((d) => ({ label: fmtDate(`${d.date}T12:00:00`), parts: [Number(d.questionCount ?? 0)] }));
   return (
-    <>
-      <span className={d < 0 ? "ov-delta ov-delta--down" : "ov-delta"}>
-        <Icon className="i i-xs" aria-hidden />
-        {Math.abs(d)}%
-      </span>{" "}
-      {t.kpi.vsLastWeek}
-    </>
+    <Panel title={t.questionsByDay} note={t.last30}>
+      {month.isError ? (
+        <ErrorState compact error={month.error} onRetry={() => void month.refetch()} />
+      ) : month.data ? (
+        <DayChart days={days} keys={[{ label: t.questionsLabel, className: "adm-c1" }]} label={t.questionsByDay} empty={t.noQuestions} />
+      ) : (
+        <SkeletonRows rows={4} />
+      )}
+    </Panel>
   );
 }
 
-/** This week (preview `kpis()`): every card opens where its number comes from; Questions carries its own 14-day trend. */
-function Kpis({ overview }: { overview: WorkspaceOverview }) {
+/** Everything that waits for the administrator, in one list: what is broken first, then documents by count. */
+function NeedsAttention({ items, health }: { items: readonly Attn[]; health: readonly HealthMetric[] | undefined }) {
   const t = useMessages(overviewText);
-  const { hasModule } = useWorkspace();
-  const month = useOverview("P30D");
-  const searchable = useSearchable();
-  const sources = useSources();
-  const service = useServiceKpi();
-  const questions = kpi(overview, "questions");
-  const active = kpi(overview, "activeMembers");
-  const trend = (month.data?.dailyUsage ?? []).slice(-14).map((d) => Number(d.questionCount ?? 0));
-  const published = searchable.data?.published ?? 0;
-  const ready = searchable.data?.ready ?? 0;
-
-  let last;
-  if (hasModule("requests")) {
-    const { done = 0, onTime = 0, open = 0 } = service.data ?? {};
-    const p = pct(onTime, done);
-    last = (
-      <StatCard
-        icon={ClipboardList}
-        label={t.kpi.requestsOnTime}
-        value={done ? `${p}%` : "—"}
-        meta={done ? t.kpi.onTime({ onTime, done, open }) : t.kpi.noneResolved(open)}
-        tone={!done ? undefined : p >= 90 ? "success" : "warning"}
-        href="/requests?tab=queue"
-      />
-    );
-  } else {
-    const all = sources.data?.length ?? 0;
-    const bad = (sources.data ?? []).filter((s) => s.state === "FAILED" || s.state === "REAUTHORIZATION_REQUIRED" || s.lastSync?.state === "FAILED").length;
-    last = (
-      <StatCard
-        icon={RefreshCw}
-        label={t.kpi.sourcesHealthy}
-        value={
-          <>
-            {all - bad}
-            <span className="ov-of">/{all}</span>
-          </>
-        }
-        meta={bad ? t.kpi.sourcesNeedAttention(bad) : t.kpi.allSyncing}
-        tone={bad ? "danger" : "success"}
-        href={sources.data ? "/studio?tab=sources" : undefined}
-      />
-    );
-  }
-
+  const lines: Line[] = [
+    ...items.map((it): Line => ({ id: it.id, mark: MARK[it.tone] ?? "warn", title: it.title, note: it.desc || undefined, href: it.href })),
+    ...(health ?? []).filter((h) => h.tone && h.tone !== "share").map((h): Line => ({ id: h.href, mark: h.tone === "danger" ? "bad" : "warn", title: h.label, end: <span>{h.value}</span>, href: h.href })),
+  ];
   return (
-    <div className="grid cols-4">
-      <StatCard icon={MessageSquare} label={t.kpi.questions} value={fmtNum(questions?.value ?? 0)} meta={<Delta now={questions?.value ?? 0} prev={questions?.previousValue} />} tone="accent">
-        {trend.length ? (
-          <div className="ov-spark" aria-hidden>
-            <Sparkline values={trend} height={28} />
-          </div>
-        ) : null}
-      </StatCard>
-      <StatCard icon={Users} label={t.kpi.activeMembers} value={fmtNum(active?.value ?? 0)} meta={<Delta now={active?.value ?? 0} prev={active?.previousValue} />} href="/people" />
-      <StatCard
-        icon={Files}
-        label={t.kpi.searchable}
-        value={`${pct(ready, published)}%`}
-        meta={t.kpi.searchableMeta({ ready, published })}
-        tone={ready < published ? "warning" : "success"}
-        href="/studio?tab=documents&view=all"
-      />
-      {last}
-    </div>
+    <Panel title={t.sections.attention} flush>
+      {lines.length ? <Lines items={lines} /> : <EmptyState icon={CircleCheck} tone="success" compact title={t.attention.allClear} />}
+    </Panel>
   );
 }

@@ -45,6 +45,12 @@ table { border-collapse: separate; border-spacing: 0; }
 .spin { animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
+/* Arrival (the loading contract): content that lands after the first paint fades in — opacity only, never movement, so
+   nothing around it shifts. Put it on the element that arrives, never on its skeleton. */
+.appear { animation: appear 160ms var(--ease-out) both; }
+@keyframes appear { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .appear { animation: none; } }
+
 /* Typography */
 .t-display { font-size: var(--text-3xl); line-height: var(--leading-3xl); font-weight: var(--weight-semibold); letter-spacing: -0.022em; text-wrap: balance; }
 .t-title { font-size: var(--text-2xl); line-height: var(--leading-2xl); font-weight: var(--weight-semibold); letter-spacing: var(--tracking-tight); }

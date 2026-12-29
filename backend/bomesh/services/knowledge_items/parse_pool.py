@@ -29,7 +29,9 @@ converter or HTTP client is in it) and each child unpickles its own copy. The
 method call over the child's pipe and the parent answers it. Model calls made
 while parsing (scanned pages, pictures) run in the child, so its provider
 gates (``bomesh.provider_gate``) are per child; ``initializer`` (picklable,
-run once in each child) configures them.
+run once in each child) configures them. The AI use of those calls crosses the
+pipe as it is reported and is counted by the parent, under the document's scope
+(``bomesh.services.ai_usage.metering``).
 
 Time a parse waits for a free child is not the document's: inside
 :func:`excluding_parse_waits`, the given ``asyncio.Timeout`` moves later by
@@ -57,6 +59,8 @@ from pathlib import Path
 from typing import Any
 
 from docling_core.types.doc import DoclingDocument
+
+from bomesh.services.ai_usage.metering import UsageReport, count_report, forward_usage
 
 log = logging.getLogger(__name__)
 
@@ -292,6 +296,9 @@ class ParsePool:
                 return message[1]
             if kind == "raised":
                 raise _Raised(message[1])
+            if kind == "usage":
+                count_report(message[1])
+                continue
             if kind == "call" and transcripts is not None:
                 _, name, args, kwargs = message
                 try:
@@ -388,6 +395,12 @@ def _serve(
         initializer()
     file_processor = pickle.loads(processor)
     lock = threading.Lock()
+
+    def send_usage(report: UsageReport) -> None:
+        with lock:
+            connection.send(("usage", report))
+
+    forward_usage(send_usage)
     while True:
         try:
             request = connection.recv()

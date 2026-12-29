@@ -1,65 +1,91 @@
 "use client";
 
-import { Plus, RotateCcw } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import clsx from "clsx";
+import { RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef } from "react";
 
 import { PageChrome } from "@/components/shell/page-chrome";
-import { FileIcon } from "@/components/ui/FileIcon";
 import { chatText } from "@/i18n/messages/chat";
 import { resourceId } from "@/lib/api/client";
+import { useAppear } from "@/lib/appear";
 import { rel } from "@/lib/format";
-import { useMessages } from "@/lib/i18n";
+import { useLang, useMessages } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { useWorkspace } from "@/lib/workspace";
-import { useComposerFiles } from "@/modules/artifacts";
+import { templatesQuery, useComposerFiles } from "@/modules/artifacts";
 import { batchGetItems, itemName } from "@/modules/knowledge/api";
-import { useItemsByName, useRecentItems } from "@/modules/knowledge/queries";
-import { GettingStarted } from "@/modules/onboarding/components/GettingStarted";
-import { useOnboarding } from "@/modules/onboarding/model";
+import { useHasDocuments } from "@/modules/knowledge/browse/useCatalog";
 import { conversationTitle, usePinnedConversations, useRecentConversations, type Conversation } from "@/modules/projects";
 import { conversationTime } from "@/modules/projects/conversations";
+import { HomeSamples, SamplesEntry, takeHandoff, useHandoff, useOwnWork } from "@/modules/samples";
 
 import type { ConversationScope } from "../api";
+import { setDraft } from "../drafts";
+import { isNewMember, modeKeyOf, modeHref, ownStarters, setNewChatStart, templateRequest } from "../newChat";
 import { useAssistant } from "../queries";
 import { useStartConversation } from "../useStartConversation";
-import { setDraft } from "./Composer";
-import { focusComposer, NewChatBox, setNewChatStart } from "./NewChatBox";
+import { ExampleQuestions } from "./ExampleQuestions";
+import { ModeStarts } from "./ModeStarts";
+import { focusComposer, NewChatBox, useChatMode } from "./NewChatBox";
+
+/** What an address can hand New chat beside the mode (`mode` stays in the address; these are taken once and removed). */
+const PAYLOAD_KEYS = ["q", "send", "scope", "space", "doc", "project", "template"];
 
 /**
- * New chat (`/chat`, preview `P.chats`): the heading (the assistant's welcome line; a new member's name and one line on what
- * the workspace is for), the composer and its suggestions, Getting started for new members (modules/onboarding), what you
- * just read as one-click context, and — when some exist — the conversations whose answers rely on documents that changed
- * since. All your conversations are the sidebar's Recent list. Until the member's read model has loaded the canvas is busy
- * (the product tour waits for it). A visitor gets the welcome line, the composer (sending asks them to sign in) and the
- * assistant's starters; nothing of their own.
+ * New chat (`/chat`, preview `P.chats`): the heading (the assistant's welcome line, else the interface's own; a new member's
+ * name), one lead line (the chosen mode's description; a new member in the default mode: what can be done here), the mode
+ * tabs and the composer. What waits under it follows what the person has here (`useOwnWork`):
  *
- * URL entry: `q` drafts the question (`send=1` sends at once), `scope` (collection item IDs, repeatable), `space`
- * (space ID), `doc` (document item IDs, repeatable → attachments) and `project` (project ID). A visitor's `q` waits in the
- * composer; the rest needs membership.
+ * - nothing of their own, a visitor included: the samples (`HomeSamples`), the mode's quick starts after them. Example
+ *   questions show only when the workspace wrote its own and has documents to ask about.
+ * - their own work: the mode's quick starts, or example questions (the samples instead while the workspace has no document
+ *   to answer them from) and — when some exist — the conversations whose answers
+ *   rely on documents that changed since; the samples are one quiet line at the end.
+ *
+ * All your conversations are the sidebar's Recent list. The heading, the modes and the questions are final at the first
+ * paint when the assistant was kept with the workspace context; what lands under them only ever appends below and fades in.
+ * A file chosen on the way here (a sample's "Use my file", an empty screen) waits in the samples' store and is attached once
+ * New chat is the member's.
+ *
+ * The address: `mode` is the assistant mode's key (absent: the default) and stays, so a mode can be linked, reloaded and
+ * left with Back. Everything else is taken once, then removed: `q` is the composer's text (`send=1` sends it at once),
+ * `scope` (collection item IDs, repeatable), `space` (space ID: the conversation's scope), `doc` (document item IDs,
+ * repeatable or comma-separated → attached), `project` (project ID) and `template` (a template key of the mode's kind:
+ * its request fills the composer, as its tile does); nothing is created. A visitor's `q` waits in the composer; the
+ * rest needs membership.
  */
 export function ChatHome() {
   const t = useMessages(chatText);
   const { id: ws, hasModule, workspace, member, visitor } = useWorkspace();
   const session = useSession();
   const assistant = useAssistant();
-  const onboarding = useOnboarding();
   const router = useRouter();
+  const client = useQueryClient();
   const params = useSearchParams();
   const files = useComposerFiles("new");
+  const lang = useLang();
+  const { mode, modes, pending: modesPending } = useChatMode();
   const { start } = useStartConversation();
 
-  /* URL entry: consume once, then clear the address. */
-  const consumed = useRef(false);
+  /* What the address hands over is taken once (a link may bring more while this page is open), then the address keeps
+     only its mode. */
+  const search = params.toString();
+  const taken = useRef<string | null>(null);
   useEffect(() => {
-    if (consumed.current) return;
-    const keys = ["q", "send", "scope", "space", "doc", "project"];
-    if (!keys.some((k) => params.has(k))) return;
-    consumed.current = true;
+    if (!PAYLOAD_KEYS.some((k) => params.has(k))) {
+      taken.current = null;
+      return;
+    }
+    if (taken.current === search) return;
+    taken.current = search;
     const q = (params.get("q") ?? "").trim();
+    const entry = modeKeyOf(params.get("mode"));
+    const here = modeHref(entry);
     if (visitor) {
-      router.replace("/chat");
+      router.replace(here);
       if (q) setDraft("new", q);
       focusComposer();
       return;
@@ -73,13 +99,17 @@ export function ChatHome() {
           : {};
     const docIds = [...new Set(params.getAll("doc").flatMap((d) => d.split(",")).filter(Boolean))].slice(0, 10);
     const project = params.get("project");
-    router.replace("/chat");
+    const templateKey = params.get("template");
+    /* The mode the address names, as the list known now says it (the conversation is created in it). */
+    const entryMode = modes.find((m) => m.key === entry) ?? modes[0];
+    router.replace(here);
     void (async () => {
       const loaded = new Map((await batchGetItems(ws, docIds, { view: "FULL" }).catch(() => [])).map((i) => [resourceId(i.name), i]));
       const items = docIds.map((d) => loaded.get(resourceId(d))).filter((i) => !!i && i.itemKind === "DOCUMENT");
       if (q && params.get("send") === "1") {
         await start({
           question: q,
+          mode: entryMode?.key,
           scope,
           attachments: items.map((i) => i!.name ?? ""),
           files: items.map((i) => ({ name: i!.displayName ?? "", item: i!.name, mime: i!.document?.mimeType })),
@@ -89,33 +119,73 @@ export function ChatHome() {
         return;
       }
       setNewChatStart({ scope, project });
-      if (q) setDraft("new", q);
       if (items.length) files.addRefs(items.map((i) => i!));
+      /* A template of the mode's kind fills the composer as its tile does (the server's list: read once, kept). */
+      const kind = entryMode?.templateKind;
+      const template = templateKey && kind ? (await client.fetchQuery(templatesQuery(ws)).catch(() => [])).find((x) => x.kind === kind && x.key === templateKey) : undefined;
+      if (template) {
+        const request = templateRequest(template, lang);
+        setDraft("new", request.text);
+        focusComposer(request.pick);
+        return;
+      }
+      if (q) setDraft("new", q);
       focusComposer();
     })();
-  }, [params, router, ws, hasModule, start, files, visitor]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `params` is read as of `search`
+  }, [search, router, client, ws, hasModule, start, files, visitor]);
+
+  /* A file of their own, chosen before New chat (or signing in) let it be attached. */
+  const handoff = useHandoff();
+  const canAttach = !visitor && !!member?.personalCollection;
+  const { addFiles } = files;
+  useEffect(() => {
+    if (!handoff || !canAttach) return;
+    const taken = takeHandoff();
+    if (!taken) return;
+    if (taken.text) setDraft("new", taken.text);
+    addFiles(taken.files);
+    focusComposer();
+  }, [handoff, canAttach, addFiles]);
 
   const name = session?.user.displayName || member?.displayName || session?.user.email || "";
-  const loading = visitor ? assistant.isPending : onboarding.home.isPending || assistant.isPending;
-  const isNew = !visitor && onboarding.isNew;
+  const isNew = !visitor && isNewMember(member?.joinTime);
+  const isDefault = !mode || mode.key === modes[0]?.key;
+  const fresh = isNew && isDefault;
+  /* Only a workspace context kept before it held the assistant leaves the welcome line and the lead to arrive (held,
+     then faded in). */
+  const welcomeIn = useAppear(assistant.isPending);
+  const title = isNew ? t.home.welcome({ name }) : assistant.isPending ? "\u00a0" : assistant.data?.welcomeMessage || t.home.ask;
+  const lead = fresh ? t.home.lead : mode?.description || (modesPending ? "\u00a0" : "");
+  /* Not known yet: someone who joined long ago has work here; someone new waits a moment for the answer. */
+  const known = useOwnWork();
+  const own = known ?? (isNew ? null : true);
+  const starters = own === false && !mode?.templateKind && ownStarters(assistant.data?.starterPrompts, member?.roles).length > 0;
+  /* A mode without quick starts offers questions about the workspace's documents: with none to answer from, its samples. */
+  const documents = useHasDocuments({ enabled: starters || (own === true && !visitor && !!mode && !mode.templateKind) });
+  const nothingToAsk = own === true && !visitor && !mode?.templateKind && documents === false;
+  const loading = assistant.isPending || own === null;
   return (
     <div className="chat-canvas" aria-busy={loading}>
       {/* The welcome is this page's heading: the top row stays empty. */}
       <PageChrome hero />
       <div className="chat-canvas__inner">
-        {/* Held (a blank line of the same height) until it is known whose welcome it is, so it never changes under the reader. */}
-        <h1 className="chat-canvas__title">
-          {loading ? "\u00a0" : isNew ? t.home.welcome({ name }) : assistant.data?.welcomeMessage || t.home.ask}
-        </h1>
-        {!loading && isNew ? (
-          <p className="chat-canvas__lead">{t.home.lead({ name: workspace.displayName ?? "" })}</p>
-        ) : null}
+        {/* Known at the first paint and never changed under the reader. The lead is the mode's own line. */}
+        <h1 className={clsx("chat-canvas__title", !isNew && welcomeIn)}>{title}</h1>
+        {lead ? <p className={clsx("chat-canvas__lead", !fresh && welcomeIn)}>{lead}</p> : null}
         <NewChatBox autoFocus />
-        {visitor ? null : (
+        {own === null ? null : own ? (
           <>
-            {onboarding.starting ? <GettingStarted steps={onboarding.steps} onHide={onboarding.setHidden} /> : null}
-            <JustRead />
-            <ToReview />
+            {mode?.templateKind ? <ModeStarts kind={mode.templateKind} /> : nothingToAsk ? <HomeSamples key={mode?.key} mode={isDefault ? null : (mode?.key ?? null)} /> : <ExampleQuestions mode={mode} />}
+            {mode?.templateKind || visitor ? null : <ToReview settled={!loading} />}
+            {nothingToAsk ? null : <SamplesEntry />}
+          </>
+        ) : (
+          <>
+            {starters && documents ? <ExampleQuestions mode={mode} /> : null}
+            {/* Another mode's samples are its own; the row of a mode without any is only its quick starts. */}
+            <HomeSamples key={mode?.key} mode={isDefault ? null : (mode?.key ?? null)} />
+            {mode?.templateKind ? <ModeStarts kind={mode.templateKind} /> : null}
           </>
         )}
       </div>
@@ -123,51 +193,26 @@ export function ChatHome() {
   );
 }
 
-/** What you just read, as one-click context for the next question (preview `chat-ref`). */
-function JustRead() {
-  const t = useMessages(chatText);
-  const files = useComposerFiles("new");
-  const recent = useRecentItems(8);
-  const loaded = useItemsByName((recent.data ?? []).map((r) => r.item));
-  const attached = new Set(files.files.map((f) => f.item));
-  const docs = (recent.data ?? [])
-    .map((r) => (r.item ? loaded.items.get(r.item) : undefined))
-    .filter((i) => !!i && i.itemKind === "DOCUMENT" && !attached.has(i.name))
-    .slice(0, 3);
-  if (!docs.length) return null;
-  return (
-    <div className="chat-context" role="group" aria-label={t.home.justRead}>
-      <span className="chat-context__label">{t.home.justRead}</span>
-      {docs.map((d) => (
-        <button
-          key={d!.name}
-          type="button"
-          className="chat-context__doc"
-          onClick={() => {
-            files.addRefs([d!]);
-            focusComposer();
-          }}
-        >
-          <FileIcon size="sm" mime={d!.document?.mimeType} name={d!.document?.fileName ?? d!.displayName} />
-          <span className="truncate" title={d!.displayName} translate="no">
-            {d!.displayName}
-          </span>
-          <Plus className="i i-xs" aria-hidden />
-        </button>
-      ))}
-    </div>
-  );
+/** Recent conversations (the sidebar's Recent list — pinned and recent, the same shared reads) whose answers rely on
+ *  documents that changed since, and whether those lists are still loading. */
+function useToReview(): { stale: Conversation[]; pending: boolean } {
+  const pinned = usePinnedConversations();
+  const recent = useRecentConversations();
+  const stale = [...(pinned.data?.conversations ?? []), ...(recent.data?.conversations ?? [])]
+    .filter((c) => c.outdatedSources?.length)
+    .sort((a, b) => conversationTime(b) - conversationTime(a));
+  return { stale, pending: pinned.isPending || recent.isPending };
 }
 
-/** Recent conversations (the sidebar's Recent list — pinned and recent, the same shared reads) whose answers rely on documents that changed since. */
-function ToReview() {
+/** The conversations to review, the newest three: shown once everything above has settled, so an arrival only ever appends
+ *  below and nothing already painted moves. */
+function ToReview({ settled }: { settled: boolean }) {
   const t = useMessages(chatText);
-  const pinned = usePinnedConversations().data?.conversations ?? [];
-  const recent = useRecentConversations().data?.conversations ?? [];
-  const stale = [...pinned, ...recent].filter((c) => c.outdatedSources?.length).sort((a, b) => conversationTime(b) - conversationTime(a));
-  if (!stale.length) return null;
+  const { stale, pending } = useToReview();
+  const appear = useAppear(!settled || pending);
+  if (!settled || !stale.length) return null;
   return (
-    <section className="chat-review" aria-labelledby="chat-review-h">
+    <section className={clsx("chat-review", appear)} aria-labelledby="chat-review-h">
       <h2 className="chat-review__title" id="chat-review-h">
         <RotateCcw className="i i-sm" aria-hidden />
         <span>{t.home.toReview(stale.length)}</span>

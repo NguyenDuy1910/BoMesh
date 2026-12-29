@@ -12,6 +12,7 @@ import { ApiError } from "@/lib/api/client";
 import { LanguageContext, onLanguageChange, preloadServerText, renderLang, setLanguage } from "@/lib/i18n";
 import { sessionTransition, watchSession } from "@/lib/session";
 import { forgetShellContexts } from "@/lib/workspace";
+import { forgetKeptTaxonomies } from "@/modules/knowledge/kept-taxonomy";
 
 /** Errors a person retries rather than the client: each one already took the server's or the client's deadline. */
 const SLOW_FAILURES: Readonly<Record<string, true>> = { DEADLINE_EXCEEDED: true, SEARCH_UNAVAILABLE: true };
@@ -76,6 +77,7 @@ export function Providers({ lang, children }: { lang: Lang; children: ReactNode 
           void queryClient.cancelQueries();
           queryClient.clear();
           forgetShellContexts();
+          forgetKeptTaxonomies();
         }
       }),
     [queryClient],

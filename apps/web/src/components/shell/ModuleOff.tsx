@@ -8,7 +8,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Page } from "@/components/ui/Page";
 import { shellText } from "@/i18n/messages/shell";
 import { useMessages } from "@/lib/i18n";
-import { LANDING_PATH } from "@/lib/navigation";
+import { BROWSE_PATH } from "@/lib/navigation";
 import { useWorkspace, type WorkspaceModule } from "@/lib/workspace";
 
 /** A route whose module this workspace hasn't turned on (preview `moduleOffPage`). */
@@ -30,7 +30,7 @@ export function ModuleOff({ module }: { module: WorkspaceModule }) {
                 {t.moduleOff.openSetup}
               </Link>
             )}
-            <Link href={LANDING_PATH} className={buttonVariants({ variant: "tertiary" })}>
+            <Link href={BROWSE_PATH} className={buttonVariants({ variant: "tertiary" })}>
               {t.browseKnowledge}
             </Link>
           </>
@@ -51,7 +51,7 @@ export function ComingSoon({ module }: { module: WorkspaceModule }) {
         title={t.comingSoonPage.title({ name: m.nav[module] })}
         description={t.comingSoonPage.description({ what: t.modules[module] })}
         actions={
-          <Link href={LANDING_PATH} className={buttonVariants({ variant: "primary" })}>
+          <Link href={BROWSE_PATH} className={buttonVariants({ variant: "primary" })}>
             {t.browseKnowledge}
           </Link>
         }

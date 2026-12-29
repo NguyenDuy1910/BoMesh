@@ -1,6 +1,8 @@
 """Probe the services BoMesh depends on, record the history and name the platform components.
 
-- :class:`HealthService` probes every dependency once (no user workload).
+- :class:`HealthService` probes every dependency once (no user workload, no paid call).
+  A model whose provider is at its limit or rejects the key is ``degraded``: the
+  provider still lists it but refuses to run it (``AiProvider``).
 - :class:`HealthRecorder` writes each probe to ``platform_health_checks``
   (kept :data:`HISTORY_RETENTION`); the Operations interface derives
   ``components`` and ``incidents`` from that history.
@@ -27,7 +29,15 @@ from bomesh.agent.transports.opencode import OpenCodeTransport, opencode_model_i
 from bomesh.db.engine import SessionFactory, transaction_scope
 from bomesh.db.models import PlatformHealthCheck
 from bomesh.document_index import DENSE_VECTOR_NAME, SPARSE_VECTOR_NAME
-from config.env_config import AppConfig
+from bomesh.services.ai_usage.providers import (
+    AiProviderReader,
+    ModelPurpose,
+    ProviderModel,
+    ProviderReport,
+    ProviderState,
+    model_uses,
+)
+from config.env_config import AppConfig, ModelProvider
 
 log = logging.getLogger(__name__)
 
@@ -36,8 +46,23 @@ HISTORY_RETENTION = timedelta(days=90)
 #: Default interval between two recorded probes.
 PROBE_INTERVAL_SECONDS = 60.0
 
-ServiceStatus = Literal["healthy", "unhealthy", "not_configured"]
+ServiceStatus = Literal["healthy", "degraded", "unhealthy", "not_configured"]
 AggregateStatus = Literal["healthy", "degraded", "unhealthy"]
+
+#: The probe (:class:`ServiceHealth` name) of what each model is used for.
+MODEL_PROBES: dict[ModelPurpose, str] = {
+    "CHAT": "openai_chat",
+    "DOCUMENT_CONTEXT": "document_context",
+    "DOCUMENT_VISION": "document_vision",
+    "EMBEDDING": "embeddings",
+    "RERANKING": "reranking",
+}
+#: What a provider's state makes of the models it serves; any other state leaves them healthy.
+_PROVIDER_FAILURES: dict[ProviderState, tuple[ServiceStatus, str]] = {
+    "LIMIT_REACHED": ("degraded", "limit_reached"),
+    "KEY_REJECTED": ("degraded", "authentication_failed"),
+    "UNREACHABLE": ("unhealthy", "connection_failed"),
+}
 
 
 class ServiceHealth(BaseModel):
@@ -95,12 +120,19 @@ class HealthService:
         *,
         timeout_seconds: float = 5.0,
         transport: httpx.AsyncBaseTransport | None = None,
+        providers: AiProviderReader | None = None,
+        models: tuple[tuple[ModelProvider, ProviderModel], ...] = (),
     ) -> None:
+        """``providers`` answers for the models in ``models`` (:func:`model_uses`); without
+        it the chat and embedding models are judged by their own probes alone."""
+
         if timeout_seconds <= 0:
             raise ValueError("health timeout must be greater than zero")
         self._settings = settings
         self._timeout_seconds = timeout_seconds
         self._transport = transport
+        self._providers = providers
+        self._models = models
 
     async def check(self) -> HealthReport:
         started_at = perf_counter()
@@ -108,11 +140,12 @@ class HealthService:
             timeout=self._timeout_seconds,
             transport=self._transport,
         ) as client:
-            qdrant, openai_chat, embeddings, langfuse = await asyncio.gather(
+            qdrant, openai_chat, embeddings, langfuse, reports = await asyncio.gather(
                 self._check_qdrant(client),
                 self._check_chat_model(client),
                 self._check_embeddings(client),
                 self._check_langfuse(client),
+                self._provider_reports(),
             )
 
         services = [
@@ -123,15 +156,14 @@ class HealthService:
                 latency_ms=0,
             ),
             qdrant,
-            openai_chat,
-            embeddings,
+            *self._judged_by_provider((openai_chat, embeddings), reports),
             langfuse,
         ]
         required_failed = any(
             service.required and service.status != "healthy" for service in services
         )
         optional_failed = any(
-            not service.required and service.status == "unhealthy"
+            service.status in ("unhealthy", "degraded") and not service.required
             for service in services
         )
         aggregate_status: AggregateStatus = (
@@ -147,6 +179,38 @@ class HealthService:
             duration_ms=_duration_ms(started_at),
             services=services,
         )
+
+    async def _provider_reports(self) -> dict[str, ProviderReport]:
+        if self._providers is None:
+            return {}
+        return {report.id: report for report in await self._providers.list()}
+
+    def _judged_by_provider(
+        self, probed: tuple[ServiceHealth, ...], reports: dict[str, ProviderReport]
+    ) -> list[ServiceHealth]:
+        """The probed models, ``degraded`` when only their provider refuses them, and the
+        other configured models as their provider's state tells."""
+
+        found = {service.name: service for service in probed}
+        for provider, use in self._models:
+            name = MODEL_PROBES[use.purpose]
+            report = reports.get(provider)
+            service = found.get(name)
+            if service is None:
+                if report is None:
+                    found[name] = _not_configured(name, False, model=use.model)
+                    continue
+                service = ServiceHealth(
+                    name=name, status="healthy", required=False, latency_ms=0, model=use.model
+                )
+            if report is not None and service.status == "healthy":
+                status, category = _PROVIDER_FAILURES.get(report.state, ("healthy", None))
+                if status != "unhealthy" or not service.required:
+                    service = service.model_copy(
+                        update={"status": status, "error_category": category}
+                    )
+            found[name] = service
+        return list(found.values())
 
     async def _check_qdrant(self, client: httpx.AsyncClient) -> ServiceHealth:
         name = "qdrant"
@@ -541,9 +605,8 @@ def platform_components(config: AppConfig) -> tuple[ComponentSpec, ...]:
     model = config.model
     index = config.vector_index
     observability = config.observability
-    chat_setting = {"openrouter": "OPENROUTER_MODEL", "opencode": "OPENCODE_MODEL"}.get(
-        model.agent_provider, "OPENAI_MODEL"
-    )
+    uses = {use.purpose: use for _, use in model_uses(config)}
+    reranking = uses.get("RERANKING")
     return (
         ComponentSpec("api", "API", "SERVICE", probe="api", configured=True),
         ComponentSpec(
@@ -560,7 +623,7 @@ def platform_components(config: AppConfig) -> tuple[ComponentSpec, ...]:
             "AI_MODEL",
             probe="openai_chat",
             configured=bool(model.chat_model),
-            setting=chat_setting,
+            setting=model.chat_model_setting,
             model=model.chat_model,
         ),
         ComponentSpec(
@@ -571,6 +634,39 @@ def platform_components(config: AppConfig) -> tuple[ComponentSpec, ...]:
             configured=bool(model.embedding_model),
             setting="EMBEDDING_MODEL",
             model=model.embedding_model,
+        ),
+        ComponentSpec(
+            "document-context-model",
+            "Document context model",
+            "AI_MODEL",
+            probe=MODEL_PROBES["DOCUMENT_CONTEXT"],
+            configured="DOCUMENT_CONTEXT" in uses,
+            setting="BOMESH_CONTEXTUALIZATION_MODEL",
+            model=model.contextualization_model,
+        ),
+        ComponentSpec(
+            "document-vision-model",
+            "Document vision model",
+            "AI_MODEL",
+            probe=MODEL_PROBES["DOCUMENT_VISION"],
+            configured="DOCUMENT_VISION" in uses,
+            setting="BOMESH_DOCLING_MODEL",
+            model=model.docling_model,
+        ),
+        *(
+            (
+                ComponentSpec(
+                    "reranking-model",
+                    "Reranking model",
+                    "AI_MODEL",
+                    probe=MODEL_PROBES["RERANKING"],
+                    configured=True,
+                    setting=reranking.setting,
+                    model=reranking.model,
+                ),
+            )
+            if reranking is not None
+            else ()
         ),
         ComponentSpec(
             "observability",

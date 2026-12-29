@@ -159,6 +159,9 @@ const vi = {
       AUDIENCE_CANNOT_READ_SOURCES: "Người nhận không đọc được các tài liệu mà cuộc trò chuyện này trích dẫn.",
       SHARE_CREATOR_NOT_ALLOWED: "Người tạo lời mời này không còn quyền chia sẻ nó.",
       CONVERSATION_DELETED: "Cuộc trò chuyện này đã bị xoá.",
+      ARTIFACT_DELETED: "Nội dung này đã bị xoá.",
+      NOTHING_TO_SHARE: "Chưa có nội dung để chia sẻ.",
+      SOURCES_RESTRICTED: "Toàn bộ nội dung này lấy từ tài liệu bị hạn chế nên không chia sẻ được bằng liên kết.",
       // Classification
       NO_PUBLISHED_SCHEME: "Không gian làm việc chưa công bố bộ phân loại nào.",
       CONCEPT_HAS_NARROWER: "Khái niệm này còn khái niệm con. Hãy chuyển hoặc ngừng dùng chúng trước.",
@@ -181,6 +184,8 @@ const vi = {
       MODEL_STREAM_ERROR: ASSISTANT_FAILED,
       AGENT_EXECUTION_FAILED: ASSISTANT_FAILED,
       EMPTY_ANSWER: ASSISTANT_FAILED,
+      AI_LIMIT_REACHED: "Đã hết lượt AI của tháng này. Mẫu và những gì bạn đã làm vẫn mở được.",
+      AI_PROVIDER_LIMIT_REACHED: "Dịch vụ AI đang hết hạn mức, không phải do bạn. Hãy thử lại sau hoặc báo quản trị viên.",
     },
     /** By canonical status, when the reason is unknown or absent. */
     status: {
@@ -195,6 +200,21 @@ const vi = {
       OUT_OF_RANGE: CHECK_INPUT,
       RESOURCE_EXHAUSTED: "Có quá nhiều yêu cầu. Hãy đợi một lát rồi thử lại.",
       UNAUTHENTICATED: "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại để tiếp tục.",
+    },
+    /** By the server's own sentence (the key, word for word), for a failure that carries no reason but says exactly
+     *  what to fix: a run of the assistant that could not read its sources, a change the text does not allow. */
+    message: {
+      "A scanned source cannot be read right now: the service that reads text in pictures is not available. Try again later, or use a document whose text can be selected.":
+        "Hiện chưa đọc được tài liệu dạng ảnh quét vì dịch vụ đọc chữ trong ảnh đang không dùng được. Hãy thử lại sau, hoặc dùng tài liệu có chữ bôi chọn được.",
+      "None of the quiz's sources has text that can be read.": "Không tài liệu nào của bài luyện tập có văn bản đọc được.",
+      "The library has no passage about this topic to write a quiz from: attach a document or name the topic differently.":
+        "Thư viện không có đoạn nào về chủ đề này để tạo bài luyện tập: hãy đính kèm tài liệu hoặc gọi tên chủ đề theo cách khác.",
+      "None of the report's sources has text that can be read.": "Không tài liệu nào của báo cáo có văn bản đọc được.",
+      "The file to continue has no text that can be read.": "Tệp đang viết dở không có văn bản đọc được.",
+      "Every section of the report already has text.": "Mọi mục của báo cáo đều đã có nội dung.",
+      "This quiz is not in the canonical form; it cannot be changed by question.": "Bài luyện tập này không còn ở dạng chuẩn nên không đổi được từng câu hỏi.",
+      "Only a paragraph can be changed this way.": "Chỉ đoạn văn mới đổi được theo cách này.",
+      "The Layout line is not a valid page layout.": "Bố cục trang gửi kèm không hợp lệ. Hãy chọn lại tệp mẫu hoặc dùng bố cục chuẩn.",
     },
     unknown: "Đã xảy ra lỗi. Hãy thử lại.",
   },
@@ -339,6 +359,9 @@ export const libText = defineMessages(vi, {
       AUDIENCE_CANNOT_READ_SOURCES: "The recipients can’t read the documents this conversation cites.",
       SHARE_CREATOR_NOT_ALLOWED: "The person who created this invite can no longer share it.",
       CONVERSATION_DELETED: "This conversation was deleted.",
+      ARTIFACT_DELETED: "This was deleted.",
+      NOTHING_TO_SHARE: "There’s nothing to share here yet.",
+      SOURCES_RESTRICTED: "All of this comes from restricted documents, so it can’t be shared with a link.",
       NO_PUBLISHED_SCHEME: "The workspace hasn’t published a taxonomy yet.",
       CONCEPT_HAS_NARROWER: "This concept has child concepts. Move or retire them first.",
       CONCEPT_IN_USE: "This concept is still used elsewhere.",
@@ -358,6 +381,8 @@ export const libText = defineMessages(vi, {
       MODEL_STREAM_ERROR: EN_ASSISTANT_FAILED,
       AGENT_EXECUTION_FAILED: EN_ASSISTANT_FAILED,
       EMPTY_ANSWER: EN_ASSISTANT_FAILED,
+      AI_LIMIT_REACHED: "This month’s AI allowance is used up. Samples and everything you made stay open.",
+      AI_PROVIDER_LIMIT_REACHED: "The AI service has reached its own limit; it isn’t something you did. Try again later or tell an administrator.",
     },
     status: {
       UNAVAILABLE: "We couldn’t reach BoMesh. Check your connection and try again.",
@@ -371,6 +396,19 @@ export const libText = defineMessages(vi, {
       OUT_OF_RANGE: EN_CHECK_INPUT,
       RESOURCE_EXHAUSTED: "Too many requests. Wait a moment, then try again.",
       UNAUTHENTICATED: "Your session expired. Sign in again to continue.",
+    },
+    message: {
+      "A scanned source cannot be read right now: the service that reads text in pictures is not available. Try again later, or use a document whose text can be selected.":
+        "A scanned document can’t be read right now: the service that reads text in pictures isn’t available. Try again later, or use a document whose text can be selected.",
+      "None of the quiz's sources has text that can be read.": "None of the practice set’s documents has text that can be read.",
+      "The library has no passage about this topic to write a quiz from: attach a document or name the topic differently.":
+        "The library has nothing about this topic to make a practice set from: attach a document or name the topic differently.",
+      "None of the report's sources has text that can be read.": "None of the report’s documents has text that can be read.",
+      "The file to continue has no text that can be read.": "Your unfinished file has no text that can be read.",
+      "Every section of the report already has text.": "Every section of the report already has text.",
+      "This quiz is not in the canonical form; it cannot be changed by question.": "This practice set is no longer in its standard form, so single questions can’t be changed.",
+      "Only a paragraph can be changed this way.": "Only a paragraph can be changed this way.",
+      "The Layout line is not a valid page layout.": "The page layout sent with the request isn’t valid. Choose the sample again or use the standard layout.",
     },
     unknown: "Something went wrong. Try again.",
   },

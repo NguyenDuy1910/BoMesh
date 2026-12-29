@@ -16,7 +16,6 @@ import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { AskSpaceDialog } from "@/modules/requests";
 import { useCopyShareLink } from "@/modules/shares/queries";
-import { NewWorkMenu, workflowsFor } from "@/modules/work";
 
 import { decideRequest, type Announcement } from "../api";
 import {
@@ -38,6 +37,7 @@ import { MaterialsTab } from "./MaterialsTab";
 import { OverviewTab } from "./OverviewTab";
 import { PeopleTab } from "./PeopleTab";
 import { AnnouncementDialog, EventDialog } from "./PostDialogs";
+import { useSpaceModes } from "./spaceModes";
 import { QueueTab } from "./QueueTab";
 import { SettingsTab } from "./SettingsTab";
 import { SpaceMark } from "./SpaceMark";
@@ -251,7 +251,7 @@ function SpaceBody({ base }: { base: BaseView }) {
   const msg = useMessages();
   const t = useMessages(spacesText);
   const spacesCrumb = { label: msg.nav.spaces, href: "/spaces" };
-  const { id: ws, settings, hasModule } = useWorkspace();
+  const { id: ws, hasModule } = useWorkspace();
   const copyShareLink = useCopyShareLink();
   const router = useRouter();
   const params = useSearchParams();
@@ -267,10 +267,11 @@ function SpaceBody({ base }: { base: BaseView }) {
   const queueLabel = catalogCount ? msg.nav.requests : t.spacePage.queueQuestions;
   const waiting = queue.data ?? 0;
   const readable = (bases.data ?? []).filter((b) => b.access !== "LOCKED");
-  const workflows = hasModule("work") ? workflowsFor(settings, space) : [];
+  /* The space's job in its header: the mode that makes quizzes in it ("Quiz for students" for its staff). */
+  const job = useSpaceModes(space).find((m) => m.kind === "QUIZ");
   /** Offices whose staff work a request queue: the queue is their space's main view (preview `isDesk`). */
   const desk = staff && type.key === "office" && catalogCount > 0;
-  const newInHeader = (staff || (manage && !role)) && !desk && workflows.length > 0;
+  const newInHeader = staff && !desk && !!job;
   const view: SpaceView = { ...base, newInHeader };
 
   if (params.get("tab") === "settings" && manage) return <SettingsPage view={view} />;
@@ -317,7 +318,12 @@ function SpaceBody({ base }: { base: BaseView }) {
       <>
         {copy}
         {ask("tertiary")}
-        {newInHeader ? <NewWorkMenu flows={workflows} space={sid} /> : null}
+        {newInHeader && job ? (
+          <NextLink href={job.href([])} className={buttonVariants({ variant: "primary" })}>
+            <job.icon aria-hidden />
+            {job.label}
+          </NextLink>
+        ) : null}
         {gear}
       </>
     );

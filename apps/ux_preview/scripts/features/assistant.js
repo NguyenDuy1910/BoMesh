@@ -146,7 +146,7 @@
     const tiles = startersOf(a, aud).filter(s => s.title.trim() || s.prompt.trim());
     const homeHtml = `<div class="asst-prev__home">
       <div class="${cx('asst-prev__welcome', !w && 'is-empty')}">${esc(w || 'Welcome message')}</div>
-      <div class="asst-prev__composer"><span class="truncate">Ask anything…</span><span class="row gap-6">${a.caps.analyze ? ic('paperclip', 'i-sm') : ''}<span class="asst-prev__send">${ic('arrow-up', 'i-sm')}</span></span></div>
+      <div class="asst-prev__composer"><span class="truncate">Ask anything…</span><span class="row gap-6">${a.caps.analyze ? ic('plus', 'i-sm') : ''}<span class="asst-prev__send">${ic('arrow-up', 'i-sm')}</span></span></div>
       ${tiles.length ? `<div class="asst-prev__tiles">${tiles.map(s => `<div class="asst-prev__tile"><div class="medium truncate">${esc(s.title.trim() || 'Untitled')}</div><div class="t-xs muted truncate">${esc(s.prompt.trim() || '—')}</div></div>`).join('')}</div>` : ''}
     </div>`;
     const t = sample();
@@ -165,7 +165,7 @@
 
   P.assistant = () => {
     /* Below 1024 px the preview sits behind one button (it would otherwise come after the whole form). */
-    const head = pageHeader({ title: 'Assistant', actions: S.pageState === 'live' && !S.navLoading ? btn('Preview', { v: 'secondary', icon: 'eye', act: 'asst-preview-open', cls: 'asst-prev-open' }) : '' });
+    const head = X.adm.header({ title: 'Assistant', actions: S.pageState === 'live' && !S.navLoading ? btn('Preview', { v: 'secondary', icon: 'eye', act: 'asst-preview-open', cls: 'asst-prev-open' }) : '' });
     const body = gate({
       loading: () => `<div class="asst-layout"><div class="stack gap-16">${skelCards(2)}</div><div class="card"><span class="skeleton" style="height:280px"></span></div></div>`,
       error: () => errorState({ title: 'Assistant settings didn’t load' }),
@@ -177,7 +177,7 @@
         return `<div class="asst-layout">${formHtml(a, show)}${previewHtml(a)}</div>${bar}`;
       },
     });
-    return `<div class="page">${head}${body}</div>`;
+    return `<div class="page page--admin">${head}${body}</div>`;
   };
 
   const shownStarters = () => { const a = draft(); return startersOf(a, curAud(a)); };

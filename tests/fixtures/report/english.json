@@ -1,0 +1,375 @@
+{
+  "header": {
+    "report": 1,
+    "type": "project",
+    "language": "en",
+    "school": "HO CHI MINH CITY UNIVERSITY OF TECHNOLOGY AND EDUCATION",
+    "faculty": "FACULTY OF INFORMATION TECHNOLOGY",
+    "kind_label": "Course project",
+    "course": "Database Systems",
+    "title": "A normalised schema for course registration",
+    "supervisor": "Dr. Tran Van An",
+    "class_code": "DBSY230184_02",
+    "students": [
+      {
+        "name": "Nguyen Minh Anh",
+        "student_id": "22110101",
+        "work": "Requirements, chapters 1 and 3",
+        "share": "50%"
+      },
+      {
+        "name": "Tran Quoc Bao",
+        "student_id": "22110102",
+        "work": "Schema design, chapter 2",
+        "share": "50%"
+      }
+    ],
+    "place_date": "Ho Chi Minh City, December 2026",
+    "layout": {
+      "font": "Arial",
+      "size": 12.0,
+      "line": 1.15,
+      "top": 2.0,
+      "bottom": 2.0,
+      "left": 3.0,
+      "right": 2.0,
+      "page_number": "bottom-right",
+      "header": "title"
+    },
+    "front": [
+      "summary",
+      "contents",
+      "figures",
+      "tables",
+      "assignments"
+    ],
+    "summary": "[TO ADD: abstract of about 200 words]",
+    "abbreviations": {},
+    "references": {
+      "codd": {
+        "text": "E. F. Codd, “A relational model of data for large shared data banks,” *Communications of the ACM*, vol. 13, no. 6, pp. 377–387, 1970."
+      },
+      "elmasri": {
+        "text": "R. Elmasri and S. B. Navathe, *Fundamentals of Database Systems*, 7th ed. Pearson, 2016."
+      },
+      "date": {
+        "text": "C. J. Date, *An Introduction to Database Systems*, 8th ed. Pearson, 2003."
+      }
+    },
+    "ai_statement": "An AI assistant drafted chapters 1 and 2.\n\nThe authors checked every statement against the sources."
+  },
+  "canonicalHeader": "---\nreport: 1\ntype: project\nlanguage: en\nschool: HO CHI MINH CITY UNIVERSITY OF TECHNOLOGY AND EDUCATION\nfaculty: FACULTY OF INFORMATION TECHNOLOGY\nkind_label: Course project\ncourse: Database Systems\ntitle: A normalised schema for course registration\nsupervisor: Dr. Tran Van An\nclass_code: DBSY230184_02\nstudents:\n  - {name: Nguyen Minh Anh, student_id: \"22110101\", work: \"Requirements, chapters 1 and 3\", share: \"50%\"}\n  - {name: Tran Quoc Bao, student_id: \"22110102\", work: \"Schema design, chapter 2\", share: \"50%\"}\nplace_date: \"Ho Chi Minh City, December 2026\"\nlayout: {font: Arial, size: 12, line: 1.15, top: 2.0, bottom: 2.0, left: 3.0, right: 2.0, page_number: bottom-right, header: title}\nfront: [summary, contents, figures, tables, assignments]\nsummary: \"[TO ADD: abstract of about 200 words]\"\nreferences:\n  codd: {text: \"E. F. Codd, “A relational model of data for large shared data banks,” *Communications of the ACM*, vol. 13, no. 6, pp. 377–387, 1970.\"}\n  elmasri: {text: \"R. Elmasri and S. B. Navathe, *Fundamentals of Database Systems*, 7th ed. Pearson, 2016.\"}\n  date: {text: \"C. J. Date, *An Introduction to Database Systems*, 8th ed. Pearson, 2003.\"}\nai_statement: \"An AI assistant drafted chapters 1 and 2.\\n\\nThe authors checked every statement against the sources.\"\n---\n",
+  "blocks": [
+    {
+      "kind": "heading",
+      "start": 1,
+      "end": 19,
+      "level": 1,
+      "title": "Introduction",
+      "numbered": false,
+      "appendix": false
+    },
+    {
+      "kind": "paragraph",
+      "start": 21,
+      "end": 112
+    },
+    {
+      "kind": "figure",
+      "start": 114,
+      "end": 191,
+      "caption": "Steps of a registration",
+      "name": "flow",
+      "src": "/doc/00000000-0000-0000-0000-000000000004"
+    },
+    {
+      "kind": "heading",
+      "start": 193,
+      "end": 205,
+      "level": 1,
+      "title": "Background",
+      "numbered": true,
+      "appendix": false
+    },
+    {
+      "kind": "heading",
+      "start": 207,
+      "end": 222,
+      "level": 2,
+      "title": "Normal forms",
+      "numbered": true,
+      "appendix": false
+    },
+    {
+      "kind": "paragraph",
+      "start": 224,
+      "end": 418
+    },
+    {
+      "kind": "table",
+      "start": 420,
+      "end": 580,
+      "caption": "Normal forms used in this report",
+      "name": "forms"
+    },
+    {
+      "kind": "table",
+      "start": 582,
+      "end": 677,
+      "caption": "Notation used for dependencies",
+      "name": null
+    },
+    {
+      "kind": "heading",
+      "start": 679,
+      "end": 687,
+      "level": 1,
+      "title": "Design",
+      "numbered": true,
+      "appendix": false
+    },
+    {
+      "kind": "heading",
+      "start": 689,
+      "end": 698,
+      "level": 2,
+      "title": "Schema",
+      "numbered": true,
+      "appendix": false
+    },
+    {
+      "kind": "paragraph",
+      "start": 700,
+      "end": 790
+    },
+    {
+      "kind": "table",
+      "start": 792,
+      "end": 864,
+      "caption": null,
+      "name": null
+    },
+    {
+      "kind": "heading",
+      "start": 866,
+      "end": 876,
+      "level": 2,
+      "title": "Results",
+      "numbered": true,
+      "appendix": false
+    },
+    {
+      "kind": "paragraph",
+      "start": 878,
+      "end": 886
+    },
+    {
+      "kind": "heading",
+      "start": 888,
+      "end": 904,
+      "level": 1,
+      "title": "Conclusion",
+      "numbered": false,
+      "appendix": false
+    },
+    {
+      "kind": "paragraph",
+      "start": 906,
+      "end": 954
+    },
+    {
+      "kind": "heading",
+      "start": 956,
+      "end": 979,
+      "level": 1,
+      "title": "Appendix A. Test data",
+      "numbered": false,
+      "appendix": true
+    },
+    {
+      "kind": "table",
+      "start": 981,
+      "end": 1094,
+      "caption": "Sample rows of the Student relation",
+      "name": "rows"
+    },
+    {
+      "kind": "paragraph",
+      "start": 1096,
+      "end": 1137
+    }
+  ],
+  "sections": [
+    {
+      "index": 1,
+      "level": 1,
+      "title": "Introduction",
+      "numbered": false,
+      "appendix": false,
+      "number": "",
+      "empty": false,
+      "hasGap": false,
+      "blocks": [
+        1,
+        2
+      ]
+    },
+    {
+      "index": 2,
+      "level": 1,
+      "title": "Background",
+      "numbered": true,
+      "appendix": false,
+      "number": "1",
+      "empty": false,
+      "hasGap": false,
+      "blocks": []
+    },
+    {
+      "index": 3,
+      "level": 2,
+      "title": "Normal forms",
+      "numbered": true,
+      "appendix": false,
+      "number": "1.1",
+      "empty": false,
+      "hasGap": false,
+      "blocks": [
+        5,
+        6,
+        7
+      ]
+    },
+    {
+      "index": 4,
+      "level": 1,
+      "title": "Design",
+      "numbered": true,
+      "appendix": false,
+      "number": "2",
+      "empty": false,
+      "hasGap": false,
+      "blocks": []
+    },
+    {
+      "index": 5,
+      "level": 2,
+      "title": "Schema",
+      "numbered": true,
+      "appendix": false,
+      "number": "2.1",
+      "empty": false,
+      "hasGap": true,
+      "blocks": [
+        10,
+        11
+      ]
+    },
+    {
+      "index": 6,
+      "level": 2,
+      "title": "Results",
+      "numbered": true,
+      "appendix": false,
+      "number": "2.2",
+      "empty": false,
+      "hasGap": true,
+      "blocks": [
+        13
+      ]
+    },
+    {
+      "index": 7,
+      "level": 1,
+      "title": "Conclusion",
+      "numbered": false,
+      "appendix": false,
+      "number": "",
+      "empty": false,
+      "hasGap": false,
+      "blocks": [
+        15
+      ]
+    },
+    {
+      "index": 8,
+      "level": 1,
+      "title": "Appendix A. Test data",
+      "numbered": false,
+      "appendix": true,
+      "number": "",
+      "empty": false,
+      "hasGap": false,
+      "blocks": [
+        17,
+        18
+      ]
+    }
+  ],
+  "numbering": {
+    "captions": {
+      "flow": "Figure 1",
+      "forms": "Table 1.1",
+      "rows": "Table 2.1"
+    },
+    "captionLabels": [
+      [
+        114,
+        "Figure 1"
+      ],
+      [
+        420,
+        "Table 1.1"
+      ],
+      [
+        582,
+        "Table 1.2"
+      ],
+      [
+        981,
+        "Table 2.1"
+      ]
+    ],
+    "citations": [
+      "elmasri",
+      "codd"
+    ]
+  },
+  "checks": [
+    {
+      "code": "front_gap",
+      "section": null,
+      "block": null,
+      "key": "summary",
+      "detail": "[TO ADD: abstract of about 200 words]"
+    },
+    {
+      "code": "caption_unmentioned",
+      "section": 3,
+      "block": 3,
+      "key": null,
+      "detail": "Table 1.2"
+    },
+    {
+      "code": "section_gap",
+      "section": 5,
+      "block": 1,
+      "key": null,
+      "detail": "[TO ADD: the entity–relationship diagram drawn by the team]"
+    },
+    {
+      "code": "caption_unmentioned",
+      "section": 5,
+      "block": 2,
+      "key": null,
+      "detail": ""
+    },
+    {
+      "code": "section_gap",
+      "section": 6,
+      "block": 1,
+      "key": null,
+      "detail": "[TO ADD]"
+    }
+  ]
+}

@@ -1,7 +1,5 @@
 /* Platform console (features/platform.js). Prefix: pf- */
 
-/* Chart axis labels */
-.pf-axis { display: flex; justify-content: space-between; gap: 12px; margin-top: 6px; font-size: 12px; line-height: 16px; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* Drawer sub-heading with a trailing count */
 .pf-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
@@ -29,18 +27,10 @@
 @media (hover: hover) { .card--action:hover .pf-con__chev { color: var(--foreground); transform: translateX(2px); } }
 .pf-con__foot { display: flex; align-items: center; gap: 8px; margin-top: auto; }
 
-/* Usage: the range sits with the totals it describes, in one quiet line above the table */
-.pf-usage-bar { align-items: center; gap: 8px 16px; margin-bottom: 16px; }
-.pf-usage-sum { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: 14px; line-height: 20px; color: var(--muted); }
-.pf-usage-sum .medium { color: var(--foreground); }
 
-/* Usage: questions + share-of-total bar */
-.pf-share { display: inline-flex; align-items: center; justify-content: flex-end; gap: 12px; }
-.pf-share .progress-bar { width: 96px; flex: none; }
 
 /* Tables */
 .pf-nowrap { white-space: nowrap; }
-.pf-target { max-width: 360px; }
 .pf-svc { display: inline-flex; align-items: center; gap: 6px; }
 .pf-note { margin-top: 4px; max-width: 520px; font-size: 13px; line-height: 18px; color: var(--muted); white-space: normal; }
 
@@ -52,9 +42,6 @@
 .pf-models .item { align-items: flex-start; }
 
 @container app (max-width: 760px) {
-  .pf-share { justify-content: flex-start; }
-  .pf-share .progress-bar { width: 64px; }
-  .pf-target { max-width: none; }
 }
 @container app (max-width: 679px) {
   .pf-models .item { flex-wrap: wrap; }

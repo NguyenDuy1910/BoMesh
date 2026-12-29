@@ -23,6 +23,8 @@ export interface Crumb {
 
 export interface PageChromeState {
   title?: string;
+  /** Entity pages: the title as the top row peeks it, when it is more than its characters (a formula typeset). */
+  peek?: ReactNode;
   extra?: ReactNode;
   meta?: ReactNode;
   actions?: ReactNode;

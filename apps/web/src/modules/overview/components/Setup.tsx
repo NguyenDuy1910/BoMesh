@@ -23,6 +23,8 @@ export interface SetupStep {
   title: string;
   desc: string;
   cta: ReactNode;
+  /** Where the step is done, for its Needs attention row. */
+  href: string;
   /** The Needs attention row while this step is next, when what's actually missing is narrower than the step. */
   next?: Omit<Attn, "id" | "tone">;
 }
@@ -48,6 +50,7 @@ export function useSetupSteps(overview: WorkspaceOverview | undefined): SetupSte
   return [
     {
       id: "collections",
+      href: "/studio?tab=collections&new=1",
       done: collections,
       title: t.collections.title,
       desc: t.collections.desc,
@@ -59,6 +62,7 @@ export function useSetupSteps(overview: WorkspaceOverview | undefined): SetupSte
     },
     {
       id: "taxonomy",
+      href: taxonomyHref(),
       done: classified,
       title: t.taxonomy.title,
       desc: t.taxonomy.desc,
@@ -73,16 +77,13 @@ export function useSetupSteps(overview: WorkspaceOverview | undefined): SetupSte
             icon: Tag,
             title: t.taxonomy.bare(bare.length),
             desc: t.taxonomy.bareDesc,
-            actions: (
-              <LinkButton href={taxonomyHref(resourceKey(schemeOfConcept(firstBare)), { node: resourceKey(firstBare) })} variant="secondary">
-                {t.taxonomy.bareCta}
-              </LinkButton>
-            ),
+            href: taxonomyHref(resourceKey(schemeOfConcept(firstBare)), { node: resourceKey(firstBare) }),
           }
         : undefined,
     },
     {
       id: "sources",
+      href: "/studio?tab=sources",
       done: sources.data.length > 0,
       title: t.sources.title,
       desc: t.sources.desc,
@@ -90,6 +91,7 @@ export function useSetupSteps(overview: WorkspaceOverview | undefined): SetupSte
     },
     {
       id: "sync",
+      href: "/studio?tab=sources",
       done: synced,
       title: t.sync.title,
       desc: t.sync.desc,
@@ -111,7 +113,7 @@ export function setupNext(steps: SetupStep[] | undefined): Attn | null {
   const left = steps.filter((s) => !s.done);
   if (!left.length || left.length === steps.length) return null;
   const s = left[0];
-  return { id: "setup", tone: "accent", icon: ListIcon, title: s.title, desc: s.desc, actions: s.cta, ...s.next };
+  return { id: "setup", tone: "accent", icon: ListIcon, title: s.title, desc: s.desc, href: s.href, ...s.next };
 }
 
 /** The setup checklist (preview `X.setupGuide`): numbered steps, the next one carries its action. */

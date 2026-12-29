@@ -161,7 +161,7 @@
       });
     };
     const live = S.pageState === 'live' && !S.navLoading;
-    return `<div class="page page--wide">${pageHeader({ title: 'Workspaces', meta: live && all.length ? wsSummary(all) : '', extra: PREVIEW, actions: btn('Create workspace', { v: 'primary', icon: 'plus', act: 'pws-create' }) })}
+    return `<div class="page page--admin">${X.adm.header({ title: 'Workspaces', meta: live && all.length ? wsSummary(all) : '', actions: btn('Create workspace', { v: 'primary', icon: 'plus', act: 'pws-create' }) })}
       ${gate({ ok: () => toolbar + tbl(), loading: () => skelRows(7), empty: () => emptyState({ icon: 'building', title: 'No workspaces yet', desc: 'Create one for each customer or team. Its first admin sets up the rest.', boxed: true }) })}</div>`;
   };
   AFTER.pWorkspaces = () => { if (newId) $('tr.table__row--new')?.scrollIntoView({ block: 'nearest' }); };
@@ -373,7 +373,7 @@
         foot: `<div class="table-foot"><span class="num">${plural(rows.length, 'account')}</span></div>`,
       });
     };
-    return `<div class="page page--wide">${pageHeader({ title: 'Users', extra: PREVIEW })}
+    return `<div class="page page--admin">${X.adm.header({ title: 'Users' })}
       ${gate({ ok: () => toolbar + tbl(), loading: () => skelRows(8), empty: () => emptyState({ icon: 'users', title: 'No accounts yet', desc: 'People appear here once they sign up or are invited to a workspace.', boxed: true }) })}</div>`;
   };
   A['pu-open'] = el => { if (userById(el.dataset.id)) openDrawer('pf-user', { id: el.dataset.id }); };
@@ -413,7 +413,7 @@
       return section('Available to workspaces', `<div class="grid cols-3">${avail.map(availableCard).join('')}</div>`, { desc: 'Workspace admins can connect these as sources. Open one to turn it on or off.' })
         + (asked.length ? section('Requested', `<div class="grid cols-3">${asked.map(requestedCard).join('')}</div>`, { desc: 'Not on this deployment yet. Open one to see who asked.' }) : '');
     };
-    return `<div class="page">${pageHeader({ title: 'Connectors', extra: PREVIEW })}
+    return `<div class="page page--admin">${X.adm.header({ title: 'Connectors' })}
       ${gate({ ok, loading: () => skelCards(6), empty: () => emptyState({ icon: 'plug', title: 'No connectors installed', desc: 'Connectors appear once they’re part of this deployment.', boxed: true }) })}</div>`;
   };
   /** On/off is reversible (documents stay searchable): at once, with Undo. */
@@ -472,35 +472,6 @@
   /** Change vs the previous window, as a signed percentage. */
   function deltaPct(v, n, k) { const p = Math.round(v * (0.84 + 0.12 * r01(n, k))); return p ? Math.round(((v - p) / p) * 100) : 0; }
   const signed = d => `${d >= 0 ? '+' : '−'}${Math.abs(d)}%`;
-  P.pUsage = () => {
-    const u = ui('pfus', { win: '30' }); const n = +u.win;
-    // Export only when there's something to export (not while loading, empty or failed).
-    const live = S.pageState === 'live' && !S.navLoading;
-    const header = pageHeader({ title: 'Usage', extra: PREVIEW, actions: live ? btn('Export CSV', { icon: 'download', act: 'pf-usage-export' }) : '' });
-    const ok = () => {
-      const rows = usageRows(n);
-      const tot = k => rows.reduce((a, r) => a + r[k], 0);
-      const Q = tot('questions'), AP = tot('active'), DP = tot('processed');
-      const qs = series(n * 13, n, Q), labels = dayLabels(n);
-      /* Totals are one sentence next to the range they describe (no stat-card wall); the table and chart carry the detail. */
-      const dq = deltaPct(Q, n, 1);
-      const summary = `<p class="pf-usage-sum"><span><span class="medium num">${fmtNum(Q)}</span> questions <span class="${dq >= 0 ? 'text-success' : 'text-danger'} num">${signed(dq)}</span></span><span aria-hidden="true">·</span><span><span class="medium num">${fmtNum(AP)}</span> active people</span><span aria-hidden="true">·</span><span><span class="medium num">${fmtNum(DP)}</span> documents processed</span></p>`;
-      const range = `<div class="toolbar pf-usage-bar">${seg({ value: u.win, options: WINDOWS, act: 'pf-usage-win', label: 'Time range' })}${summary}</div>`;
-      const sorted = u.sort ? applySort(rows, 'pfus', { name: r => r.w.name.toLowerCase(), questions: r => r.questions, active: r => r.active, processed: r => r.processed }) : [...rows].sort((a, b) => b.questions - a.questions);
-      return `${range}${table({
-          label: 'Usage by workspace',
-          head: sortHead('Workspace', 'name', 'pfus') + sortHead('Questions', 'questions', 'pfus', 'table__column--num') + sortHead('Active people', 'active', 'pfus', 'table__column--num') + sortHead('Documents processed', 'processed', 'pfus', 'table__column--num hide-md'),
-          rows: sorted.map(r => { const share = Q ? (r.questions / Q) * 100 : 0; return `<tr class="table__row" data-act="pws-open" data-id="${r.w.id}" tabindex="0">
-            <td class="table__cell table__cell--primary"><div class="row gap-8">${wsMark(r.w, 24)}<span class="cell-title truncate">${esc(r.w.name)}</span></div></td>
-            <td class="table__cell table__cell--num"><div class="pf-share" data-tip="${share.toFixed(1)}% of all questions"><span class="num">${fmtNum(r.questions)}</span>${progress(share, '', 'Share of all questions')}</div></td>
-            <td class="table__cell table__cell--num num" data-label="Active people">${fmtNum(r.active)}</td>
-            <td class="table__cell table__cell--num num hide-md">${fmtNum(r.processed)}</td></tr>`; }),
-        })}
-        ${section('Questions per day', `${bars(qs, { height: 120, labels })}${axis(labels[0], labels[n - 1])}`)}`;
-    };
-    return `<div class="page">${header}${gate({ ok, loading: () => skelRows(6), empty: () => emptyState({ icon: 'chart', title: 'No usage yet', desc: 'Usage appears once people start asking questions.', boxed: true }) })}</div>`;
-  };
-  A['pf-usage-win'] = el => { ui('pfus').win = el.dataset.value; refresh(); };
   A['pf-usage-export'] = () => {
     const n = +ui('pfus', { win: '30' }).win, rows = usageRows(n), Q = rows.reduce((a, r) => a + r.questions, 0);
     saveCsv(`platform-usage-${n}d.csv`, [['Workspace', 'Web address', 'Questions', 'Share of questions (%)', 'Active people', 'Documents processed'],
@@ -528,7 +499,7 @@
     const tools = X.auditLog.toolbar({ uiKey: 'pfa', placeholder: 'Search events', filters, count: live ? plural(rows.length, 'event') : '' });
     const tbl = () => rows.length ? X.auditLog.table({ rows, uiKey: 'pfa', label: 'Audit events', who: pWho, where: e => wsCell(e.ws), open: 'pf-ev-open' })
       : emptyState({ icon: 'search', boxed: true, compact: true, title: 'No events match', desc: 'Try a longer time window or clear the filters.', actions: btn('Reset filters', { act: 'pf-audit-reset' }) });
-    return `<div class="page page--wide">${pageHeader({ title: 'Audit log', extra: PREVIEW, actions: X.auditLog.exportActions('pf-audit-export', live) })}
+    return `<div class="page page--admin">${X.adm.header({ title: 'Audit log', actions: X.auditLog.exportActions('pf-audit-export', live) })}
       ${gate({ ok: () => tools + tbl(), loading: () => skelRows(8), empty: () => emptyState({ icon: 'activity', title: 'No events recorded yet', desc: 'Changes to workspaces, accounts, connectors and indexing appear here.', boxed: true }) })}</div>`;
   };
   A['pf-audit-reset'] = () => { X.auditLog.reset('pfa', AUD_FIELDS); refresh(); };
@@ -561,7 +532,7 @@
     { id: 'inc-2', title: 'Answers were slow to start', at: ago(9 * DAY), dur: 38 * MIN, impact: 'The first words of answers took up to 12 seconds.' },
     { id: 'inc-1', title: 'Scheduled syncs were delayed', at: ago(23 * DAY), dur: 72 * MIN, impact: 'Syncs ran late and caught up once service resumed.' },
   ];
-  const MODEL_ICON = { chat: 'sparkles', embed: 'search', vision: 'file-text', context: 'layers' };
+  const MODEL_ICON = { chat: 'ask', embed: 'search', vision: 'file-text', context: 'layers' };
   const BANNER = { processing: ['Document processing is slower than usual', 'New documents wait about 9 minutes before they’re searchable. Answers and search aren’t affected.'] };
   const fmtDur = ms => ms < HOUR ? Math.round(ms / MIN) + ' min' : Math.floor(ms / HOUR) + ' h ' + Math.round((ms % HOUR) / MIN) + ' min';
 
@@ -598,7 +569,7 @@
       body: list(INCIDENTS.map(x => item({ lead: itemIcon('check-circle', 'success', 'sm'), title: esc(x.title), desc: esc(x.impact), meta: `${esc(fmtDate(x.at))} · ${esc(fmtDur(x.dur))}` }))) })}</section>`;
     // "Updated …" and Refresh describe live status; the error state brings its own Try again.
     const live = S.pageState === 'live' && !S.navLoading;
-    return `<div class="page">${pageHeader({ title: 'System health', meta: live ? `Updated ${esc(rel(u.updated).toLowerCase())}` : '', extra: PREVIEW, actions: live ? btn('Refresh', { icon: 'refresh', act: 'pf-health-refresh', loading: u.busy, disabled: u.busy }) : '' })}
+    return `<div class="page page--admin">${X.adm.header({ title: 'System health', meta: live ? `Updated ${esc(rel(u.updated).toLowerCase())}` : '', actions: live ? btn('Refresh', { icon: 'refresh', act: 'pf-health-refresh', loading: u.busy, disabled: u.busy }) : '' })}
       ${gate({
         ok: () => `<div class="pf-banner">${banner()}</div>${section('Services', services())}${section('AI capabilities', models(), { desc: 'Models are set in the deployment configuration and change on restart.' })}${incidents()}`,
         loading: () => skelRows(7),

@@ -6,8 +6,8 @@ import type { FlowEntry, StreamEvent, Turn, WireAnnotation } from "../src/module
 // Resolves the modules' aliased imports; the modules below must load after it.
 import "./support/register-aliases.mjs";
 
-const { parseFrame, SseDecoder } = await import("../src/modules/chat/sse.ts");
-const { emptyTurn, endTurn, notePlacement, reduceTurn, sourcesFromAnnotations, technicalNote } = await import("../src/modules/chat/turn.ts");
+const { parseFrame, SseDecoder } = await import("../src/lib/api/sse.ts");
+const { flowRows, emptyTurn, endTurn, notePlacement, reduceTurn, sourcesFromAnnotations, technicalNote } = await import("../src/modules/chat/turn.ts");
 
 // --- SSE framing ----------------------------------------------------------
 
@@ -140,6 +140,28 @@ test("text written before a tool call becomes a note in place; the answer is wha
     ["text-3", "text", "The policy covers it; I’ll read it.", true],
     ["step-c2", "read", "Đã đọc tài liệu", false],
     ["text-6", "text", "Answer", false],
+  ]);
+});
+
+test("documents read one after another are one row under the first one's id; a note or a failed read between them starts another", () => {
+  const read = (i: number, id: string, status = "completed"): StreamEvent[] => [
+    { type: "response.output_item.added", output_index: i, item: { type: "function_call", call_id: id, name: "read_resource", arguments: `{"resource_id":"9b2f6c1e-4a7d-4c1b-8e2a-3f5d6c7b8a9${i % 10}"}` } },
+    { type: "tool_completed", call_id: id, tool_name: "read_resource", status } as StreamEvent,
+  ];
+  const turn = run([
+    ...read(0, "a"),
+    ...read(1, "b"),
+    { type: "response.output_item.added", output_index: 2, item: { type: "message", role: "assistant", content: [{ type: "output_text", text: "One more." }] } },
+    ...read(3, "c"),
+    ...read(4, "d", "failed"),
+    ...read(5, "e"),
+  ]);
+  assert.deepEqual(flowRows(turn.flow).map((e) => [e.id, e.reads?.map((s) => s.item?.slice(-1)).join("") ?? ""]), [
+    ["step-a", "01"],
+    ["text-2", ""],
+    ["step-c", "3"],
+    ["step-d", ""],
+    ["step-e", "5"],
   ]);
 });
 
@@ -350,6 +372,17 @@ test("artifact annotations and progress become artifact names once each", () => 
     { type: "response.content_part.done", output_index: 4, content_index: 0, part: { type: "output_text", text: "Made it.", annotations: [{ type: "bomesh:artifact", artifact: { id: "a1" } }] } },
   ]);
   assert.deepEqual(turn.artifacts, ["workspaces/w1/artifacts/a1"]);
+});
+
+test("a quiz started in chat becomes the answer's artifact, and its step is work behind the card", () => {
+  const turn = run([
+    { type: "response.created", response: { metadata: { message: msg } } },
+    { type: "response.output_item.added", output_index: 0, item: { type: "function_call", call_id: "c3", name: "create_quiz", arguments: '{"document_ids":["d1"]}' } },
+    { type: "tool_progress", call_id: "c3", tool_name: "create_quiz", data: { artifact: { id: "q1", kind: "QUIZ", title: "Practice — Sorting", operation: "operations/o1" } } },
+  ]);
+  assert.deepEqual(turn.artifacts, ["workspaces/w1/artifacts/q1"]);
+  const step = turn.flow.flatMap((e) => (e.kind === "step" ? [e.step] : []))[0]!;
+  assert.deepEqual([step.tool, step.kind, step.shown], ["create_quiz", "export", false]);
 });
 
 test("terminal events settle the turn", () => {

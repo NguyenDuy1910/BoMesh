@@ -4,7 +4,7 @@
 #   bash render.sh [-r DPI] [-f FIRST] [-l LAST] FILE
 #
 # Pages go to ~/work/render/<stem>/page-N.png (the folder is replaced each run);
-# the PNG paths are printed, one per line. Look at them with read_file.
+# the PNG paths are printed, one per line. Look at them with read_resource.
 # Defaults: 80 dpi, pages 1-20. Exit codes: 0 ok, 1 conversion failed, 2 bad usage.
 set -euo pipefail
 

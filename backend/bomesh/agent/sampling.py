@@ -1,7 +1,8 @@
 """Run one sampling request, retrying only transient transport failures.
 
 A retry repeats the identical request because the transport failed in a way that
-carried no model output — a dropped connection, a rate limit, a 5xx. It is never
+carried no model output — a dropped connection, a rate limit, a 5xx — never
+because the provider refuses every call (a spent quota, a rejected key). It is not
 a turn continuation: continuing because tool results now exist is the
 :func:`bomesh.agent.turn.run_turn`'s job.
 
@@ -26,6 +27,7 @@ from openai import (
 from bomesh.agent import AgentExecutionError
 from bomesh.agent.protocol import Prompt, ResponseStreamEvent
 from bomesh.agent.transports import ResponseStream
+from bomesh.provider_gate import ProviderUnavailableError, refusal_reason
 
 _RETRYABLE_OPENAI_ERRORS: tuple[type[Exception], ...] = (
     APIConnectionError,
@@ -53,7 +55,7 @@ async def sample(
                 emitted = True
                 yield event
             return
-        except (OpenAIError, httpx.HTTPError, ValueError) as exc:
+        except (ProviderUnavailableError, OpenAIError, httpx.HTTPError, ValueError) as exc:
             if emitted or not _is_retryable(exc) or attempt >= max_retries:
                 raise AgentExecutionError("model transport failed") from exc
             attempt += 1
@@ -61,6 +63,10 @@ async def sample(
 
 
 def _is_retryable(exc: Exception) -> bool:
+    if refusal_reason(exc) is not None:
+        return False
+    if isinstance(exc, ProviderUnavailableError):
+        return True
     if isinstance(exc, httpx.HTTPStatusError):
         return exc.response.status_code in _RETRYABLE_HTTP_STATUS_CODES
     if isinstance(exc, httpx.HTTPError):

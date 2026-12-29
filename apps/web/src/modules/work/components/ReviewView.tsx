@@ -134,7 +134,7 @@ function useMatrix({ artifact: a, actions }: WorkViewProps) {
 /** Draft from this review (preview `rvActions`); CSV sits with the other downloads in ⋯. */
 export function ReviewActions({ artifact: a, canEdit, space }: WorkViewProps) {
   const t = useMessages(workText).review;
-  const startWork = useStartWork();
+  const generate = useStartWork();
   const [busy, setBusy] = useState(false);
   const { options, criteria } = entries(a);
   if (!options.length || !(canEdit || !space || !!space.callerRole)) return null;
@@ -154,7 +154,7 @@ export function ReviewActions({ artifact: a, canEdit, space }: WorkViewProps) {
       .join("\n\n");
     setBusy(true);
     try {
-      await startWork({
+      await generate({
         kind: "DRAFT",
         workflow: "DRAFT",
         title: `${draftTypeLabel(type)} — ${(a.displayName ?? "").replace(/\s*[—–-]\s*(evidence review|evidence matrix|evaluation)$/i, "")}`,

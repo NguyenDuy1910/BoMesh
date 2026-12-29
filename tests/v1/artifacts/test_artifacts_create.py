@@ -83,10 +83,10 @@ async def test_the_artifact_exists_at_once_while_generating(scene: Scene, runtim
             return await super().stream_response(**kwargs)
 
     runtime._agent_transport = Slow(  # type: ignore[assignment]
-        [[*created(), *message(item_id="m", output_index=0, deltas=["Quiz"]), *completed()]]
+        [[*created(), *message(item_id="m", output_index=0, deltas=["Guide"]), *completed()]]
     )
     response = await scene.as_owner.post(
-        scene.url, json={"kind": "QUIZ", "generationInstructions": "Five questions."}
+        scene.url, json={"kind": "STUDY_GUIDE", "generationInstructions": "Five key ideas."}
     )
     operation = response.json()
     name = operation["metadata"]["artifact"]
@@ -94,7 +94,7 @@ async def test_the_artifact_exists_at_once_while_generating(scene: Scene, runtim
     generating = (await scene.as_owner.get(f"/api/v1/{name}")).json()
     assert generating["state"] == "GENERATING"
     assert "revision" not in generating
-    assert generating["displayName"] == "Quiz"
+    assert generating["displayName"] == "Study guide"
     assert operation["done"] is False
     gate.set()
     assert (await finished(scene.as_owner, operation))["response"]["state"] == "ACTIVE"

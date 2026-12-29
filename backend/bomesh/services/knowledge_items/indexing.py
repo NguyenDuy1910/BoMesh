@@ -210,6 +210,14 @@ def failure_message(exc: BaseException) -> str:
     return text if text.endswith((".", "!", "?")) else f"{text}."
 
 
+@dataclass(frozen=True, slots=True)
+class RevisionChunks:
+    """A revision's chunks and the Structured Document they point into."""
+
+    structure: ParsedStructure
+    chunks: list[Chunk]
+
+
 class ItemIngestionService:
     """Process stored Documents into the index, and remove what was derived from them.
 
@@ -342,23 +350,10 @@ class ItemIngestionService:
                     await ItemService(session).mark_index_processing(document.id)
                 if progress is not None:
                     progress("parsing", 0, 0)
-                # The parse and the locator read one download of the original.
-                async with shared_downloads():
-                    structure = (
-                        await self._stored_structure(document, revision)
-                        if reused
-                        else await self._structures.ensure(
-                            document, revision=revision, read_images=read_images
-                        )
-                    )
-                    async with self._locating(document, revision, structure.document) as locator:
-                        chunks = await asyncio.to_thread(
-                            self._chunk,
-                            structure.document,
-                            document=document,
-                            revision=revision,
-                            locator=locator,
-                        )
+                read = await self.revision_chunks(
+                    document, revision, stored=reused, read_images=read_images
+                )
+                structure, chunks = read.structure, read.chunks
                 item = _envelope(document, revision, source=started.source, hints=started.hints)
                 if reused:
                     summary = await self._analysis_summary(document, revision)
@@ -714,9 +709,12 @@ class ItemIngestionService:
             return None
         return self._classifications.of(document.workspace_code, revision.content_id)
 
-    async def _stored_structure(self, document: Item, revision: ItemRevision) -> ParsedStructure:
+    async def _stored_structure(
+        self, document: Item, revision: ItemRevision, *, convert: bool = True
+    ) -> ParsedStructure:
         """The revision's stored Structured Document whatever profile parsed it; parsed
-        (current profile, no images) only when it has none."""
+        (current profile, no images; ``convert`` as ``StructureStore.ensure``) only
+        when it has none."""
 
         assert self._structures is not None
         manifest = StructureManifest.parse(revision.exports)
@@ -726,7 +724,7 @@ class ItemIngestionService:
                 return ParsedStructure(ref, manifest, await self._structures.document(ref))
             except StructureUnavailable:
                 pass
-        return await self._structures.ensure(document, revision=revision)
+        return await self._structures.ensure(document, revision=revision, convert=convert)
 
     # ---- Index payloads (item_model.md §4.10) ----
 
@@ -808,6 +806,54 @@ class ItemIngestionService:
     async def aclose(self) -> None:
         await self._index.aclose()
 
+    async def revision_chunks(
+        self,
+        document: Item,
+        revision: ItemRevision,
+        *,
+        stored: bool = True,
+        read_images: bool = False,
+        convert: bool = True,
+    ) -> RevisionChunks:
+        """The chunks of ``revision`` with their highlights, as processing cuts them.
+
+        Each chunk carries everything a ``CitationTarget`` of it stores (with the
+        revision number and the returned structure's fingerprint), so what
+        processing indexes and what an artifact cites from a document's full
+        text are one reading. ``stored`` reads the revision's stored Structured
+        Document whatever profile parsed it (parsed only when it has none);
+        otherwise the current profile's (``read_images``) is ensured.
+        ``convert=False`` never asks Gotenberg: the parse reads a stored PDF
+        representation only (``StructureStore.ensure``) and the highlight
+        locator uses the stored one or none (blocks then carry page highlights
+        from the parse, or none). The parse and the locator read one download of
+        the original. A file without text raises ``DocumentProcessingError``.
+        """
+
+        if self._structures is None:
+            raise RuntimeError(  # noqa: TRY004 - invalid service composition
+                "ItemIngestionService needs a StructureStore to read documents"
+            )
+        async with shared_downloads():
+            structure = (
+                await self._stored_structure(document, revision, convert=convert)
+                if stored
+                else await self._structures.ensure(
+                    document, revision=revision, read_images=read_images, convert=convert
+                )
+            )
+            async with self._locating(
+                document, revision, structure.document, convert=convert
+            ) as locator:
+                chunks = await asyncio.to_thread(
+                    self._chunk,
+                    structure.document,
+                    document=document,
+                    revision=revision,
+                    locator=locator,
+                )
+        return RevisionChunks(structure, chunks)
+
     def _chunk(
         self,
         parsed: DoclingDocument,
@@ -829,14 +875,15 @@ class ItemIngestionService:
 
     @asynccontextmanager
     async def _locating(
-        self, document: Item, revision: ItemRevision, parsed: DoclingDocument
+        self, document: Item, revision: ItemRevision, parsed: DoclingDocument, *, convert: bool
     ) -> AsyncIterator[Locator | None]:
         """What places the chunks' blocks in the Original preview (``document_viewer.md``).
 
         A TABLE representation: sheet ranges. A PDF representation whose bytes
         were parsed: Docling's boxes (table rows found in the PDF's text). A
         PDF representation of a format parsed as itself: blocks found in the
-        PDF's text. Anything else (text shown as text) gets no highlights.
+        PDF's text. Anything else (text shown as text) gets no highlights. A
+        PDF representation not made yet is made now only when ``convert``.
         """
 
         file_name = revision_file_name(document, revision)
@@ -851,7 +898,7 @@ class ItemIngestionService:
         if self._pdfs is None or (parsed_is_shown and not parsed.tables):
             yield PageLocator(parsed) if parsed_is_shown else None
             return
-        async with self._pdfs.shown_pdf(document, revision) as path:
+        async with self._pdfs.shown_pdf(document, revision, convert=convert) as path:
             if path is None:
                 yield PageLocator(parsed) if parsed_is_shown else None
                 return
@@ -1259,6 +1306,7 @@ __all__ = [
     "INTERRUPTED_MESSAGE",
     "ItemIngestionService",
     "PhaseRecorder",
+    "RevisionChunks",
     "failure_message",
     "reconcile_dirty_payloads",
     "sync_item_payloads",

@@ -61,12 +61,12 @@ Columns: **Tiếng Việt** is canonical; **English** is the English UI string; 
 
 | Tiếng Việt | English | Is | Mới |
 | --- | --- | --- | --- |
-| Tài liệu | Knowledge | Where everyone starts (the landing). Reading published documents: Tra cứu, Đã lưu, Tệp của tôi. Mid-sentence, the place is "mục Tài liệu" ("Mở trong mục Tài liệu") | Mới |
+| Tài liệu | Knowledge | Reading published documents: Tra cứu, Đã lưu, Tệp của tôi. Mid-sentence, the place is "mục Tài liệu" ("Mở trong mục Tài liệu") | Mới |
 | Tra cứu | Browse | Knowledge's default view of published documents | Mới |
 | Bản đồ tài liệu | Knowledge map | Map of kho tài liệu and thư mục (`/knowledge/map`) | Mới |
 | Đã lưu | Saved | Your bookmarked documents | |
 | Tệp của tôi | My files | Your personal uploads | |
-| Trò chuyện mới | New chat | Where a conversation starts (`/chat`) | Mới |
+| Trò chuyện mới | New chat | Where everyone starts (the landing) and a conversation starts (`/chat`) | Mới |
 | Gần đây | Recent | Sidebar list of your conversations | |
 | Cá nhân | Your work | Sidebar group: Dự án · Cộng đồng · Tài liệu tôi đã gửi | Mới |
 | Dự án | Projects | Your folders of related conversations | |

@@ -31,7 +31,7 @@ import { chatText } from "@/i18n/messages/chat";
 import { rel } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
-import { ArtifactCards, AttachmentChip } from "@/modules/artifacts";
+import { ArtifactCards, AttachmentCard } from "@/modules/artifacts";
 import { locationLabel } from "@/modules/knowledge/content/reference";
 import { useItem } from "@/modules/knowledge/queries";
 
@@ -41,6 +41,7 @@ import { copyRich, copyText, downloadPdf, downloadWord } from "../download";
 import { useLiveTurn, type SentFile } from "../runtime";
 import { liveAnswer, type AnswerView } from "../thread";
 import type { AnswerMarker, AnswerSource, FoundSource } from "../turn";
+import { aiLimitText } from "../quota";
 import { AnswerMarkdown } from "./AnswerMarkdown";
 import { AnswerFlow } from "./AnswerFlow";
 
@@ -77,7 +78,7 @@ export const UserMessage = memo(function UserMessage({ id, text, files, canEdit,
   const filesRow = files.length ? (
     <div className="chat-user__files">
       {files.map((f, i) => (
-        <AttachmentChip key={`${f.item ?? f.name}-${i}`} file={f} />
+        <AttachmentCard key={`${f.item ?? f.name}-${i}`} file={f} />
       ))}
     </div>
   ) : null;
@@ -150,6 +151,9 @@ export interface AnswerProps {
   /** The source the panel shows, when it shows one of this answer. */
   activeCite: number | null;
   activeArtifact: string | null;
+  /** Work this conversation changed after making it (linked by more than one answer): its cards say Updating, then
+   *  when it changed. */
+  revised?: ReadonlySet<string>;
   /** A marker (or a source chip, without `marker`) was pressed: open what it cites. */
   onCite: (n: number, answer: AnswerView, marker?: AnswerMarker) => void;
   onOpenArtifact: (artifact: string) => void;
@@ -177,8 +181,8 @@ interface Shown {
 
 /** One answer (preview `aiInner`): steps, text with markers, states, files, sources, actions. Memoized: settled answers
  *  skip the per-frame renders of the one that streams. */
-export const Answer = memo(function Answer(props: AnswerProps) {
-  const { answer, title, showSteps, busy, scoped, activeCite, activeArtifact, onCite, onOpenArtifact, onRetry, onContinue, onFeedback, onFeedbackComment, onOpenSource, latest } = props;
+const Answer = memo(function Answer(props: AnswerProps) {
+  const { answer, title, showSteps, busy, scoped, activeCite, activeArtifact, revised, onCite, onOpenArtifact, onRetry, onContinue, onFeedback, onFeedbackComment, onOpenSource, latest } = props;
   const t = useMessages(chatText);
   const { workspace } = useWorkspace();
   const attempts: Shown[] = [...answer.earlier, answer];
@@ -349,7 +353,7 @@ export const Answer = memo(function Answer(props: AnswerProps) {
           <Callout
             tone="danger"
             title={fileWork ? t.message.fileStopped : t.message.answerStopped}
-            description={answer.refused && answer.error ? answer.error : fileWork ? t.message.fileStoppedHint : t.message.answerStoppedHint}
+            description={answer.refused && answer.error ? answer.error : (aiLimitText(answer.cause) ?? (fileWork ? t.message.fileStoppedHint : t.message.answerStoppedHint))}
             actions={
               <Button size="sm" variant="secondary" isDisabled={busy} onPress={() => onRetry(answer, "again")}>
                 <RotateCcw className="i" aria-hidden />
@@ -365,7 +369,7 @@ export const Answer = memo(function Answer(props: AnswerProps) {
           <span>{t.message.moreWithAccess}</span>
         </p>
       ) : null}
-      {!streaming ? <ArtifactCards artifacts={shown.artifacts} activeArtifact={activeArtifact} onOpen={onOpenArtifact} /> : null}
+      {!streaming ? <ArtifactCards artifacts={shown.artifacts} activeArtifact={activeArtifact} revised={revised} onOpen={onOpenArtifact} /> : null}
       {!streaming && visible.length ? (
         <div className="chat-sources" role="group" aria-label={t.message.sources}>
           {visible.map((s) => (

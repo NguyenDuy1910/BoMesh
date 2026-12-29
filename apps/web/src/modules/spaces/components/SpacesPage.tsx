@@ -79,6 +79,21 @@ export function SpacesPage() {
   const grid = (list: Space[], inMine: boolean) => <div className="grid cols-3">{list.map((s) => card(s, inMine))}</div>;
 
   function listEmpty(): ReactNode {
+    // Nothing here for them and nothing they can start: what it is, and somewhere to go.
+    if (!visible.length && !canCreate)
+      return (
+        <EmptyState
+          icon={Layers}
+          boxed
+          title={t.spacesPage.noneTitle}
+          description={t.spacesPage.noneDesc}
+          actions={
+            <NextLink href="/chat" className={buttonVariants({ variant: "primary" })}>
+              {t.spacesPage.newChat}
+            </NextLink>
+          }
+        />
+      );
     if (tab === "mine") {
       const list = nameList(
         types.map((t) => t.plural),

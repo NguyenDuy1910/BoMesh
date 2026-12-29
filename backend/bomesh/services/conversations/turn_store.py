@@ -16,7 +16,7 @@ from uuid import UUID
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from bomesh.agent import ResourceRef
+from bomesh.agent import COLLECTION_MIME_TYPE, ResourceRef
 from bomesh.agent.models import ConversationMessage
 from bomesh.db.engine import transaction_scope
 from bomesh.db.models import Conversation, Item, Message, MessageCitation, MessageItem
@@ -24,7 +24,7 @@ from bomesh.services.conversations.records import AnswerCitation
 from bomesh.errors import AlreadyExists, FailedPrecondition, InvalidArgument
 from bomesh.iam import ItemRef, WorkspaceAccess
 from bomesh.iam.visibility import visible_items
-from bomesh.services.knowledge_items.item_store import ItemService
+from bomesh.services.knowledge_items.item_store import ItemService, personal_collection_id
 
 GenerationState = Literal["completed", "interrupted", "failed"]
 
@@ -103,6 +103,7 @@ class ConversationService:
         state: GenerationState,
         citations: Sequence[AnswerCitation],
         artifact_ids: Iterable[UUID],
+        read_ids: Iterable[UUID],
     ) -> Message:
         """Store the answer ``message_id`` to ``question_id``, the message ``start_turn`` stored.
 
@@ -166,6 +167,11 @@ class ConversationService:
                 await items.link_message(
                     message.id, artifact_id, "artifact", access=access, position=position
                 )
+            # Reading it was authorized then; the link is kept even if access ended since.
+            session.add_all(
+                MessageItem(message_id=message.id, item_id=item_id, relation_type="read", position=position)
+                for position, item_id in enumerate(dict.fromkeys(read_ids))
+            )
             return message
 
     async def resources(
@@ -228,6 +234,42 @@ class ConversationService:
             newest_first = rows.all()
         return _answered_turns(reversed(newest_first), limit_messages)
 
+    async def scope_resources(
+        self, item_ids: Sequence[UUID], *, access: WorkspaceAccess
+    ) -> tuple[ResourceRef, ...]:
+        """The collections and documents a conversation covers, as resources the agent can
+        list and read, in the order given; the ones the caller cannot read now are left out."""
+
+        ids = list(dict.fromkeys(item_ids))
+        if not ids:
+            return ()
+        async with transaction_scope(self._session_factory) as session:
+            rows = await session.scalars(
+                select(Item).where(
+                    Item.id.in_(ids),
+                    Item.tenant_id == access.workspace_id,
+                    Item.deleted_at.is_(None),
+                )
+            )
+            by_id = {item.id: item for item in rows}
+        visible = await visible_items(
+            access.authorizer,
+            access.principal,
+            (ItemRef(access.workspace_id, item_id) for item_id in ids if item_id in by_id),
+        )
+        own = personal_collection_id(access.workspace_id, access.user_id)
+        return tuple(
+            ResourceRef(
+                id=str(ref.item_id),
+                name=by_id[ref.item_id].item_name,
+                mime_type=COLLECTION_MIME_TYPE,
+                personal=ref.item_id == own,
+            )
+            if by_id[ref.item_id].item_kind == "collection"
+            else _resource_ref(by_id[ref.item_id])
+            for ref in visible
+        )
+
     async def referenced_resources(
         self,
         conversation_id: UUID,
@@ -257,6 +299,7 @@ class ConversationService:
                 .join(Message, Message.id == MessageItem.message_id)
                 .where(
                     *conditions,
+                    MessageItem.relation_type != "read",
                     MessageItem.deleted_at.is_(None),
                     Item.tenant_id == access.workspace_id,
                     Item.item_kind == "document",

@@ -388,7 +388,7 @@
     goThen(to, () => openGate({ mode: 'plain', ws: S.ws, path: to, action: null, resume: null, away: false }, prefill));
   }
   /** The one sentence naming the action. A document or a space is named only when the visitor can see it. */
-  const GATE_SENTENCES = { ask: 'Sign in to ask the assistant.', contribute: 'Sign in to submit a document.', project: 'Sign in to start a project.', request: 'Sign in to make a request.' };
+  const GATE_SENTENCES = { ask: 'Sign in to ask the assistant.', contribute: 'Sign in to submit a document.', project: 'Sign in to start a project.', request: 'Sign in to make a request.', file: inLang('Sign in to use your own file.', 'Đăng nhập để dùng tệp của bạn.'), sample: inLang('Sign in to make your own copy.', 'Đăng nhập để tạo bản của riêng bạn.'), practice: 'Sign in to create your quiz.', study: 'Sign in to create your study guide.', compare: 'Sign in to build your comparison.', draft: 'Sign in to write your draft.' };
   function gateSentence(action, ws) {
     const d = action?.doc && docById(action.doc);
     if (d && canOpenRes(d)) return `Sign in to open “${docTitle(d)}”.`;
@@ -436,10 +436,13 @@
       const to = takeVisitorReturn(p.path);
       if (isVisitor() && mine.length) { enterWorkspace(mine[0].id, { quiet: true, to }); return; }
       if (to && !isVisitor()) { go(to); return; }
+      // In no workspace: the public one they were looking at is joined at once.
+      if (isVisitor() && !mine.length && joinWorkspace(p.ws)) { (D.wsOpened ??= {})[p.ws] = Date.now(); X.samples?.adopt(); here(); toast(`You joined ${curWs().name}`); return; }
       here(); return;
     }
     const ws = curWs(), joined = isVisitor() && joinWorkspace(p.ws);
     (D.wsOpened ??= {})[p.ws] = Date.now(); persist();
+    X.samples?.adopt();
     const run = () => { p.resume(); if (joined) toast(`You joined ${ws.name}`); };
     if (back) { goThen(p.path, run); return; }
     refresh(); run();

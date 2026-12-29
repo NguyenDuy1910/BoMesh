@@ -97,7 +97,9 @@
 .setup__step:not(.is-next) .setup__desc { display: none; }
 
 /* ───── Setup sections: Sources views ───── */
-.src-views { margin-bottom: 16px; max-width: 100%; overflow-x: auto; }
+/* On a phone the three views are wider than the page: the strip swipes sideways, without a scrollbar under it. */
+.src-views { margin-bottom: 16px; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.src-views::-webkit-scrollbar { display: none; }
 
 /* ───── Documents → Processing's state pills, as pill tabs ───── */
 .cur-pills { margin-bottom: 12px; }

@@ -1,14 +1,13 @@
 /** Work module: pieces other slices import (Spaces, Library, Reader, palette). */
-export { WorkItemRow, type WorkItemRowProps } from "./components/WorkItemRow";
-export { NewWorkMenu } from "./components/WorkFlows";
+export { WorkGrid, WorkGridSkeleton, type WorkGridProps } from "./components/WorkGrid";
+export { MaterialsPicker } from "./components/MaterialsPicker";
 export {
   WORK_KINDS,
+  askDocsHref,
   enabledWorkflowIds,
   isSpaceStaff,
   isWorkKind,
   kindMeta,
-  newWorkHref,
-  spaceFits,
   workflowOf,
   workflowsFor,
   type KindMeta,
@@ -16,5 +15,5 @@ export {
   type Workflow,
   type WorkflowId,
 } from "./kinds";
-export { workStatus, workSummary } from "./model";
-export { useWorkList } from "./queries";
+export { generationInstructions, workStatus } from "./model";
+export { MATERIAL_PAGE, docStatus, isUsableDoc, useMaterialDocs, useWorkList } from "./queries";

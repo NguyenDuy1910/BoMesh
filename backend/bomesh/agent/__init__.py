@@ -5,9 +5,10 @@ from __future__ import annotations
 import posixpath
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from datetime import datetime
 from time import perf_counter
-from typing import TYPE_CHECKING, Any, Protocol, TypeAlias
-from uuid import uuid4
+from typing import TYPE_CHECKING, Any, Literal, Protocol, TypeAlias
+from uuid import UUID, uuid4
 
 from bomesh.agent.execution import SANDBOX_HOME, SKILLS_ROOT, ShellCommandResult, ShellRun
 from bomesh.agent.models import (
@@ -47,6 +48,8 @@ class ResourceRef:
     size_bytes: int | None = None
     #: Search readiness is deliberately distinct from byte availability.
     index_status: str | None = None
+    #: The caller's own My files collection.
+    personal: bool = False
 
     def __post_init__(self) -> None:
         if not self.id.strip() or not self.name.strip() or not self.mime_type.strip():
@@ -56,6 +59,8 @@ class ResourceRef:
         if self.index_status is not None and self.index_status not in {
             "pending",
             "processing",
+            "analyzed",
+            "held",
             "ready",
             "failed",
             "unsupported",
@@ -72,10 +77,35 @@ class ResourceRef:
 
 
 @dataclass(frozen=True, slots=True)
+class ListedResource:
+    """One entry of a collection: the resource and what tells it from its neighbours."""
+
+    resource: ResourceRef
+    #: The document's file class (``Item.item_type``: ``pdf``, ``presentation``…), ``""`` for a collection.
+    file_type: str = ""
+    added_at: datetime | None = None
+    #: Uploads of the same file this entry stands for (My files only); ``resource`` is one of them.
+    copies: int = 1
+    #: The file the assistant's work left in My files (``item_model.md`` §4.5), not an upload.
+    made_by_assistant: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class ResourceText:
+    """Consecutive lines of a document's text, and where they sit in the whole."""
+
+    text: str
+    #: 1-based; ``last_line`` is ``first_line - 1`` when ``first_line`` is past the end.
+    first_line: int
+    last_line: int
+    total_lines: int
+
+
+@dataclass(frozen=True, slots=True)
 class ResourceListing:
     """One page of what a collection holds: its readable documents and sub-collections."""
 
-    entries: tuple[ResourceRef, ...]
+    entries: tuple[ListedResource, ...]
     #: Every readable entry of the collection, across pages.
     total: int
     #: 1-based position of the first entry of this page.
@@ -216,12 +246,22 @@ class ResourceResolver(Protocol):
 
     async def inspect(self, resource: ResourceRef) -> dict[str, Any]: ...
 
-    async def read(self, resource: ResourceRef, *, max_characters: int) -> str: ...
+    async def read(
+        self, resource: ResourceRef, *, offset: int, limit: int | None, max_characters: int
+    ) -> ResourceText:
+        """A document's text from line ``offset``: whole lines, at most ``limit`` and
+        ``max_characters``, indexed or not."""
+        ...
 
     async def materialize(self, resource: ResourceRef) -> tuple[ModelContent, ...]: ...
 
     async def list(self, resource: ResourceRef, *, offset: int, limit: int) -> ResourceListing:
-        """A collection's readable published documents and sub-collections, by name."""
+        """A collection's readable documents (indexed or not) and sub-collections, by name."""
+        ...
+
+    @property
+    def read_item_ids(self) -> tuple[str, ...]:
+        """The documents whose content was read in this request, each once, in order."""
         ...
 
 
@@ -253,6 +293,11 @@ class SandboxRuntime(Protocol):
         ...
 
     @property
+    def read_item_ids(self) -> tuple[str, ...]:
+        """The resources whose files this request's container holds, when it used one."""
+        ...
+
+    @property
     def bound(self) -> bool:
         """A container is attached to this request already (no claim needed)."""
         ...
@@ -269,6 +314,146 @@ class SandboxRuntime(Protocol):
         self, path: str, *, first: int, last: int
     ) -> tuple[tuple[int, bytes], ...]:
         """PNG bytes per 1-based page, rendered in the sandbox (at most 4 pages)."""
+        ...
+
+
+QuizDifficulty: TypeAlias = Literal["easy", "balanced", "hard"]
+
+
+@dataclass(frozen=True, slots=True)
+class QuizRequest:
+    """One quiz the agent asks for, already validated by the ``create_quiz`` tool.
+
+    ``request_id`` makes the creation idempotent: the same id never makes a
+    second quiz. ``source_ids`` are documents of the turn (0–5); with none the
+    quiz is on a topic alone, which ``focus`` then names. ``template`` is the
+    key of a QUIZ template whose number and level apply where ``question_count``
+    and ``difficulty`` are ``None``; ``question_count`` is 1–40, or ``None`` to
+    leave the number to the template, else to the generator; ``difficulty``
+    ``None`` is the template's, else balanced.
+    """
+
+    request_id: UUID
+    source_ids: tuple[str, ...]
+    title: str
+    question_count: int | None
+    difficulty: QuizDifficulty | None
+    focus: str | None = None
+    template: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ReportRequest:
+    """One report the agent asks for, already validated by the ``create_report`` tool.
+
+    ``request_id`` makes the creation idempotent, as for a quiz. ``title`` is
+    the topic; ``type`` the key of a report template (a report profile) or
+    ``auto`` (the generator picks). ``source_ids`` are documents of the turn to
+    write from, ``draft_id`` the author's own unfinished text to continue (a
+    document of the turn too), ``layout`` the page layout read from a
+    department's sample (the keys of the report header's ``layout``) and
+    ``requirements`` the lecturer's or the author's words, as given.
+    """
+
+    request_id: UUID
+    title: str
+    type: str
+    source_ids: tuple[str, ...]
+    draft_id: str | None
+    requirements: str | None
+    layout: dict[str, Any] | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ReviseRequest:
+    """One change the agent asks of a Work artifact, validated by ``revise_artifact``.
+
+    ``instructions`` are ReviseArtifact's request lines and the person's words;
+    ``request_id`` makes the request idempotent like a creation's.
+    """
+
+    request_id: UUID
+    artifact_id: str
+    instructions: str
+
+
+@dataclass(frozen=True, slots=True)
+class StartedArtifact:
+    """A Work artifact whose generation (or revision) has started; its operation finishes it."""
+
+    id: str
+    kind: str
+    title: str
+    #: The generation's ``operations/{id}``.
+    operation: str
+
+    def reference(self) -> dict[str, Any]:
+        """The client-facing description (the ``artifact`` tool-progress payload)."""
+
+        return {
+            "id": self.id,
+            "kind": self.kind,
+            "title": self.title,
+            "operation": self.operation,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class ArtifactRef:
+    """A Work artifact of the conversation as the turn context lists it."""
+
+    id: str
+    #: ``QUIZ``, ``DRAFT``, ``STUDY_GUIDE`` or ``EVIDENCE_REVIEW``.
+    kind: str
+    title: str
+    #: ``GENERATING``, ``ACTIVE`` or ``FAILED``.
+    state: str
+    #: The current revision's number; ``None`` before the first one is saved.
+    revision: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class ArtifactContent:
+    """What ``read_resource`` shows of a Work artifact: its facts and its current text.
+
+    ``text`` is the current revision as the model reads it (a quiz's numbered
+    questions with answers and explanations, a report's numbered sections and
+    blocks), ``None`` while no revision is saved yet.
+    """
+
+    artifact: ArtifactRef
+    text: str | None
+
+
+class WorkCreator(Protocol):
+    """Request-scoped Work artifacts of one conversation turn, as its caller.
+
+    Creates (``create_quiz``, ``create_report``), revises (``revise_artifact``)
+    and reads (``read_resource``) through the artifact service, which owns every
+    rule (Work module, permissions, readable sources, owner only, state,
+    idempotency, audit); the agent only asks.
+    """
+
+    async def create_quiz(self, request: QuizRequest) -> StartedArtifact: ...
+
+    async def create_report(self, request: ReportRequest) -> StartedArtifact: ...
+
+    async def revise(self, request: ReviseRequest) -> StartedArtifact: ...
+
+    async def read(self, artifact_id: str, *, max_characters: int) -> ArtifactContent: ...
+
+    async def conversation_artifacts(self) -> tuple[ArtifactRef, ...]:
+        """The caller's Work artifacts the conversation's active answers link, first link first."""
+        ...
+
+    @property
+    def artifacts(self) -> tuple[StartedArtifact, ...]:
+        """The artifacts started or revised in this request, each once, in order."""
+        ...
+
+    @property
+    def read_item_ids(self) -> tuple[str, ...]:
+        """The artifacts whose content was read in this request, each once, in order."""
         ...
 
 
@@ -442,6 +627,9 @@ class SessionServices:
     skills: SkillRegistry | None = None
     # Pre-finish hooks, asked in order when the model returns a final answer.
     hooks: tuple[TurnHook, ...] = ()
+    # Request-scoped CreateArtifact of Work artifacts (``create_quiz``,
+    # ``create_report``), bound to the caller.
+    work_creator: WorkCreator | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -677,6 +865,10 @@ class StepContext:
     tool_names: tuple[str, ...]
     # Static per workspace: the workspace's assistant guidance.
     workspace_instructions: str = ""
+    # Static per conversation: the conversation's mode instructions and the
+    # skills whose instructions it preloads.
+    mode_instructions: str = ""
+    mode_skills: tuple[str, ...] = ()
     # False once a turn's tool limits are reached: the tools stay declared
     # (stable request prefix) but the model is told not to call them.
     tools_enabled: bool = True
@@ -732,6 +924,8 @@ from bomesh.agent.agent import Agent  # noqa: E402
 
 __all__ = [
     "Agent",
+    "ArtifactContent",
+    "ArtifactRef",
     "AgentExecutionError",
     "AgentStreamEvent",
     "COLLECTION_MIME_TYPE",
@@ -740,6 +934,10 @@ __all__ = [
     "FILE_WORK_LIMITS",
     "FileActivity",
     "PRESENT_TOOL_NAME",
+    "QuizDifficulty",
+    "QuizRequest",
+    "ReportRequest",
+    "ReviseRequest",
     "ShellCommandResult",
     "ShellRun",
     "AttachmentInput",
@@ -748,12 +946,15 @@ __all__ = [
     "ModelContent",
     "ModelInput",
     "ResourceInput",
+    "ListedResource",
     "ResourceListing",
     "ResourceRef",
+    "ResourceText",
     "ResourceResolver",
     "SandboxArtifact",
     "SandboxMaterialization",
     "SandboxRuntime",
+    "StartedArtifact",
     "ResolvedStepSettings",
     "Session",
     "SessionConfiguration",
@@ -765,6 +966,7 @@ __all__ = [
     "TextInput",
     "UserInput",
     "UserTurn",
+    "WorkCreator",
     "duration_ms",
     "sandbox_path",
 ]

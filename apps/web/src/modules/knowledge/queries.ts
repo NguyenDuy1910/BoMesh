@@ -1,7 +1,7 @@
 "use client";
 
-import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { useCallback, useMemo } from "react";
+import { keepPreviousData, queryOptions, useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo } from "react";
 
 import { ApiError, resourceId, type Schema } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
@@ -21,7 +21,6 @@ import {
   findMaterial,
   listItems,
   testSpacePermissions,
-  listRecentItems,
   listRootCollections,
   listSavedItems,
   listSavedSearches,
@@ -38,6 +37,7 @@ import {
   type SavedSearch,
   type SearchItemsRequest,
 } from "./api";
+import { keepTaxonomy, keptTaxonomy } from "./kept-taxonomy";
 import { toResource, type ModelContext, type Resource } from "./model";
 import { buildTaxonomy, EMPTY_TAXONOMY, isClassification, resourceKey } from "./taxonomy";
 import type { Concept, ConceptScheme, Contribution } from "./api";
@@ -53,7 +53,6 @@ export const knowledgeKeys = {
   bases: (ws: string) => [ws, "items", "bases"] as const,
   library: (ws: string) => [ws, "library"] as const,
   saved: (ws: string) => [ws, "library", "saved"] as const,
-  recent: (ws: string) => [ws, "library", "recent"] as const,
   savedSearches: (ws: string) => [ws, "library", "savedSearches"] as const,
   contributions: (ws: string) => [ws, "contributions"] as const,
   contributionList: (ws: string, scope: string) => [ws, "contributions", "list", scope] as const,
@@ -90,21 +89,42 @@ const inScope = (scope: TaxonomyScope, s: ConceptScheme) =>
 
 const NO_SCHEMES: ConceptScheme[] = [];
 
+/** How long a taxonomy read stays fresh, in this tab and kept on this device (`kept-taxonomy`). */
+const TAXONOMY_FRESH_MS = 10 * 60_000;
+
+/** A kept part's copy and its date, as a query's initial data (fresh while younger than `TAXONOMY_FRESH_MS`). */
+function keptInitial<T>(ws: string, part: string | null) {
+  return {
+    initialData: () => (part ? keptTaxonomy<T>(ws, part)?.data : undefined),
+    initialDataUpdatedAt: () => (part ? keptTaxonomy<T>(ws, part)?.at : undefined),
+  };
+}
+
+const conceptsPart = (s: ConceptScheme) => (isClassification(s) && s.name ? `concepts.${resourceKey(s.name)}` : null);
+
 /**
  * The workspace taxonomy: every scheme, and the concepts of the schemes in `scope` (drafts and deprecated ones included,
  * so Studio edits the same data and old assignments still resolve; reader surfaces offer published concepts only). One
- * read for the scheme list and one per scheme, each cached on its own, so surfaces share what they load. `data` is never
- * undefined; `schemesPending` is true until the scheme list (all a scheme facet or a search needs) is in.
+ * read for the scheme list and one per scheme, each cached on its own, so surfaces share what they load. The scheme
+ * list and the classification schemes' concepts start from this device's kept copy (`kept-taxonomy`) and keep each
+ * new read. `data` is never undefined; `schemesPending` is true until the scheme list (all a scheme facet or a search
+ * needs) is in.
  */
 export function useTaxonomy(scope: TaxonomyScope) {
   const { id } = useWorkspace();
-  const schemes = useQuery({ queryKey: knowledgeKeys.taxonomySchemes(id), queryFn: () => listConceptSchemes(id), staleTime: 10 * 60_000 });
+  const schemes = useQuery({
+    queryKey: knowledgeKeys.taxonomySchemes(id),
+    queryFn: () => listConceptSchemes(id),
+    staleTime: TAXONOMY_FRESH_MS,
+    ...keptInitial<ConceptScheme[]>(id, "schemes"),
+  });
   const wanted = (schemes.data ?? NO_SCHEMES).filter((s) => inScope(scope, s));
   const lists = useQueries({
     queries: wanted.map((s) => ({
       queryKey: knowledgeKeys.taxonomyConcepts(id, s.name ?? ""),
       queryFn: () => listConcepts(id, s.name ?? ""),
-      staleTime: 10 * 60_000,
+      staleTime: TAXONOMY_FRESH_MS,
+      ...keptInitial<Concept[]>(id, conceptsPart(s)),
     })),
   });
   // Rebuild only when the scheme list or a loaded concept list changes (a refetch or a remembered concept).
@@ -114,6 +134,15 @@ export function useTaxonomy(scope: TaxonomyScope) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `stamp` captures the concept lists
     [schemes.data, stamp],
   );
+  // Each new read (or a concept Studio remembered) is kept for the next reload; a copy already kept is not written again.
+  useEffect(() => {
+    if (schemes.data) keepTaxonomy(id, "schemes", schemes.data, schemes.dataUpdatedAt);
+    wanted.forEach((s, i) => {
+      const part = conceptsPart(s);
+      if (part && lists[i]?.data) keepTaxonomy(id, part, lists[i].data, lists[i].dataUpdatedAt);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `schemes.dataUpdatedAt` and `stamp` capture the reads
+  }, [id, schemes.dataUpdatedAt, stamp]);
   const failed = schemes.isError ? schemes : lists.find((l) => l.isError);
   return {
     data,
@@ -188,11 +217,18 @@ export function useKnowledgeModel(extraCollections?: ReadonlyMap<string, string>
 
 /* ═══════════════ Items ═══════════════ */
 
-/** GetItem. `placeholder`: the item as a list already has it, shown while the full item loads (not cached). */
-export function useItem(item: string | undefined | null, { placeholder }: { placeholder?: Item } = {}) {
+/** GetItem. `placeholder`: the item as a list already has it, shown while the full item loads (not cached).
+ *  `refetchEvery`: read again after that many ms while it returns a number (a document whose cover is still being made). */
+export function useItem(item: string | undefined | null, { placeholder, refetchEvery }: { placeholder?: Item; refetchEvery?: (item: Item | undefined) => number | false } = {}) {
   const { id, visitor } = useWorkspace();
   const itemId = resourceId(item);
-  return useQuery({ queryKey: knowledgeKeys.item(id, itemId), queryFn: () => getItem(id, itemId), enabled: !!itemId && !visitor, placeholderData: placeholder });
+  return useQuery({
+    queryKey: knowledgeKeys.item(id, itemId),
+    queryFn: () => getItem(id, itemId),
+    enabled: !!itemId && !visitor,
+    placeholderData: placeholder,
+    refetchInterval: refetchEvery ? (query) => refetchEvery(query.state.data) : undefined,
+  });
 }
 
 export interface ItemsByName {
@@ -205,7 +241,7 @@ export interface ItemsByName {
 }
 
 /**
- * Items for many names at once (saved, recent, what you just read, contribution candidates) in one
+ * Items for many names at once (saved, contribution candidates) in one
  * ListItems batch read per 35 names, never one GetItem per row. Items the caller can't read are
  * simply missing from the map. FULL reads seed the `useItem` cache so detail views open
  * instantly. `reviewerReads`: the names may be contribution candidates the caller reads only
@@ -279,16 +315,16 @@ export function useSearchItems(request: SearchItemsRequest, { enabled = true }: 
   return useQuery({ queryKey: knowledgeKeys.search(id, request), queryFn: ({ signal }) => searchItems(id, request, { signal }), enabled, placeholderData: keepPreviousData });
 }
 
+/** `items:testIamPermissions` of one item (bare ID) for the abilities pages test. */
+export function itemPermissionsQuery(ws: string, itemId: string) {
+  return queryOptions({ queryKey: knowledgeKeys.itemPermissions(ws, itemId), queryFn: () => testItemPermissions(ws, itemId, ITEM_PERMISSIONS), staleTime: 60_000 });
+}
+
 /** Item-level abilities (`items:testIamPermissions`); `can(p)` is false until loaded. */
 export function useItemPermissions(item: string | undefined | null, { enabled = true }: { enabled?: boolean } = {}) {
   const { id, visitor } = useWorkspace();
   const itemId = resourceId(item);
-  const query = useQuery({
-    queryKey: knowledgeKeys.itemPermissions(id, itemId),
-    queryFn: () => testItemPermissions(id, itemId, ITEM_PERMISSIONS),
-    enabled: enabled && !!itemId && !visitor,
-    staleTime: 60_000,
-  });
+  const query = useQuery({ ...itemPermissionsQuery(id, itemId), enabled: enabled && !!itemId && !visitor });
   const granted = useMemo(() => new Set(query.data ?? []), [query.data]);
   const can = useCallback((p: ItemPermission) => granted.has(p), [granted]);
   return { ...query, can };
@@ -349,24 +385,27 @@ export function useSource(source: string | undefined | null) {
 
 /* ═══════════════ Library: saved, recent, saved searches ═══════════════ */
 
+/** The caller's saved items; a visitor has none (nothing is read for them). */
+export function savedItemsQuery(ws: string, visitor = false) {
+  return queryOptions({
+    queryKey: visitor ? [...knowledgeKeys.saved(ws), "visitor"] : knowledgeKeys.saved(ws),
+    queryFn: () => (visitor ? Promise.resolve([]) : listSavedItems(ws)),
+    staleTime: 60_000,
+  });
+}
+
 /** The caller's saved items; a visitor has none (nothing is read for them: `data` is empty, never pending). */
 export function useSavedItems() {
   const { id, visitor } = useWorkspace();
-  const query = useQuery({ queryKey: visitor ? [...knowledgeKeys.saved(id), "visitor"] : knowledgeKeys.saved(id), queryFn: () => (visitor ? Promise.resolve([]) : listSavedItems(id)), staleTime: 60_000 });
+  const query = useQuery(savedItemsQuery(id, visitor));
   const ids = useMemo(() => new Set((query.data ?? []).map((s) => resourceId(s.item))), [query.data]);
   return { ...query, ids, isSaved: useCallback((item: string) => ids.has(resourceId(item)), [ids]) };
 }
 
-export function useRecentItems(pageSize = 50, { enabled = true }: { enabled?: boolean } = {}) {
-  const { id, visitor } = useWorkspace();
-  return useQuery({ queryKey: [...knowledgeKeys.recent(id), pageSize], queryFn: () => listRecentItems(id, pageSize), enabled: enabled && !visitor });
-}
-
-/** The Reader calls `mutate(itemId)` on open. */
+/** Records a view in the member's recent items: the Reader calls `mutate(itemId)` on open. */
 export function useRecordRecent() {
   const { id } = useWorkspace();
-  const qc = useQueryClient();
-  return useMutation({ mutationFn: (item: string) => recordRecentItem(id, item), onSuccess: () => qc.invalidateQueries({ queryKey: knowledgeKeys.recent(id) }) });
+  return useMutation({ mutationFn: (item: string) => recordRecentItem(id, item) });
 }
 
 /** Saved views; a visitor has none (empty, no call). */

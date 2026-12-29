@@ -5,6 +5,8 @@
    data-menu="name" → MENUS[name](el), data-bind="bucket.field" → S.ui. */
 
 const ic = (name, cls = '') => `<svg class="i ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+/** A navigation row's icon: the filled glyph while its page is the current one, the outline otherwise. */
+const navIcon = (name, on) => ic(on && ICONS[name + '-fill'] ? name + '-fill' : name);
 const spinner = (size = '') => `<span class="spinner ${size ? 'spinner--' + size : ''}" aria-hidden="true"></span>`;
 
 /** Button. v: primary | secondary | tertiary | ghost | outline | danger | danger-soft | link. size: sm | md | lg.
@@ -207,6 +209,12 @@ function gate({ ok, loading, empty, error }) {
   if (st === 'empty' && empty) return empty();
   return ok();
 }
+/** The page's reads are still in flight (a first visit's simulated load, or the forced Loading state). */
+const pageLoading = () => S.navLoading || S.pageState === 'loading';
+/** Content that lands after first paint fades in once (`.appear`, components.css): the class while the fade after the
+    page's reads landed (S.arrivedAt) is running, nothing on later renders or when it was there at first paint. */
+const APPEAR_MS = 160;
+const arrival = () => (Date.now() - S.arrivedAt < APPEAR_MS ? 'appear' : '');
 
 /* ── Forms ── */
 /** Labelled field. control is the input HTML; error replaces the description. */
@@ -285,14 +293,16 @@ function swatchPicker({ value, options, act, data = {}, label = '', labelled = f
 }
 /** Page-section tabs as links (deep-linkable `base?tab=id`, aria-current). variant: primary (pill) | secondary (underline).
     With `act` they are an in-content filter instead: toggle buttons (aria-pressed), not ARIA tabs without panels.
-    `{ sep: true }` draws a quiet divider between groups of tabs (e.g. daily work | setup); `tone` colours an alert count.
+    Tabs switch WHAT you see (views, an entity's parts); a segmented control (seg) changes an option of the same list (open or
+    closed, layout, time range). `count` is only what waits on someone, shown as a badge (`tone`: accent | danger); how many
+    things a tab holds belongs to its list. `{ sep: true }` draws a quiet divider between groups of tabs. `data`: on each button.
     Narrow containers scroll the tabs with an edge fade (syncOverflow in app.js); the current tab is kept in view. */
-function tabs(items, active, base, { variant = 'secondary', act, label = 'Sections' } = {}) {
+function tabs(items, active, base, { variant = 'secondary', act, label = 'Sections', data } = {}) {
   return `<nav class="tabs ${variant === 'secondary' ? 'tabs--secondary' : ''}" aria-label="${esc(label)}" data-overflow><div class="tabs__list" ${act ? 'role="group"' : ''}>${items.map(t => {
     if (t.sep) return '<span class="tabs__sep" aria-hidden="true"></span>';
     const sel = t.id === active;
-    const inner = `${t.icon ? ic(t.icon, 'i-sm') : ''}${esc(t.label)}${t.count != null && t.count !== '' ? (t.alert ? badge(+t.count || 0, { tone: t.tone || 'accent' }) : `<span class="tabs__count">${fmtNum(t.count)}</span>`) : ''}`;
-    return act ? `<button type="button" class="tabs__tab" aria-pressed="${sel}" data-act="${act}" data-value="${t.id}">${inner}</button>`
+    const inner = `${t.icon ? ic(t.icon, 'i-sm') : ''}${esc(t.label)}${badge(+t.count || 0, { tone: t.tone || 'accent' })}`;
+    return act ? `<button type="button" class="tabs__tab" aria-pressed="${sel}" data-act="${act}" data-value="${t.id}" ${dataAttrs(data)}>${inner}</button>`
       : `<a class="tabs__tab" href="#${base}?tab=${t.id}" ${sel ? 'aria-current="page"' : ''}>${inner}</a>`;
   }).join('')}</div></nav>`;
 }

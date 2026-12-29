@@ -107,10 +107,28 @@ class ToolInvocation:
         return self.session.resource_resolver
 
     def resource(self, resource_id: str) -> ResourceRef | None:
-        return next(
-            (resource for resource in self.resources if resource.id == resource_id),
-            None,
-        )
+        """The turn's resource ``resource_id`` names, else ``None``.
+
+        A model picking from a long list can give a file's name for its id, or
+        copy a character of the id wrong. A name, or an id's first block (eight
+        characters), that only one of the turn's resources has names that
+        resource: nothing outside the turn is ever reached, and every read
+        re-checks access.
+        """
+
+        block, dash, _ = resource_id.partition("-")
+        prefix = f"{block}-" if dash and len(block) == 8 else None
+        named: list[ResourceRef] = []
+        close: list[ResourceRef] = []
+        for resource in self.resources:
+            if resource.id == resource_id:
+                return resource
+            if resource.name == resource_id:
+                named.append(resource)
+            elif prefix is not None and resource.id.startswith(prefix):
+                close.append(resource)
+        meant = named or close
+        return meant[0] if len(meant) == 1 else None
 
     async def report_progress(self, event_type: str, data: dict[str, Any]) -> None:
         """Send a non-terminal update without coupling a tool to transport."""

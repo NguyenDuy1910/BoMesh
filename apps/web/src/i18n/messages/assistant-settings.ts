@@ -15,7 +15,6 @@ const vi = {
 
   errors: {
     shorten: (n: number) => `Rút ngắn ${fmtNum(n)} ký tự.`,
-    welcomeEmpty: "Nhập lời chào.",
     welcomeTooLong: (max: number) => `Tối đa ${max} ký tự.`,
     starterTitle: "Thêm tiêu đề.",
     starterPrompt: "Thêm nội dung câu hỏi sẽ được gửi.",
@@ -69,7 +68,6 @@ const vi = {
     chatHome: "Trang chủ trò chuyện",
     chatHomeDescription: "Những gì mọi người thấy khi bắt đầu cuộc trò chuyện mới.",
     welcome: "Lời chào",
-    welcomePlaceholder: "Tôi có thể giúp bạn tìm gì?",
   },
 
   capabilities: {
@@ -89,7 +87,6 @@ const vi = {
     description: "Những gì mọi người thấy với các thay đổi chưa công bố.",
     backToEditing: "Quay lại chỉnh sửa",
     live: "Xem trước trực tiếp",
-    welcomeEmpty: "Lời chào",
     askAnything: "Hỏi bất cứ điều gì…",
     untitled: "Chưa đặt tên",
     sampleAnswer: ({ style }: { style: string }) => `Câu trả lời mẫu · ${style}`,
@@ -117,7 +114,6 @@ export const assistantSettingsText = defineMessages(vi, {
 
   errors: {
     shorten: (n) => (n === 1 ? "Shorten by 1 character." : `Shorten by ${fmtNum(n)} characters.`),
-    welcomeEmpty: "Enter a welcome message.",
     welcomeTooLong: (max) => `Keep it to ${max} characters.`,
     starterTitle: "Add a title.",
     starterPrompt: "Add the prompt it sends.",
@@ -168,7 +164,6 @@ export const assistantSettingsText = defineMessages(vi, {
     chatHome: "Chat home",
     chatHomeDescription: "What people see when they start a new chat.",
     welcome: "Welcome message",
-    welcomePlaceholder: "What can I help you find?",
   },
 
   capabilities: {
@@ -188,7 +183,6 @@ export const assistantSettingsText = defineMessages(vi, {
     description: "What people see with your unpublished changes.",
     backToEditing: "Back to editing",
     live: "Live preview",
-    welcomeEmpty: "Welcome message",
     askAnything: "Ask anything…",
     untitled: "Untitled",
     sampleAnswer: ({ style }) => `Sample answer · ${style}`,

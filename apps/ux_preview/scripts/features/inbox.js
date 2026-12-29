@@ -6,7 +6,7 @@
   'use strict';
 
   // Older events start read (first visit only; hydrate() replaces with saved state).
-  ['a4', 'a5', 'm3', 'o1'].forEach(id => S.inbox.read.add(id));
+  ['a4', 'a5', 'o1'].forEach(id => S.inbox.read.add(id));
 
   const TONE = { err: 'danger', warn: 'warning', info: 'accent', ok: 'success', neu: '' };
   const OPEN_SR = ['submitted', 'in_review'];
@@ -59,7 +59,7 @@
       const sp = spaceById(w.space);
       if (w.kind === 'quiz' && w.status === 'published' && w.visibility === 'space' && sp && spaceRole(sp) && !isSpaceStaff(sp) && !attempted(w) && (!w.due || w.due > now())) {
         const n = w.data?.questions?.length || 0;
-        out.push({ id: 'quiz-' + w.id, icon: WORKFLOWS[w.workflow]?.icon || 'list', tone: 'info', title: `New quiz in ${sp.name}: ${w.title}`, body: [plural(n, 'question'), w.data?.timeLimit && `${w.data.timeLimit} min`, w.due && `closes ${fmtDateTime(w.due)}`].filter(Boolean).join(' · '), at: w.published || w.updated, due: w.due, to: '/work/' + w.id, needs: true, quiz: true, space: sp.id });
+        out.push({ id: 'quiz-' + w.id, icon: WORKFLOWS[w.workflow]?.icon || 'list', tone: 'info', title: `New quiz in ${sp.name}: ${w.title}`, body: [plural(n, 'question'), w.due && `closes ${fmtDateTime(w.due)}`].filter(Boolean).join(' · '), at: w.published || w.updated, due: w.due, to: '/work/' + w.id, needs: true, quiz: true, space: sp.id });
       }
       const st = w.data?.stats;
       if (w.kind === 'quiz' && w.owner === me().id && w.status === 'published' && st?.attempts > 0) {
@@ -129,7 +129,7 @@
         if (failed.length) out.push({ id: 'docs-' + kb.id, icon: 'file-text', tone: 'warn', title: `${plural(failed.length, 'document')} in ${kb.name} couldn’t be published`, body: failed.map(d => d.name).join(', '), at: Math.max(...failed.map(d => d.updated)), to: docsHref('processing', { kb: kb.id, state: 'failed' }), needs: true });
       });
       const gaps = D.gaps.filter(g => !g.dismissed);
-      out.push({ id: 'a4', icon: 'sparkles', tone: 'info', title: `Weekly summary: ${fmtNum(D.usage.questions7)} questions, ${plural(gaps.length, 'knowledge gap')}`, body: gaps.length ? `Most asked without a good answer: “${[...gaps].sort((a, b) => b.n - a.n)[0].q}”` : 'Questions people asked and where knowledge fell short.', at: ago(2 * DAY), to: '/overview' });
+      out.push({ id: 'a4', icon: 'chart', tone: 'info', title: `Weekly summary: ${fmtNum(D.usage.questions7)} questions, ${plural(gaps.length, 'knowledge gap')}`, body: gaps.length ? `Most asked without a good answer: “${[...gaps].sort((a, b) => b.n - a.n)[0].q}”` : 'Questions people asked and where knowledge fell short.', at: ago(2 * DAY), to: '/overview' });
       if (kbById('kb-eng')) out.push({ id: 'a5', icon: 'users', tone: 'neu', title: 'Tuan Le shared Engineering Runbooks with Engineering', body: 'Engineering · 41 people', at: ago(5 * HOUR), to: kbManageHref(kbById('kb-eng'), 'access') });
     } else {
       D.requests.filter(r => r.user === me().id).forEach(r => {
@@ -142,7 +142,6 @@
       pendingRequests().filter(r => r.user !== me().id && kbRole(kbById(r.kb)) === 'owner').forEach(r => out.push(accessItem(r)));
       if (docById('d-hr-parental')) out.push({ id: 'm1', icon: 'book', tone: 'info', title: 'Parental Leave Guidelines was updated', body: 'HR Policies · An answer you saw cites it.', at: ago(3 * HOUR), to: '/doc/d-hr-parental' });
       if (kbById('kb-eng')) out.push({ id: 'm2', icon: 'check-circle', tone: 'ok', title: 'You can now view Engineering Runbooks', body: 'Shared with Engineering by Tuan Le.', at: ago(5 * HOUR), to: kbHref(kbById('kb-eng')) });
-      if (convById('c9')) out.push({ id: 'm3', icon: 'message', tone: 'neu', title: 'Ben Walker shared a chat with you', body: '“SSO setup steps for customers”', at: ago(2 * DAY), to: '/s/sh-nw-c9' });
     }
     // Document lifecycle: contributors hear about decisions on their submissions; reviewers about what waits for them; drafts in review.
     out.push(...(X.contribNotices?.() || []), ...(X.reviewNotices?.() || []), ...(X.workNotices?.() || []));

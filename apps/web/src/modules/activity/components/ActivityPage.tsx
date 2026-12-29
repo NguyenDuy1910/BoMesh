@@ -7,6 +7,7 @@ import { Activity, ArrowRight, ChevronDown, Copy, Download, Filter, Info, KeyRou
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 
+import { AdminHeader } from "@/components/admin";
 import {
   ClearFilters,
   DataTable,
@@ -17,7 +18,6 @@ import {
   IconButton,
   KeyValue,
   Page,
-  PageHeader,
   Pager,
   PopoverSheet,
   SearchInput,
@@ -465,8 +465,8 @@ export function ActivityPage() {
   ) : null;
 
   return (
-    <Page width="wide">
-      <PageHeader title={sectionTitle(activitySections, tab, m)} actions={exportAction} />
+    <Page width="admin">
+      <AdminHeader title={sectionTitle(activitySections, tab, m)} actions={exportAction} />
       {tools ? (
         <div className="toolbar act-toolbar">
           <SearchInput

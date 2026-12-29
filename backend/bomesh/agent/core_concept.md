@@ -89,7 +89,11 @@ decides how to inspect, plan, build and verify (taught by the base prompt's
 - **File contract** (`execution.py` constants, enforced by the sandbox):
   `~/inputs/` read-only materialized resources, `~/work/` scratch and the
   command cwd, `~/outputs/` deliverables, `~/sources.json` sources,
-  `/skills/` read-only skills. Only presented files become artifacts.
+  `/skills/` read-only skills. Only presented files become file artifacts;
+  the one other way a turn makes an artifact is to ask the artifact service
+  through the request-scoped `WorkCreator` port: `create_quiz` (CreateArtifact
+  `QUIZ`) and `create_report` (CreateArtifact `DRAFT` with a `Report:` line).
+  Neither writes content itself.
 - **Output hygiene.** Every tool result is capped
   (`max_tool_result_characters`); a cut result names the spill file under
   `~/work/.tool-output/` holding the rest. stderr and exit codes stay verbatim
@@ -100,12 +104,15 @@ decides how to inspect, plan, build and verify (taught by the base prompt's
   scripts) on one monotonic sequence. A file is verified when it, or a page
   rendered from it, was read back after its last write — a script cannot see a
   column too narrow to read. `skills_read` records loaded skills.
-- **Discovered resources.** Documents a search found and the collections they
+- **Discovered resources.** What the conversation covers (`AgentContext.scope`:
+  its collections and documents, or the caller's My files) is there from the
+  first step. Documents a search found and the collections they
   live in join `TurnContext.resources` (`add_found_resources`); reading a
-  collection (`ResourceResolver.list`, catalog visibility, published only)
+  collection (`ResourceResolver.list`, catalog visibility, indexed or not)
   lists what it holds and adds every entry (`add_resources`). Search returns
-  the closest passages; listing is how a task covers every document of a
-  folder, then copies each into the sandbox like an attachment.
+  the closest indexed passages; listing is how a task finds the user's own
+  files and covers every document of a folder, then reads each to its end or
+  copies it into the sandbox like an attachment.
 - **Hooks** (`hooks.py`) are format-agnostic and pluggable: `PresentCheck`s
   run inside the present action (opens via a skill's `verify` script, no
   internal IDs, verified after the last write); `TurnHook`s run when the model
@@ -129,9 +136,11 @@ decides how to inspect, plan, build and verify (taught by the base prompt's
 ## Skills
 
 A skill (`skills/`) is format knowledge as data: a folder with `SKILL.md`
-(YAML frontmatter `name`, `description`, optional `version`, `tags`,
-`metadata.file_extensions`, `metadata.verify`) and optional `scripts/`,
-`reference/`, `assets/` — the open Agent Skills layout.
+(YAML frontmatter `name`, `description`, optional `license`, `compatibility`,
+`allowed-tools` and `metadata` — a string-to-string map whose recognized keys
+are `file_extensions` (comma-separated) and `verify`) and optional `scripts/`,
+`references/`, `assets/` — the open Agent Skills layout. Any other
+frontmatter field or a non-string metadata value fails validation.
 
 - `SkillMeta` / `Skill`: validated metadata plus lazy body and files.
 - `SkillSource` (Protocol: `name`, `list()`, `materialize(name)`): where skills
@@ -149,12 +158,14 @@ A skill (`skills/`) is format knowledge as data: a folder with `SKILL.md`
 ### How to add a new skill
 1. Create `skills/builtin/<name>/SKILL.md` (or a folder in any source):
    frontmatter `name: <name>` (kebab-case, equal to the folder),
-   `description:` saying *when* to use it (it drives selection), optional
-   `version`, `tags`, and for a file format `metadata: {file_extensions:
-   [...], verify: scripts/verify.py}`.
+   `description:` (at most 1024 characters) saying what it does, *when* to use
+   it and, when a neighbour is confusable, when not (it drives selection), and
+   for a file format `metadata: {file_extensions: ".xlsx, .xlsm", verify:
+   scripts/verify.py}`.
 2. Keep the body short: cheap inspection, libraries, the work-on-a-copy rule,
    a quality checklist, a verification recipe; put long material in
-   `reference/` and mechanical checks in `scripts/` (Python 3.12 + the sandbox
+   `references/` (linked directly from `SKILL.md`, one level deep), data in
+   `assets/`, and mechanical checks in `scripts/` (Python 3.12 + the sandbox
    libraries, meaningful exit codes, short output).
 3. A `verify` script takes the file path, exits 0 when the file is fine and
    prints the problem otherwise; the present check runs it automatically.

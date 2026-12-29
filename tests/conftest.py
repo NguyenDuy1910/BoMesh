@@ -21,3 +21,15 @@ def _fresh_provider_gates(monkeypatch: pytest.MonkeyPatch) -> None:
     import bomesh.provider_gate as provider_gate
 
     monkeypatch.setattr(provider_gate, "_gates", {})
+
+
+@pytest.fixture(autouse=True)
+def _fresh_ai_usage() -> None:
+    """Each test starts with nothing counted: the buffer of AI use is process-wide."""
+
+    from bomesh.services.ai_usage.metering import AI_USAGE
+
+    AI_USAGE.take()
+    AI_USAGE.written()
+    AI_USAGE.take()
+    AI_USAGE.written()

@@ -139,6 +139,7 @@ export function VersionMenu({
 /** The panel's ⋯ menu (preview `wk-file-more`). */
 export function FileMoreMenu({
   canPublish,
+  canSave,
   isOwner,
   inConversation,
   onPublish,
@@ -146,6 +147,8 @@ export function FileMoreMenu({
   onShowInConversation,
 }: {
   canPublish: boolean;
+  /** A shared collection to save into exists (My files already holds the file's copy). */
+  canSave: boolean;
   /** Publish and rename are the owner's. */
   isOwner: boolean;
   inConversation: boolean;
@@ -170,7 +173,7 @@ export function FileMoreMenu({
             else if (key === "show") onShowInConversation();
           }}
         >
-          {isOwner ? (
+          {isOwner && canSave ? (
             <Dropdown.Item id="publish" textValue={t.saveToKnowledge}>
               <BookOpen className="i" aria-hidden />
               <Label>{t.saveToKnowledge}</Label>

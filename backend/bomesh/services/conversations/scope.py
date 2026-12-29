@@ -20,6 +20,7 @@ from bomesh.services.collaboration.membership import space_id_for_code
 from bomesh.services.collaboration.records import space_name
 from bomesh.services.collaboration.support import parse_space_name
 from bomesh.services.kernel.context import RequestContext
+from bomesh.services.knowledge_items.item_store import personal_collection_id
 from bomesh.services.knowledge_items.names import parse_item
 from bomesh.services.knowledge_items.summary import (
     ItemSummary,
@@ -37,8 +38,9 @@ async def require_scope(
     workspace_id: UUID,
     collections: Sequence[str],
     spaces: Sequence[str],
-) -> tuple[tuple[UUID, ...], tuple[UUID, ...]]:
-    """The IDs of ``scope.collections`` and ``scope.spaces`` names, each readable."""
+    documents: Sequence[str],
+) -> tuple[tuple[UUID, ...], tuple[UUID, ...], tuple[UUID, ...]]:
+    """The IDs of ``scope.collections``, ``scope.spaces`` and ``scope.documents`` names, each readable."""
     collection_ids = tuple(
         dict.fromkeys(parse_item(name, workspace_id, field="scope.collections") for name in collections)
     )
@@ -60,7 +62,8 @@ async def require_scope(
                 f"'{space_name(workspace_id, code)}' (or it might not exist)."
             )
         space_ids.append(space_id)
-    return collection_ids, tuple(space_ids)
+    document_ids = await _documents(session, ctx, workspace_id, documents, field="scope.documents")
+    return collection_ids, tuple(space_ids), document_ids
 
 
 async def retrieval_roots(
@@ -71,16 +74,16 @@ async def retrieval_roots(
     A conversation without scope searches every collection the caller can
     read. A scoped one re-checks its entries (a revoked one is
     PERMISSION_DENIED) and adds the materials of its spaces: Collections as
-    subtrees, Documents on their own; the retriever still narrows every
-    candidate to what the caller can read.
+    subtrees, Documents on their own like the scope's own; the retriever still
+    narrows every candidate to what the caller can read.
     """
     workspace_id = conversation.tenant_id
-    if not conversation.scope_collection_ids and not conversation.scope_space_ids:
+    if not _is_scoped(conversation):
         collections = await ctx.authorizer.allowed_collections(
             ctx.principal, workspace_id, _READ_ITEM
         )
         return tuple(collections), ()
-    for item_id in conversation.scope_collection_ids:
+    for item_id in (*conversation.scope_collection_ids, *conversation.scope_document_ids):
         await _readable(session, ctx, workspace_id, item_id)
     for space_id in conversation.scope_space_ids:
         ref = SpaceRef(workspace_id, space_id)
@@ -89,21 +92,53 @@ async def retrieval_roots(
     collections, documents = await space_material_items(
         session, workspace_id, conversation.scope_space_ids
     )
-    return tuple(dict.fromkeys((*conversation.scope_collection_ids, *collections))), documents
+    return (
+        tuple(dict.fromkeys((*conversation.scope_collection_ids, *collections))),
+        tuple(dict.fromkeys((*conversation.scope_document_ids, *documents))),
+    )
+
+
+def scope_entries(
+    ctx: RequestContext,
+    conversation: Conversation,
+    collections: Sequence[UUID],
+    documents: Sequence[UUID],
+) -> tuple[UUID, ...]:
+    """The items the agent is told this conversation covers, given its retrieval roots.
+
+    A scoped conversation: those roots. One without scope covers everything the
+    caller can read, which search finds; only their My files is named, because
+    what a member uploads is not indexed and search alone would never find it.
+    """
+    if _is_scoped(conversation):
+        return tuple(dict.fromkeys((*collections, *documents)))
+    return (personal_collection_id(conversation.tenant_id, ctx.user_id),)
+
+
+def _is_scoped(conversation: Conversation) -> bool:
+    return bool(
+        conversation.scope_collection_ids
+        or conversation.scope_space_ids
+        or conversation.scope_document_ids
+    )
 
 
 async def require_attachments(
     session: AsyncSession, ctx: RequestContext, workspace_id: UUID, attachments: Sequence[str]
 ) -> tuple[UUID, ...]:
     """The readable DOCUMENT items ``attachments`` name."""
+    return await _documents(session, ctx, workspace_id, attachments, field="attachments")
+
+
+async def _documents(
+    session: AsyncSession, ctx: RequestContext, workspace_id: UUID, names: Sequence[str], *, field: str
+) -> tuple[UUID, ...]:
+    """The IDs of the DOCUMENT items ``names`` of the request's ``field``, each readable."""
     resolved: list[UUID] = []
-    for name in dict.fromkeys(attachments):
-        item_id = parse_item(name, workspace_id, field="attachments")
-        summary = await _readable(session, ctx, workspace_id, item_id)
+    for name in dict.fromkeys(names):
+        summary = await _readable(session, ctx, workspace_id, parse_item(name, workspace_id, field=field))
         if summary.item_kind != "DOCUMENT":
-            raise InvalidArgument.for_field(
-                "attachments", f"Attachment '{name}' is not a DOCUMENT item."
-            )
+            raise InvalidArgument.for_field(field, f"Item '{name}' is not a DOCUMENT item.")
         resolved.append(summary.item_id)
     return tuple(dict.fromkeys(resolved))
 
@@ -166,4 +201,10 @@ async def _readable(
     return summary
 
 
-__all__ = ["require_attachments", "require_edit_artifact", "require_scope", "retrieval_roots"]
+__all__ = [
+    "require_attachments",
+    "require_edit_artifact",
+    "require_scope",
+    "retrieval_roots",
+    "scope_entries",
+]

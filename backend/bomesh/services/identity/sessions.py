@@ -76,8 +76,9 @@ class SessionService:
             google=runtime.google_identity_verifier,
         )
 
-    async def authenticate(self, token: str) -> Principal:
-        """The caller a bearer token names, or UNAUTHENTICATED.
+    async def authenticate(self, token: str, *, workspace_id: UUID | None = None) -> Principal:
+        """The caller a bearer token names, or UNAUTHENTICATED; a member of ``workspace_id``
+        (the workspace the request names) was active there.
 
         What resolution learns (an expired session ends) is committed even
         when the token is rejected.
@@ -85,7 +86,9 @@ class SessionService:
         rejected: Unauthenticated
         async with transaction_scope(self._sessions) as session:
             try:
-                return await self._access_sessions(session).authenticate(token)
+                return await self._access_sessions(session).authenticate(
+                    token, workspace_id=workspace_id
+                )
             except Unauthenticated as error:
                 rejected = error
         raise rejected

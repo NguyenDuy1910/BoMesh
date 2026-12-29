@@ -1,14 +1,12 @@
 "use client";
 
-import { CircleAlert, CircleCheck, Clock, Plug, UserPlus, type LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { CircleAlert, Clock, Plug, UserPlus, type LucideIcon } from "lucide-react";
 
-import { APPS, EmptyState, ItemIcon, List, ListItem, type Tone } from "@/components/ui";
+import { APPS, type Tone } from "@/components/ui";
 import { overviewText } from "@/i18n/messages/overview";
 import { resourceId } from "@/lib/api/client";
 import { textOf, useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
-import { LinkButton } from "@/modules/curation/components/parts";
 import { appKeyOf } from "@/modules/knowledge/components/SourceIcon";
 import { useKnowledgeBases, useMemberNames } from "@/modules/knowledge/queries";
 import { accessLabel } from "@/modules/people/model";
@@ -22,7 +20,8 @@ export interface Attn {
   icon: LucideIcon;
   title: string;
   desc: string;
-  actions: ReactNode;
+  /** The one place its fix lives; none when someone else fixes it. */
+  href?: string;
 }
 
 const RANK: Partial<Record<Tone, number>> = { danger: 0, warning: 1, accent: 2 };
@@ -63,11 +62,7 @@ export function useAttention(overview: WorkspaceOverview | undefined, extra: Att
         icon: Clock,
         title: late ? t.late(late) : t.dueSoon(soon),
         desc: t.slaDesc({ requests: first.map((r) => `${r.title ?? t.request} · ${who(r.requester)}`).join(", "), more: late && soon ? soon : 0 }),
-        actions: (
-          <LinkButton href="/requests?tab=queue" variant="secondary">
-            {t.openQueue}
-          </LinkButton>
-        ),
+        href: "/requests?tab=queue",
       });
     }
   }
@@ -90,11 +85,7 @@ export function useAttention(overview: WorkspaceOverview | undefined, extra: Att
           icon: CircleAlert,
           title: t.syncFailed(s.displayName ?? t.aSource),
           desc: t.lastSyncFailed,
-          actions: (
-            <LinkButton href={`/studio?tab=sources&open=${resourceId(s.name)}`} variant="secondary">
-              {t.openSource}
-            </LinkButton>
-          ),
+          href: `/studio?tab=sources&open=${resourceId(s.name)}`,
         });
       }
     }
@@ -106,26 +97,17 @@ export function useAttention(overview: WorkspaceOverview | undefined, extra: Att
         icon: Plug,
         title: t.stoppedSyncing(names(list.map((s) => s.displayName ?? ""))),
         desc: t.accessExpired({ app, collections: names(kbs), count: kbs.length }),
-        actions: (
-          <LinkButton href={`/studio?tab=sources&view=accounts&reconnect=${resourceId(connection)}`} variant="secondary">
-            {t.reconnect}
-          </LinkButton>
-        ),
+        href: `/studio?tab=sources&view=accounts&reconnect=${resourceId(connection)}`,
       });
     }
   } else {
     // Without access to sources the read model still counts them; a source administrator fixes them.
     const n = (kinds.get("SOURCE_FAILING") ?? 0) + (kinds.get("CONNECTION_EXPIRED") ?? 0);
-    if (n) out.push({ id: "src", tone: "danger", icon: Plug, title: t.sourcesStopped(n), desc: t.adminCanReconnect, actions: null });
+    if (n) out.push({ id: "src", tone: "danger", icon: Plug, title: t.sourcesStopped(n), desc: t.adminCanReconnect });
   }
 
   /* Access requests: one row, linking to People › Access requests. */
   const open = access.data?.requests ?? [];
-  const openLink = (
-    <LinkButton href="/people?tab=requests" variant="secondary">
-      {t.openAccessRequests}
-    </LinkButton>
-  );
   if (open.length && access.data) {
     const { total, complete } = access.data;
     const r = open[0];
@@ -143,45 +125,14 @@ export function useAttention(overview: WorkspaceOverview | undefined, extra: Att
           ? t.peopleWaiting(people)
           : t.requestsWaiting(total),
       desc: one ? [baseName.get(r.collection ?? ""), r.question && `“${r.question}”`].filter(Boolean).join(" · ") : complete ? t.toCollections(names(kbs)) : "",
-      actions: openLink,
+      href: "/people?tab=requests",
     });
   } else if (!access.data && kinds.get("ACCESS_REQUESTS")) {
     const n = kinds.get("ACCESS_REQUESTS")!;
-    out.push({ id: "req", tone: "warning", icon: UserPlus, title: t.requestsWaiting(n), desc: "", actions: openLink });
+    out.push({ id: "req", tone: "warning", icon: UserPlus, title: t.requestsWaiting(n), desc: "", href: "/people?tab=requests" });
   }
 
   if (extra) out.push(extra);
   // Most urgent first: broken, then waiting on you, then routine.
   return out.sort((a, b) => (RANK[a.tone] ?? 3) - (RANK[b.tone] ?? 3));
-}
-
-/** The Needs attention list, or "Everything is running". */
-export function AttentionList({ items }: { items: Attn[] }) {
-  const { hasModule } = useWorkspace();
-  const t = useMessages(overviewText).attention;
-  if (!items.length) {
-    return (
-      <EmptyState
-        icon={CircleCheck}
-        tone="success"
-        boxed
-        compact
-        title={t.allClear}
-        description={hasModule("requests") ? t.allClearRequests : t.allClearSources}
-      />
-    );
-  }
-  return (
-    <List className="ov-attn">
-      {items.map((it) => (
-        <ListItem
-          key={it.id}
-          lead={<ItemIcon icon={it.icon} tone={it.tone} />}
-          title={it.title}
-          description={it.desc ? <span className="ov-line">{it.desc}</span> : undefined}
-          actions={it.actions}
-        />
-      ))}
-    </List>
-  );
 }

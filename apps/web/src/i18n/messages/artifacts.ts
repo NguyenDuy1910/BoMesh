@@ -170,7 +170,6 @@ const vi = {
     collection: "Kho tài liệu",
     documentName: "Tên tài liệu",
     enterDocumentName: "Nhập tên tài liệu.",
-    onlyYou: "Chỉ bạn mới tìm thấy.",
     withAccess: ({ place }: { place: string }) => `Những người có quyền truy cập ${place} có thể tìm và trích dẫn.`,
     thisCollection: "kho tài liệu này",
     /** The place a toast names when the collection has no name. */
@@ -187,6 +186,17 @@ const vi = {
       `Phiên bản ${n} · ${format}${size ? ` · ${size}` : ""}`,
     open: ({ title, n }: { title: string; n: number }) => `Mở ${title}, phiên bản ${n}`,
     cards: "Tệp từ câu trả lời này",
+    /** Work an answer started or changed (create_quiz, create_report, revise_artifact): it opens its Work page. */
+    quiz: "Bài luyện tập",
+    quizWriting: "Đang viết câu hỏi",
+    quizFailed: "Chưa tạo được",
+    openQuiz: (title: string) => `Mở ${title}`,
+    report: "Báo cáo",
+    reportWriting: "Đang viết",
+    /** A change asked for in the conversation is being applied. */
+    updating: "Đang cập nhật",
+    /** After such a change; `when` is "vừa xong", "5 phút trước", … */
+    updated: (when: string) => `Đã cập nhật ${when}`,
   },
 
   /** Paperclip menu, drop zone and composer attachments. */
@@ -215,11 +225,11 @@ const vi = {
   chip: {
     remove: "Gỡ",
     removeName: (name: string) => `Gỡ ${name}`,
+    open: (name: string) => `Mở ${name}`,
+    uploading: (pct: number) => `Đang tải lên ${fmtNum(pct)}%`,
     cantAttach: "Không đính kèm được",
     noAccess: "Không có quyền truy cập",
     reading: "Đang đọc…",
-    refTip: "Từ tài liệu — đọc tại chỗ, không sao chép",
-    uploadTip: "Đã lưu vào Tệp của tôi",
   },
 
   /** Add from knowledge (documents referenced in place). */
@@ -411,7 +421,6 @@ export const artifactsText = defineMessages(vi, {
     collection: "Collection",
     documentName: "Document name",
     enterDocumentName: "Enter a document name.",
-    onlyYou: "Only you can find it.",
     withAccess: ({ place }) => `People with access to ${place} can find and cite it.`,
     thisCollection: "this collection",
     knowledge: "knowledge",
@@ -425,6 +434,14 @@ export const artifactsText = defineMessages(vi, {
     meta: ({ n, format, size }) => `Version ${n} · ${format}${size ? ` · ${size}` : ""}`,
     open: ({ title, n }) => `Open ${title}, version ${n}`,
     cards: "Files from this answer",
+    quiz: "Practice quiz",
+    quizWriting: "Writing questions",
+    quizFailed: "Not created",
+    openQuiz: (title) => `Open ${title}`,
+    report: "Report",
+    reportWriting: "Being written",
+    updating: "Updating",
+    updated: (when) => `Updated ${when}`,
   },
 
   attach: {
@@ -451,11 +468,11 @@ export const artifactsText = defineMessages(vi, {
   chip: {
     remove: "Remove",
     removeName: (name) => `Remove ${name}`,
+    open: (name) => `Open ${name}`,
+    uploading: (pct) => `Uploading ${fmtNum(pct)}%`,
     cantAttach: "Can’t attach",
     noAccess: "No access",
     reading: "Reading…",
-    refTip: "From knowledge — read in place, not copied",
-    uploadTip: "Saved to My files",
   },
 
   picker: {

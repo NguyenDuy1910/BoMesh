@@ -4,7 +4,8 @@ import { Button } from "@heroui/react";
 import { ArrowLeft, Layers, Lock } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
-import { EmptyState, ErrorState, PageHeader, SectionTabs, SkeletonRows } from "@/components/ui";
+import { AdminHeader } from "@/components/admin";
+import { EmptyState, ErrorState, SectionTabs, SkeletonRows } from "@/components/ui";
 import { taxonomyText } from "@/i18n/messages/taxonomy";
 import { useMessages } from "@/lib/i18n";
 import { useTaxonomy } from "@/modules/knowledge/queries";
@@ -64,9 +65,9 @@ export function TaxonomySection() {
       />
     ) : null;
   const header = (
-    <PageHeader title={m.nav.taxonomy} chips={<DemoChip />}>
+    <AdminHeader title={m.nav.taxonomy} chips={<DemoChip />}>
       {tabs}
-    </PageHeader>
+    </AdminHeader>
   );
 
   if (!access.scheme && !access.decide && !access.update) {

@@ -27,6 +27,7 @@ const vi = {
     menu: "Tài khoản",
     help: "Trợ giúp",
     shortcuts: "Phím tắt",
+    samples: "Xem mẫu",
     tour: "Hướng dẫn sản phẩm",
     leaveItem: ({ name }: { name: string }) => `Rời ${name}`,
     leave: {
@@ -146,8 +147,8 @@ const vi = {
           `Câu trả lời chỉ lấy từ các tài liệu bạn được xem trong ${workspace}, luôn kèm nguồn. Bạn có thể đính kèm tệp hoặc chọn phạm vi tìm; các gợi ý là câu hỏi mà người cùng vai trò với bạn hay hỏi.`,
       },
       start: {
-        title: "Nên làm gì trước",
-        body: (_: TourContext) => "Ba bước đầu tiên, mỗi bước có nút riêng. Bước nào bạn đã làm sẽ tự được đánh dấu xong.",
+        title: "Thử với tài liệu mẫu",
+        body: (_: TourContext) => "Kết quả đã làm xong từ tài liệu mẫu: trả lời một câu hỏi, đọc câu trả lời có nguồn, mở một báo cáo.",
       },
       knowledge: {
         title: "Tài liệu",
@@ -241,6 +242,7 @@ export const shellText = defineMessages(vi, {
     menu: "Account",
     help: "Help",
     shortcuts: "Keyboard shortcuts",
+    samples: "See samples",
     tour: "Product tour",
     leaveItem: ({ name }) => `Leave ${name}`,
     leave: {
@@ -354,8 +356,8 @@ export const shellText = defineMessages(vi, {
           `Answers come only from documents you can read in ${workspace}, always with their sources. You can attach files or choose what to search; the suggestions are questions people in your role often ask.`,
       },
       start: {
-        title: "What to do first",
-        body: () => "Three first steps, each with its own button. Each one is marked done once you’ve done it.",
+        title: "Try a sample",
+        body: () => "Finished results from a sample document: answer a question, read an answer with its source, open a report.",
       },
       knowledge: {
         title: "Knowledge",

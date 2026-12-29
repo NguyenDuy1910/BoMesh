@@ -111,8 +111,8 @@
   P.activity = ({ query }) => {
     const s = sections(), tab = s.section(query);
     const live = S.pageState === 'live' && !S.navLoading;
-    const head = pageHeader({ title: s.title(query), actions: exportActions('act-export', live) });
-    return `<div class="page page--wide">${head}${tab === 'signins' ? signinsTab() : changesTab()}</div>`;
+    const head = X.adm.header({ title: s.title(query), actions: exportActions('act-export', live) });
+    return `<div class="page page--admin">${head}${tab === 'signins' ? signinsTab() : changesTab()}</div>`;
   };
 
   /** Search and filters only when there's a log to search (not on the empty or error state). */

@@ -7,6 +7,7 @@ from typing import Any
 from uuid import UUID
 
 from sqlalchemy import (
+    BigInteger,
     CheckConstraint,
     ForeignKey,
     Index,
@@ -82,6 +83,10 @@ class Tenant(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         CheckConstraint(
             one_of("visibility", TENANT_VISIBILITIES), name="tenant_visibility_is_valid"
         ),
+        CheckConstraint("monthly_ai_token_limit >= 0", name="monthly_ai_token_limit_is_valid"),
+        CheckConstraint(
+            "member_monthly_ai_token_limit >= 0", name="member_monthly_ai_token_limit_is_valid"
+        ),
     )
 
     code: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
@@ -91,6 +96,8 @@ class Tenant(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     status: Mapped[str] = choice("active")
     ingestion_paused_at: Mapped[datetime | None] = timestamp()
     visibility: Mapped[str] = choice("private")
+    monthly_ai_token_limit: Mapped[int | None] = mapped_column(BigInteger)
+    member_monthly_ai_token_limit: Mapped[int | None] = mapped_column(BigInteger)
     settings: Mapped[JsonObject] = json_object()
 
 
@@ -241,6 +248,7 @@ class TenantMembership(TimestampMixin, Base):
         CheckConstraint(
             one_of("status", MEMBERSHIP_STATUSES), name="tenant_membership_status_is_valid"
         ),
+        CheckConstraint("monthly_ai_token_limit >= 0", name="monthly_ai_token_limit_is_valid"),
     )
 
     user_id: Mapped[UUID] = uuid_fk("users.id", primary_key=True)
@@ -248,6 +256,7 @@ class TenantMembership(TimestampMixin, Base):
     status: Mapped[str] = choice("active")
     joined_at: Mapped[datetime | None] = timestamp()
     last_active_at: Mapped[datetime | None] = timestamp()
+    monthly_ai_token_limit: Mapped[int | None] = mapped_column(BigInteger)
     deleted_at: Mapped[datetime | None] = timestamp()
 
 

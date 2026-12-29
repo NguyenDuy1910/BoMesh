@@ -8,7 +8,7 @@
 /* ═══════════════════════════ Data scopes ═══════════════════════════ */
 const WS_DATA_KEYS = new Set(['roles', 'groups', 'members', 'knownAccounts', 'kbs', 'folders', 'docs', 'accounts', 'sources', 'runs', 'requests', 'audit', 'signins', 'usage', 'convs', 'assistant', 'gaps', 'artifacts',
   'spaces', 'events', 'works', 'requestTypes', 'svcRequests', 'schemes', 'concepts', 'conceptGroups', 'conceptRules', 'conceptProposals', 'assignmentBatches', 'reviewCorrections', 'masterImports', 'reviewBatches', 'views', 'saved', 'recent', 'dupDismissed', 'projects', 'resourceShares',
-  'gettingStarted', 'learningSamples']);
+  'learningSamples']);
 const DB = { global: {}, ws: {} };
 let DATA_SEEDING = null;            // workspace being seeded by a data file
 const activeWsId = () => DATA_SEEDING || (typeof S !== 'undefined' && S.ws) || 'ws-northwind';
@@ -236,7 +236,7 @@ D.convs = [
   { id: 'c7', title: 'Remote work equipment stipend', at: ago(6 * DAY), scope: [], messages: [] },
   // Pinned: stays at the top of Recent although it's the oldest.
   { id: 'c8', title: 'Vendor security review checklist', at: ago(12 * DAY), scope: [], pinned: true, messages: [] },
-  // Ben Walker's conversation, shared with Minh (features/shares.js): Minh reads it live and read-only.
+  // Ben Walker's conversation, shared by a link for Minh's email (features/shares.js).
   { id: 'c9', title: 'SSO setup steps for customers', at: ago(16 * DAY), scope: ['kb-product'], owner: 'u-ben', messages: [] },
 ];
 /* Projects: folders for AI conversations, with references to Knowledge documents (never copies). Seeded ones are shared demo

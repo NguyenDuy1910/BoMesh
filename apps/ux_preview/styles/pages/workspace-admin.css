@@ -6,12 +6,6 @@
 
 /* ───── Overview ───── */
 .ov-line { display: block; }
-/* Questions trend inside its KPI card (the card has no page of its own). */
-.ov-spark { margin-top: 8px; color: var(--accent); }
-.ov-spark svg { display: block; width: 100%; }
-.ov-delta { display: inline-flex; align-items: center; gap: 2px; font-weight: 500; color: var(--success-soft-foreground); }
-.ov-delta--down { color: var(--danger-soft-foreground); }
-.ov-of { font-size: 16px; font-weight: 500; color: var(--muted); }
 .ov-gaps > .item { align-items: flex-start; }
 .ov-gap-q { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 16px; padding: 12px; border-radius: var(--radius-xl); background: var(--surface-secondary); font-weight: 500; overflow-wrap: anywhere; }
 .ov-gap-q .ov-gap-n { flex: none; }
@@ -130,8 +124,8 @@
 @container app (max-width: 679px) {
   /* Item titles wrap to two lines via item({ lines: 2 }); the description gets the same clamp so what and why aren't cut off.
      Trailing actions wrap under the content automatically (components.css). */
-  .ov-attn .ov-line { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow: hidden; }
-  .ov-attn .item__body, .ov-gaps .item__body { flex: 1 1 0; min-width: 0; }
+  .ov-gaps .ov-line { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow: hidden; }
+  .ov-gaps .item__body { flex: 1 1 0; min-width: 0; }
   .asst-starter__actions, .asst-starter + .asst-starter .asst-starter__actions { flex-direction: column; margin-top: 26px; }
   .set-archive { flex-wrap: wrap; }
 }

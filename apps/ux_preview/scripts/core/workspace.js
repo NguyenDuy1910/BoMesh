@@ -103,20 +103,21 @@ const wsTemplate = (ws = curWs()) => TEMPLATES[wsTemplateId(ws)];
 const mapLevels = (ws = curWs()) => [...(ws?.mapLevels || wsTemplate(ws).levels)];
 /** Work kinds (artifact types) register their behaviour here — see features/work*.js:
     WORK_KINDS[kind] = { label, icon, noun,
-      options(f, ctx) → HTML of kind-specific options in the "new work" flow (f = ui('workNew')),
       title(ctx) → default title, generate(ctx) → data (ctx = { workflow, space, sources, options }),
       render(work, ctx) → HTML of the work page body (ctx = { query, canEdit, isOwner }),
       summary(work) → one line for lists }. */
 const WORK_KINDS = {};
 /** Modules held back for a later phase: hidden everywhere as if the workspace had them off (nav, routes, entry points,
-    Settings). Their code and data stay; drop the id here to bring the module back. */
-const LATER_PHASE_MODULES = new Set(['work']);
+    Settings). Their code and data stay; add an id here to hold a module back. Empty: Work is back in the preview, where
+    New chat's jobs (Quiz, Study, Compare, Draft) open its results; apps/web still holds it back. */
+const LATER_PHASE_MODULES = new Set();
 /** Is a module on in the active workspace? Workspace overrides win over template defaults. */
 function hasModule(m, ws = curWs()) { return !LATER_PHASE_MODULES.has(m) && (ws?.modules?.[m] ?? wsTemplate(ws).modules[m] ?? false); }
 const spaceTypeIds = (ws = curWs()) => ws?.spaceTypes || wsTemplate(ws).spaceTypes;
 const spaceType = id => SPACE_TYPES[id] || SPACE_TYPES.team;
-/** Where a signed-in person lands: Knowledge (Browse), in every workspace — what the workspace holds, by topic; New chat is one row below. */
-const landingRoute = () => '/knowledge';
+/** Where a signed-in person lands: New chat, in every workspace — asking is the main thing people come for; Knowledge (Browse) is
+    one row below. */
+const landingRoute = () => '/chat';
 
 /* ── Spaces ── */
 const spaceById = id => D.spaces?.find(s => s.id === id);
@@ -206,16 +207,16 @@ function previewWorkspace(id) {
 /** The pages a visitor opens as they are: the member sidebar's own pages (Browse without searched words, Saved · My files, the
     knowledge map, New chat, Work, Requests and its catalog of request types, Projects, Spaces, My contributions), a document
     (features/reader.js: its title and summary with Sign in) and Not found. */
-const VISITOR_PAGES = new Set(['catalog', 'library', 'atlas', 'chats', 'work', 'requests', 'requestNew', 'projects', 'spaces', 'contributions', 'docViewer', 'notFound']);
+const VISITOR_PAGES = new Set(['samples', 'sample', 'catalog', 'library', 'atlas', 'chats', 'work', 'requests', 'requestNew', 'projects', 'spaces', 'contributions', 'docViewer', 'notFound']);
 const visitorMay = cur => VISITOR_PAGES.has(cur.r.page) && !(cur.r.page === 'catalog' && cur.query.q) && !(cur.r.page === 'requestNew' && cur.query.type);
 /** Any other address a visitor opens shows the nearest page they may open — nothing asks them to sign in until they act: searched
     words wait in Browse's search field (Enter asks), a request form shows the request types, a space Spaces, a project Projects…,
     anything else Browse. Signing in from that page with the sidebar's Sign in then goes on to the address (visitorReturn). */
-const VISITOR_BASE = { space: '/spaces', project: '/projects', requestNew: '/requests/new', requestItem: '/requests', workItem: '/work', workNew: '/work' };
+const VISITOR_BASE = { space: '/spaces', project: '/projects', requestNew: '/requests/new', requestItem: '/requests', workItem: '/work' };
 let visitorReturn = null;   // { path: the address asked for, at: the page shown instead } — memory only
 function visitorAddress(cur) {
   const q = ['catalog', 'search'].includes(cur.r.page) ? (cur.query.q || '').trim() : '';
-  let at = VISITOR_BASE[cur.r.page] || landingRoute();
+  let at = VISITOR_BASE[cur.r.page] || '/knowledge';
   if (cur.r.page === 'catalog') { const rest = new URLSearchParams(Object.entries(cur.query).filter(([k, v]) => k !== 'q' && v)).toString(); if (rest) at += '?' + rest; }
   if (q) X.visitorWords?.(q);
   visitorReturn = q ? null : { path: cur.full, at };

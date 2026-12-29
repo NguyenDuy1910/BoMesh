@@ -157,6 +157,8 @@ export interface WorkStep {
   label: string;
   /** What a search looks for (its first query), as soon as its arguments parse. */
   query?: string;
+  /** The ID of the item a read opens, as the call names it. */
+  item?: string;
   /** What went wrong with it, as a catalog key (`steps.timedOut` / `steps.failed`). */
   detail?: "timedOut" | "failed";
   live: boolean;
@@ -506,6 +508,9 @@ const TOOL_KIND: Record<string, StepKind> = {
   materialize_sandbox_resource: "prepare",
   run_shell: "code",
   export_sandbox_file: "export",
+  // Starts a Work quiz or report; its card under the answer is the result.
+  create_quiz: "export",
+  create_report: "export",
 };
 
 /**
@@ -583,6 +588,22 @@ function flowOf(turn: Turn, indexes: number[], lastAction: number): FlowEntry[] 
   return flow.filter((e) => e.kind !== "text" || e.text.trim());
 }
 
+/** A row of the flow: an entry, or reads that follow one another as one (`reads`), under the first one's id. */
+export type FlowRow = FlowEntry & { reads?: readonly WorkStep[] };
+
+/** The entries the reader sees with reads that follow one another as one row, so ten documents read are one line and not
+ *  ten alike. A failed read stands on its own. */
+export function flowRows(shown: readonly FlowEntry[]): FlowRow[] {
+  const rows: FlowRow[] = [];
+  for (const e of shown) {
+    const read = e.kind === "step" && e.step.kind === "read" && !e.step.bad;
+    const last = rows.at(-1);
+    if (read && last?.reads) rows[rows.length - 1] = { ...last, reads: [...last.reads, e.step] };
+    else rows.push(read ? { ...e, reads: [e.step] } : e);
+  }
+  return rows;
+}
+
 /** Where a note the model marked as commentary goes: into the flow, nowhere yet (still being written), or nowhere. */
 export type NotePlacement = "flow" | "wait" | "gone";
 
@@ -618,7 +639,8 @@ export function notePlacement(entries: readonly FlowEntry[], answerId: string | 
 }
 
 function step(id: string, tool: string, fact: ToolFact | undefined, output: string | undefined, args: string | undefined, streaming: boolean): WorkStep {
-  const kind = TOOL_KIND[tool] === "read" ? resourceKind(args) : TOOL_KIND[tool] ?? "tool";
+  const resource = TOOL_KIND[tool] === "read" ? resourceId(args) : "";
+  const kind = TOOL_KIND[tool] === "read" ? resourceKind(resource) : TOOL_KIND[tool] ?? "tool";
   const live = streaming && output === undefined && (!fact || fact.state === "active");
   const shown = !!SHOWN[kind];
   const bad = fact?.state === "failed" || fact?.state === "timeout" || (kind === "code" && shellFailed(output));
@@ -626,14 +648,16 @@ function step(id: string, tool: string, fact: ToolFact | undefined, output: stri
   const sources = !live && fact?.sources?.length ? fact.sources : undefined;
   const query = kind === "search" ? searchQuery(args) : undefined;
   const label = stepLabel(textOf(chatText), { kind, live });
-  return { id, tool, kind, shown, label, live, ...(query ? { query } : {}), ...(detail ? { detail } : {}), ...(bad ? { bad } : {}), ...(sources ? { sources } : {}) };
+  return { id, tool, kind, shown, label, live, ...(query ? { query } : {}), ...(kind === "read" ? { item: resource.slice(resource.lastIndexOf("/") + 1) } : {}), ...(detail ? { detail } : {}), ...(bad ? { bad } : {}), ...(sources ? { sources } : {}) };
 }
 
-/** What a `read_resource` / `inspect_resource` call reads, once its `resource_id` is written out: a skill's
+/** The `resource_id` of a `read_resource` / `inspect_resource` call, once it is written out. */
+const resourceId = (args: string | undefined): string => streamedString(args && /"resource_id"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(args)?.[1]) ?? "";
+
+/** What such a call reads: a skill's
  *  instructions (`/skills/…`), a document (its id, or its `…/items/…` name), else — a sandbox path or file name, or an
  *  id not written out yet — a sandbox file: work behind the answer, never shown. */
-function resourceKind(args: string | undefined): StepKind {
-  const id = streamedString(args && /"resource_id"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(args)?.[1]) ?? "";
+function resourceKind(id: string): StepKind {
   if (id.startsWith("/skills/")) return "skill";
   return /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i.test(id) || /(^|\/)items\/[^/]+$/.test(id) ? "read" : "view";
 }

@@ -12,7 +12,7 @@ tags:
   - name: Identity
     description: Accounts, their preferences and sign-in sessions.
   - name: Workspaces
-    description: Workspaces, people, groups, roles, audit and knowledge gaps.
+    description: Workspaces, people, groups, roles, AI quotas, audit and knowledge gaps.
   - name: Library
     description: "A member's personal library: saved and recent items, saved searches, notifications and Home."
   - name: Knowledge
@@ -20,11 +20,11 @@ tags:
   - name: Ingestion
     description: Connectors, connections, sources, syncs, ingestion runs and policy.
   - name: Assistant
-    description: Conversations (shared live through Shares) and assistant-made artifacts.
+    description: Conversations (shared by link through Shares), assistant-made artifacts and the samples shipped with BoMesh.
   - name: Collaboration
     description: Spaces (members, materials, announcements, events, request types) and requests with messages; gated by workspace modules.
   - name: Operations
-    description: Long-running operations, platform health (components, incidents) and platform audit events.
+    description: Long-running operations, platform health (components, incidents), AI providers and platform audit events.
 paths:
   /api/v1/sessions:
     post:
@@ -677,8 +677,8 @@ paths:
         - Workspaces
       operationId: GetWorkspaceAssistant
       summary: Get the assistant configuration.
-      description: Readable by every member. A visitor of an ACTIVE PUBLIC workspace (no token needed) reads only `welcomeMessage` and the starter prompts for every role (`roles` empty), so New chat can greet them before they sign in.
-      x-authorization: Granted to every member; visitors of an ACTIVE PUBLIC workspace, without a token too, get the welcome message and the every-role starters only (auth_contract.md "Visitor preview").
+      description: Readable by every member. A visitor of an ACTIVE PUBLIC workspace (no token needed) reads only `welcomeMessage`, the starter prompts for every role (`roles` empty) and `modes`, so New chat can greet them and show the same modes and questions before they sign in.
+      x-authorization: Granted to every member; visitors of an ACTIVE PUBLIC workspace, without a token too, get the welcome message, the every-role starters and the modes only (auth_contract.md "Visitor preview").
       security:
         - {}
         - bearerAuth: []
@@ -1232,7 +1232,7 @@ paths:
         - Workspaces
       operationId: CreateShare
       summary: Create a share or invite.
-      description: "Creates a Share (`database_architecture.md` \"Resource shares\"). `kind` and `target` are required. SHARE: `target` is a document or collection (`…/items/{item}`), a space or a conversation; `audience` WORKSPACE (default) or PEOPLE with `recipients` (required for PEOPLE, else 400 INVALID_ARGUMENT); no `role` or `maxUses`. The caller must be able to read the target (a conversation: its owner; a deleted one → 400 FAILED_PRECONDITION reason CONVERSATION_DELETED), else 403 PERMISSION_DENIED; recipients must be active members, else 400 FAILED_PRECONDITION reason NOT_WORKSPACE_MEMBER. A SHARE of an item or a space grants nothing; a SHARE of a conversation lets its audience read the live conversation (GetConversation, ListMessages). INVITE: `target` is the workspace (`workspaces/{workspace}`), a space or a COLLECTION item (a DOCUMENT or a conversation → 400 INVALID_ARGUMENT; a PERSONAL collection → 400 FAILED_PRECONDITION reason PERSONAL_COLLECTION); `role` is required and must be grantable at that scope (else 400 INVALID_ARGUMENT); `audience` is ANYONE (default). The caller needs the scope's `workspaces.setIamPolicy`, `spaces.setIamPolicy` or `items.setIamPolicy`, else 403 PERMISSION_DENIED, and must hold every permission the role confers there, else 403 PERMISSION_DENIED reason ROLE_ESCALATION. The response `uri` is `/s/{token}` with a 32-byte secret shown only here (only its SHA-256 is stored; a `requestId` replay returns the invite without `uri`). `expireTime` must be in the future; `maxUses` ≥ 1 (INVITE only). Audited."
+      description: "Creates a Share (`database_architecture.md` \"Resource shares\"). `kind` and `target` are required. SHARE of a document or collection (`…/items/{item}`) or a space: `audience` WORKSPACE (default) or PEOPLE with `recipients` (required for PEOPLE, else 400 INVALID_ARGUMENT); the caller must be able to read the target, else 403 PERMISSION_DENIED; recipients must be active members, else 400 FAILED_PRECONDITION reason NOT_WORKSPACE_MEMBER; it grants nothing. SHARE of a conversation or an artifact (QUIZ, DRAFT or STUDY_GUIDE, else 400 INVALID_ARGUMENT): the caller owns it, else 403 PERMISSION_DENIED; `audience` PUBLIC or INVITED with `invitedEmails` is required; the share takes the content as it is now (a conversation's answered turns; an artifact's current revision). Deleted → 400 FAILED_PRECONDITION reason CONVERSATION_DELETED or ARTIFACT_DELETED; nothing answered or written yet → reason NOTHING_TO_SHARE; nothing left once what rests on restricted documents is withheld (ReadSharedContent) → reason SOURCES_RESTRICTED. Neither SHARE takes `role` or `maxUses`. INVITE: `target` is the workspace (`workspaces/{workspace}`), a space or a COLLECTION item (a DOCUMENT, a conversation or an artifact → 400 INVALID_ARGUMENT; a PERSONAL collection → 400 FAILED_PRECONDITION reason PERSONAL_COLLECTION); `role` is required and must be grantable at that scope (else 400 INVALID_ARGUMENT); `audience` is ANYONE (default). The caller needs the scope's `workspaces.setIamPolicy`, `spaces.setIamPolicy` or `items.setIamPolicy`, else 403 PERMISSION_DENIED, and must hold every permission the role confers there, else 403 PERMISSION_DENIED reason ROLE_ESCALATION. The response `uri` is `/s/{token}` with a 32-byte secret shown only here (only its SHA-256 is stored; a `requestId` replay returns the invite without `uri`). `expireTime` must be in the future; `maxUses` ≥ 1 (INVITE only). Audited."
       x-permission: shares.create
       x-authorization: any workspace member; the target rules above narrow what they may share
       parameters:
@@ -1264,7 +1264,7 @@ paths:
         - Workspaces
       operationId: ListShares
       summary: List shares.
-      description: "The caller's own shares plus every share of a target whose `setIamPolicy` the caller holds (`workspaces.setIamPolicy` sees every share of the workspace); others are absent. Filter on `target` (resource name), `kind`, `state`, `creator` (`workspaces/w/members/{member}`), `audience` (`WORKSPACE`, `PEOPLE`, `ANYONE`). `orderBy`: `createTime` (default newest first)."
+      description: "The caller's own shares plus every share of a target whose `setIamPolicy` the caller holds (`workspaces.setIamPolicy` sees every share of the workspace); others are absent. Filter on `target` (resource name), `kind`, `state`, `creator` (`workspaces/w/members/{member}`), `audience` (`WORKSPACE`, `PEOPLE`, `ANYONE`, `PUBLIC`, `INVITED`). `orderBy`: `createTime` (default newest first)."
       x-permission: shares.list
       x-authorization: any workspace member; lists only the shares they created or manage
       parameters:
@@ -1337,15 +1337,78 @@ paths:
           $ref: '#/components/responses/PermissionDenied'
         '404':
           $ref: '#/components/responses/NotFound'
+    patch:
+      tags:
+        - Workspaces
+      operationId: UpdateShare
+      summary: Change who can open a public or invited link.
+      description: 'PUBLIC and INVITED shares only (any other → 400 INVALID_ARGUMENT). Updatable: `audience` (PUBLIC or INVITED), `invitedEmails` (required with INVITED, cleared by PUBLIC), `expireTime` (cleared when unset). `uri` and what it shows do not change. A REVOKED share → 400 FAILED_PRECONDITION reason REVOKED. Audited.'
+      x-permission: shares.update
+      x-authorization: any workspace member; the creator only
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+        - $ref: '#/components/parameters/PathShare'
+        - $ref: '#/components/parameters/UpdateMask'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Share'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Share'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/workspaces/{workspace}/shares/{share}:refresh:
+    post:
+      tags:
+        - Workspaces
+      operationId: RefreshShare
+      summary: Show the current content behind a public or invited link.
+      description: PUBLIC and INVITED shares only (any other → 400 INVALID_ARGUMENT). Takes the target's content again, with the rules and errors of CreateShare, and sets `contentTime`; `uri` does not change. A REVOKED share → 400 FAILED_PRECONDITION reason REVOKED. Audited.
+      x-permission: shares.refresh
+      x-authorization: any workspace member; the creator only
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+        - $ref: '#/components/parameters/PathShare'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Share'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/v1/shares:resolve:
     post:
       tags:
         - Workspaces
       operationId: ResolveShare
-      summary: Resolve a share token for the signed-in caller.
-      description: "`token` is the last path segment of a share `uri` (`/s/{token}`): a share's ID or an invite's secret. Returns what the share does for the caller without changing anything. An unknown token, or a share of a deleted conversation or an invite to a deleted target → 404. A SHARE resolves `canOpen` only when it is ACTIVE, the caller is in its audience (else reason NOT_IN_AUDIENCE) and can read the target (else reason NO_ACCESS: offer Request access; a conversation share is itself what lets its audience read). `targetDisplayName` is set only when the caller can open the target and `workspaceDisplayName` only then or for an active member, except for an INVITE, whose target and workspace names are always shown. An INVITE resolves `canAccept` when it is ACTIVE and accepting would grant something; otherwise `reason` is MEMBER_SUSPENDED, ALREADY_MEMBER (nothing to grant), REVOKED, EXPIRED, EXHAUSTED, NOT_WORKSPACE_MEMBER (a space or collection invite needs an active workspace membership) or SHARE_CREATOR_NOT_ALLOWED."
+      summary: Resolve a share token for the caller.
+      description: "`token` is the last path segment of a share `uri` (`/s/{token}`): a share's ID, the encrypted ID of a PUBLIC or INVITED share, or an invite's secret. Returns what the share does for the caller without changing anything. An unknown token (the plain ID of a PUBLIC or INVITED share included), a share of a deleted conversation or artifact, one whose creator is no longer an active member, or an invite to a deleted target → 404. Without a token of their own the caller opens PUBLIC shares only; for any other the answer is reason SIGN_IN_REQUIRED and nothing else. A PUBLIC or INVITED share resolves `canOpen` while it is ACTIVE, INVITED for its creator and the invited email addresses (else reason NOT_IN_AUDIENCE). Any other SHARE resolves `canOpen` only when it is ACTIVE, the caller is in its audience (else reason NOT_IN_AUDIENCE) and can read the target (else reason NO_ACCESS: offer Request access). `targetDisplayName` is set only when the caller can open the target and `workspaceDisplayName` only then (never for a PUBLIC or INVITED share) or for an active member, except for an INVITE, whose target and workspace names are always shown. An INVITE resolves `canAccept` when it is ACTIVE and accepting would grant something; otherwise `reason` is MEMBER_SUSPENDED, ALREADY_MEMBER (nothing to grant), REVOKED, EXPIRED, EXHAUSTED, NOT_WORKSPACE_MEMBER (a space or collection invite needs an active workspace membership) or SHARE_CREATOR_NOT_ALLOWED."
       x-permission: none
-      x-authorization: self (any signed-in account)
+      x-authorization: self (any account); without a token too, for PUBLIC shares only
+      security:
+        - {}
+        - bearerAuth: []
       requestBody:
         required: true
         content:
@@ -1359,6 +1422,73 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ShareResolution'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/shares:read:
+    post:
+      tags:
+        - Workspaces
+      operationId: ReadSharedContent
+      summary: Read what a public or invited link shows.
+      description: "`token` of a SHARE of a conversation or an artifact. PUBLIC: anyone, with or without a token of their own. INVITED: the creator and whoever is signed in with an invited email address, else 403 PERMISSION_DENIED reason NOT_IN_AUDIENCE (401 without a token). REVOKED or EXPIRED → 400 FAILED_PRECONDITION with that reason. Unknown token, any other kind of share, a deleted target, a creator who is no longer an active member, or a workspace that is not active → 404. The content is the one taken at `contentTime`. On every read each source is checked again: only documents in the creator's own My files, or that every member of the workspace can read, may leave it. An answer that cites or read any other document is withheld, and so is an answer without a source of its own that follows a withheld one; a quiz loses the questions on such documents; any other artifact is withheld whole. Responses are never cached (`Cache-Control: no-store`)."
+      x-permission: none
+      x-authorization: the share itself; PUBLIC without a token too, INVITED by the signed-in caller's email address
+      security:
+        - {}
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShareTokenRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SharedContent'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/shares:readFile:
+    post:
+      tags:
+        - Workspaces
+      operationId: ReadSharedFile
+      summary: Read the pages of a shared document.
+      description: The PDF of the revision a link to a report, a draft or a study guide shows, as ExportArtifact lays it out; a picture that may not leave the workspace is a box. Same rules and errors as ReadSharedContent; a conversation or a quiz → 400 INVALID_ARGUMENT; a withheld document → 403 PERMISSION_DENIED reason SOURCES_RESTRICTED.
+      x-permission: none
+      x-authorization: the share itself; PUBLIC without a token too, INVITED by the signed-in caller's email address
+      security:
+        - {}
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShareTokenRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -2378,6 +2508,349 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/PermissionDenied'
+  /api/v1/workspaces/{workspace}/aiQuota:
+    get:
+      tags:
+        - Workspaces
+      operationId: GetWorkspaceAiQuota
+      summary: Get the AI quota of a workspace.
+      description: 'AI use of the workspace in the current quota month (calendar month, UTC) and its limits, from the usage AI providers report with every answer. Deleted conversations keep counting.'
+      x-permission: workspaces.getAiQuota
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceAiQuota'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags:
+        - Workspaces
+      operationId: UpdateWorkspaceAiQuota
+      summary: Set the AI limits of a workspace.
+      description: 'Sets `monthlyTokenLimit` and `memberMonthlyTokenLimit`; naming a field in `updateMask` without a value removes that limit. A negative limit → 400 INVALID_ARGUMENT. Limits apply to the next request.'
+      x-permission: workspaces.updateAiQuota
+      x-authorization: '`monthlyTokenLimit` is the platform''s to set: the permission must be held on the platform, else 403 PERMISSION_DENIED. `memberMonthlyTokenLimit` may be set by either.'
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+        - $ref: '#/components/parameters/UpdateMask'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkspaceAiQuota'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceAiQuota'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/workspaces/{workspace}/members/{member}/aiQuota:
+    get:
+      tags:
+        - Workspaces
+      operationId: GetMemberAiQuota
+      summary: Get the AI quota of a member.
+      description: 'How much of their AI quota the member has used this month and whether they can still ask. `members/me` is the caller. When the limit reached is the workspace''s own, `limitScope` says so; its token counts are shown only to callers holding workspaces.getAiQuota.'
+      x-permission: members.getAiQuota
+      x-authorization: 'self, or workspaces.getAiQuota for any other member; else 403 PERMISSION_DENIED.'
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+        - $ref: '#/components/parameters/LibraryPathMember'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberAiQuota'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags:
+        - Workspaces
+      operationId: UpdateMemberAiQuota
+      summary: Set one member's AI limit.
+      description: 'Sets `monthlyTokenLimit` for this member instead of the workspace''s `memberMonthlyTokenLimit`; naming it in `updateMask` without a value returns them to the workspace''s. 0 stops their AI use.'
+      x-permission: members.updateAiQuota
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+        - $ref: '#/components/parameters/LibraryPathMember'
+        - $ref: '#/components/parameters/UpdateMask'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MemberAiQuota'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberAiQuota'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/workspaces/{workspace}/members:listAiQuotas:
+    get:
+      tags:
+        - Workspaces
+      operationId: BrowseMemberAiQuotas
+      summary: List the AI quotas of members.
+      description: 'Active members with their AI use this month, most used first (`orderBy` `usedTokenCount`, `displayName`, `lastUseTime`, each with `desc`). `filter`: `displayName`, `state`.'
+      x-permission: workspaces.getAiQuota
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/PageToken'
+        - $ref: '#/components/parameters/Filter'
+        - $ref: '#/components/parameters/OrderBy'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListMemberAiQuotasResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/workspaces/{workspace}:copySample:
+    post:
+      tags:
+        - Assistant
+      operationId: CopySample
+      summary: Copy a sample into my files.
+      description: 'Makes the caller''s own copy of a sample to work on: its source document in their My files (`purpose` CONVERSATION_ATTACHMENT) and, with `includeResult`, its finished quiz or report as an artifact they own. Copies are ordinary private items from then on. Asking again returns the copies the caller still has instead of making others. An ANSWER sample has no result to copy.'
+      x-permission: artifacts.create
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CopySampleRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CopySampleResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /api/v1/workspaces:summarizeAiUsage:
+    get:
+      tags:
+        - Workspaces
+      operationId: SummarizeAiUsage
+      summary: Summarize AI use per workspace.
+      description: 'AI use of every workspace in the current quota month (UTC), by day, model and purpose (platform).'
+      x-permission: workspaces.summarizeAiUsage
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SummarizeAiUsageResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+  /api/v1/samples:
+    get:
+      tags:
+        - Assistant
+      operationId: ListSamples
+      summary: List samples.
+      description: 'Finished examples of what the assistant makes, each from a document written for it and shipped with BoMesh: read-only, the same for everyone and part of no workspace. Lists carry `preview`, not the contents.'
+      x-permission: none
+      x-authorization: 'public'
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/PageToken'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListSamplesResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /api/v1/samples/{sample}:
+    get:
+      tags:
+        - Assistant
+      operationId: GetSample
+      summary: Get a sample.
+      description: 'The sample with its contents: exactly one of `answer`, `quiz` and `report`.'
+      x-permission: none
+      x-authorization: 'public'
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Sample'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sample'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/samples/{sample}:readFile:
+    get:
+      tags:
+        - Assistant
+      operationId: ReadSampleFile
+      summary: Read a sample's files.
+      description: 'The bytes of `file`: its source document, or the finished report as PDF or Word (a sample without a report → 400 INVALID_ARGUMENT).'
+      x-permission: none
+      x-authorization: 'public'
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Sample'
+        - $ref: '#/components/parameters/SampleFile'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/aiProviders:
+    get:
+      tags:
+        - Operations
+      operationId: ListAiProviders
+      summary: List AI providers.
+      description: 'The AI providers this deployment is configured with, their spend and limits as each provider''s own API reports them (OpenAI organization costs, OpenRouter key and credits), and the state that follows. Values are at most 5 minutes old; RefreshAiProvider asks again now.'
+      x-permission: aiProviders.list
+      parameters:
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/PageToken'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListAiProvidersResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+  /api/v1/aiProviders/{aiProvider}:
+    get:
+      tags:
+        - Operations
+      operationId: GetAiProvider
+      summary: Get an AI provider.
+      description: 'As in ListAiProviders.'
+      x-permission: aiProviders.get
+      parameters:
+        - $ref: '#/components/parameters/AiProvider'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiProvider'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/aiProviders/{aiProvider}:refresh:
+    post:
+      tags:
+        - Operations
+      operationId: RefreshAiProvider
+      summary: Ask a provider again now.
+      description: 'Reads the provider''s API now (at most once every 10 seconds) and returns the new values.'
+      x-permission: aiProviders.refresh
+      parameters:
+        - $ref: '#/components/parameters/AiProvider'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshAiProviderRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiProvider'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/v1/workspaces/{workspace}/members/{member}/home:
     get:
       tags:
@@ -6886,13 +7359,45 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+  /api/v1/workspaces/{workspace}/artifactTemplates:
+    get:
+      tags:
+        - Assistant
+      operationId: ListArtifactTemplates
+      summary: List the ready-made templates for generating an artifact.
+      description: "Lists the templates a client offers before CreateArtifact: one per student-report profile (kind DRAFT, from the student-report skill's `references/types/*.md`) and one per quiz template (kind QUIZ, from the quiz-writing skill's `assets/templates/*.md`). Templates are static per deployment (read at startup), returned DRAFT first then QUIZ, each kind by the file's optional `order:` front matter (files without one after, by key); a new document type is one profile file. `filter` accepts only `kind = DRAFT | QUIZ` (anything else is 400 INVALID_ARGUMENT); no `orderBy`. Texts are maps keyed by language (`vi`, `en`); the client picks the user's language."
+      x-permission: artifacts.create
+      x-authorization: any workspace member; visitors of an ACTIVE PUBLIC workspace, without a token too (static data; auth_contract.md "Visitor preview")
+      security:
+        - {}
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/PageToken'
+        - $ref: '#/components/parameters/Filter'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListArtifactTemplatesResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/v1/workspaces/{workspace}/artifacts:
     post:
       tags:
         - Assistant
       operationId: CreateArtifact
       summary: Generate an artifact.
-      description: 'Starts generation from `kind`, `sourceItems`, `space` and the input-only `generationInstructions`; returns an Operation (`metadata` @type `ArtifactOperationMetadata`, `response` @type `Artifact`). The artifact exists at once with state GENERATING. Non-FILE kinds need module Work on, else 400 FAILED_PRECONDITION reason MODULE_DISABLED. `sourceItems` or a `space` the caller cannot read are 403 PERMISSION_DENIED. With `audience: SPACE`, every source item must be readable by all members of `space`, else 400 FAILED_PRECONDITION reason AUDIENCE_CANNOT_READ_SOURCES (same check as UpdateArtifact). `sourceItems` entries that are not DOCUMENT items are 400 INVALID_ARGUMENT. The artifact is never visible through the items API, except its revisions'' Structured Documents through GetItemContent under the artifact''s read rule. Every `sourceItems` entry must be readable by the caller, else 403 PERMISSION_DENIED. "Readable" means the Item visibility rule: the item is ACTIVE, every ancestor is ACTIVE, the caller holds `items.get` on its governing collection, and it is PUBLISHED or the caller holds `items.update` there. The contribution-reviewer exception does not apply: a reviewer cannot use a candidate draft they may only review.'
+      description: 'Starts generation from `kind`, `sourceItems`, `space` and the input-only `generationInstructions`; returns an Operation (`metadata` @type `ArtifactOperationMetadata`, `response` @type `Artifact`). The artifact exists at once with state GENERATING. Non-FILE kinds need module Work on, else 400 FAILED_PRECONDITION reason MODULE_DISABLED. `sourceItems` or a `space` the caller cannot read are 403 PERMISSION_DENIED. With `audience: SPACE`, every source item must be readable by all members of `space`, else 400 FAILED_PRECONDITION reason AUDIENCE_CANNOT_READ_SOURCES (same check as UpdateArtifact). `sourceItems` entries that are not DOCUMENT items are 400 INVALID_ARGUMENT. The artifact is never visible through the items API, except its revisions'' Structured Documents through GetItemContent under the artifact''s read rule. Every `sourceItems` entry must be readable by the caller, else 403 PERMISSION_DENIED. "Readable" means the Item visibility rule: the item is ACTIVE, every ancestor is ACTIVE, the caller holds `items.get` on its governing collection, and it is PUBLISHED or the caller holds `items.update` there. The contribution-reviewer exception does not apply: a reviewer cannot use a candidate draft they may only review. A QUIZ is written from the full text of the sources its owner can read, as the canonical quiz Markdown whose answer key links every question to its passage (api_design.md "Artifact"; count, difficulty and focus travel in `generationInstructions`); when no source has readable text the operation fails FAILED_PRECONDITION before the model is asked.'
       x-permission: artifacts.create
       x-authorization: any workspace member; the caller becomes owner
       parameters:
@@ -7205,7 +7710,7 @@ paths:
         - Assistant
       operationId: ExportArtifact
       summary: Export an artifact.
-      description: 'Converts a revision (default current) to another format given by `mimeType` (CSV, PDF, Markdown, DOCX) and returns the rendered file; GetArtifact `alt=media` instead returns the stored bytes unconverted. A format unsupported for the kind is 400 INVALID_ARGUMENT. Readability is re-checked on every read, not only on write: the export is rendered for the caller, omitting cells, synthesis and passages whose sources the caller cannot read now; omitted parts appear as an "unavailable" placeholder. Export is a download only; it never creates an item (use PublishArtifact to add the artifact to knowledge).'
+      description: 'Converts a revision (default current) to another format given by `mimeType` (CSV, PDF, Markdown, DOCX) and returns the rendered file; GetArtifact `alt=media` instead returns the stored bytes unconverted. DOCX is a Word document laid out by kind (a report, a quiz paper, or a plain document); PDF is that Word document converted by the document converter, which a report''s DOCX also needs for the page numbers of its contents: 503 UNAVAILABLE when the converter does not answer, 400 FAILED_PRECONDITION when the file cannot be converted or a page number cannot be established — never another file in its place. A format unsupported for the kind is 400 INVALID_ARGUMENT. A quiz''s answer key is exported only to a caller who may edit the quiz (its owner): the paper then ends with the key on a new page and the Markdown is the stored text; any other reader gets the paper alone and the Markdown without its `## Answer key`, and a quiz whose text is not in the canonical quiz form is 400 FAILED_PRECONDITION for them (its answers cannot be told apart). Readability is re-checked on every read, not only on write: the export is rendered for the caller, omitting cells, synthesis and passages whose sources the caller cannot read now; omitted parts appear as an "unavailable" placeholder, and a picture of a report the caller cannot open is left out. Export is a download only; it never creates an item (use PublishArtifact to add the artifact to knowledge).'
       x-permission: artifacts.export
       x-authorization: owner, or space members when audience is SPACE
       parameters:
@@ -7233,6 +7738,105 @@ paths:
               schema:
                 type: string
                 format: binary
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/workspaces/{workspace}/artifacts/{artifact}:editQuizQuestion:
+    post:
+      tags:
+        - Assistant
+      operationId: EditQuizQuestion
+      summary: Edit one question of a quiz being written.
+      description: 'Puts the owner''s words in one place of `quizDraft` while the quiz is written or after its writing was stopped. The question is theirs from then on (`edited`): the assistant neither checks it nor writes over it, and it is part of the quiz when the writing ends. It keeps its topic and source. A place not written yet is 400 FAILED_PRECONDITION; once the quiz is stored, 400 FAILED_PRECONDITION with reason `QUIZ_DRAFT_CLOSED` (change it with CommitArtifact).'
+      x-permission: artifacts.commit
+      x-authorization: owner
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+        - $ref: '#/components/parameters/PathArtifact'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditQuizQuestionRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Artifact'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/workspaces/{workspace}/artifacts/{artifact}:rewriteQuizQuestion:
+    post:
+      tags:
+        - Assistant
+      operationId: RewriteQuizQuestion
+      summary: Ask for another question in one place of a quiz being written.
+      description: 'Asks the assistant to write another question for one place of `quizDraft`. A running operation writes it with its next rewrites; a stopped quiz when it goes on (ReviseArtifact `Write: empty`). The question it replaces stays until another one passes the check, and for good when none does (`rewriteFailed`). A question the owner edited is 400 FAILED_PRECONDITION with reason `QUIZ_QUESTION_EDITED` unless `overwriteEdited`; once the quiz is stored, `QUIZ_DRAFT_CLOSED` (use ReviseArtifact `Replace: N`).'
+      x-permission: artifacts.revise
+      x-authorization: owner
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+        - $ref: '#/components/parameters/PathArtifact'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RewriteQuizQuestionRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Artifact'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/workspaces/{workspace}/artifacts/{artifact}:gradeQuiz:
+    post:
+      tags:
+        - Assistant
+      operationId: GradeQuiz
+      summary: Grade answers to a quiz.
+      description: 'Grades the submitted `answers` against the answer key of `revision`, which must be the quiz''s current revision, else 400 FAILED_PRECONDITION (the quiz changed since its paper was read: read the artifact and its paper again). Practice submits one question at a time, a Mock exam every question of the paper; an answer without `choice` submits its question unanswered. Returns, in the order submitted and for the submitted questions only, whether the choice is correct, the correct choice, the explanation and the source link the graded paper shows; nothing about a question not submitted. No answers, a question number the paper does not have, or a question submitted twice is 400 INVALID_ARGUMENT. Grading stores nothing (attempts stay on the taker''s device); the kind, content and readability rules are ReadQuizPaper''s.'
+      x-permission: artifacts.get
+      x-authorization: owner, or space members when audience is SPACE
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+        - $ref: '#/components/parameters/PathArtifact'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GradeQuizRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GradeQuizResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -7277,6 +7881,33 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+  /api/v1/workspaces/{workspace}/artifacts/{artifact}:readQuizPaper:
+    get:
+      tags:
+        - Assistant
+      operationId: ReadQuizPaper
+      summary: Read a quiz's paper without its answer key.
+      description: 'Returns the current revision of a QUIZ as its takers get it before they submit: each question''s number, topic, text and four options in the order the paper prints them, and whether it rests on a source passage. Never its answer, explanation or source link: GradeQuiz returns those for the questions submitted. The response names the revision it is, which GradeQuiz must name back: answers given on a revision that is no longer current are never graded. Another kind, an artifact without content yet, or a quiz whose text is not in the canonical quiz form (api_design.md "Artifact", Quiz) is 400 FAILED_PRECONDITION. Readability is re-checked on every read: a quiz with a source the caller cannot read now is 403 PERMISSION_DENIED, as for GetArtifact `alt=media`. Nothing about an attempt is stored: answers, flags and time stay on the taker''s device.'
+      x-permission: artifacts.get
+      x-authorization: owner, or space members when audience is SPACE
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+        - $ref: '#/components/parameters/PathArtifact'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuizPaper'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/v1/workspaces/{workspace}/artifacts/{artifact}:revise:
     post:
       tags:
@@ -7289,6 +7920,7 @@ paths:
       parameters:
         - $ref: '#/components/parameters/Workspace'
         - $ref: '#/components/parameters/PathArtifact'
+        - $ref: '#/components/parameters/RequestId'
       requestBody:
         required: true
         content:
@@ -7358,7 +7990,7 @@ paths:
         - Assistant
       operationId: CreateConversation
       summary: Create a conversation.
-      description: 'Creates an owner-private conversation owned by the caller. The client may choose the ID with `conversationId`; an existing ID is ALREADY_EXISTS (409). Malformed scope references, or `scope.collections` entries that are not COLLECTION items, are 400 INVALID_ARGUMENT. `scope` entries the caller cannot read are 403 PERMISSION_DENIED. Every `scope.collections` entry must be readable by the caller. "Readable" means the Item visibility rule: the item is ACTIVE, every ancestor is ACTIVE, the caller holds `items.get` on its governing collection, and it is PUBLISHED or the caller holds `items.update` there. The contribution-reviewer exception does not apply: a reviewer cannot use a candidate draft they may only review.'
+      description: 'Creates an owner-private conversation owned by the caller. The client may choose the ID with `conversationId`; an existing ID is ALREADY_EXISTS (409). Malformed scope references, `scope.collections` entries that are not COLLECTION items, or `scope.documents` entries that are not DOCUMENT items, are 400 INVALID_ARGUMENT. `scope` entries the caller cannot read are 403 PERMISSION_DENIED. Every `scope.collections` and `scope.documents` entry must be readable by the caller. "Readable" means the Item visibility rule: the item is ACTIVE, every ancestor is ACTIVE, the caller holds `items.get` on its governing collection, and it is PUBLISHED or the caller holds `items.update` there. The contribution-reviewer exception does not apply: a reviewer cannot use a candidate draft they may only review.'
       x-permission: conversations.create
       x-authorization: any workspace member; the caller becomes owner
       parameters:
@@ -7394,7 +8026,7 @@ paths:
         - Assistant
       operationId: ListConversations
       summary: List the caller's conversations.
-      description: "Lists conversations owned by the caller. Soft-deleted ones are hidden unless `showDeleted=true`. `filter` accepts `name` (batch read: `name = \"workspaces/w/conversations/a\" OR name = …`; conversations not listed for the caller are simply absent), `pinned`, `displayName`, `lastMessageTime`; `orderBy` accepts `lastMessageTime`, `createTime`, `updateTime` (default `lastMessageTime desc`)."
+      description: "Lists conversations owned by the caller. Soft-deleted ones are hidden unless `showDeleted=true`. `filter` accepts `name` (batch read: `name = \"workspaces/w/conversations/a\" OR name = …`; conversations not listed for the caller are simply absent), `pinned`, `mode`, `displayName`, `lastMessageTime`; `orderBy` accepts `lastMessageTime`, `createTime`, `updateTime` (default `lastMessageTime desc`)."
       x-permission: conversations.list
       x-authorization: lists only the caller's own conversations
       parameters:
@@ -7425,9 +8057,9 @@ paths:
         - Assistant
       operationId: GetConversation
       summary: Get a conversation.
-      description: Returns the conversation, including soft-deleted ones for its owner. A reader a live SHARE targeting it resolves for gets it read-only, without `lastAnswerSnippet`; a deleted conversation is 404 to them. Anyone else gets PERMISSION_DENIED (403).
+      description: Returns the conversation, including a soft-deleted one. Anyone but its owner gets PERMISSION_DENIED (403); others read it only through a link the owner made (ReadSharedContent).
       x-permission: conversations.get
-      x-authorization: owner, or a reader a live SHARE targeting the conversation resolves for (read-only)
+      x-authorization: owner
       parameters:
         - $ref: '#/components/parameters/Workspace'
         - $ref: '#/components/parameters/PathConversation'
@@ -7449,7 +8081,7 @@ paths:
         - Assistant
       operationId: UpdateConversation
       summary: Update a conversation.
-      description: 'Updates `displayName`, `pinned` and `scope`; other mask paths are INVALID_ARGUMENT (400). `scope.collections` entries that are not COLLECTION items are 400 INVALID_ARGUMENT. `scope` entries the caller cannot read are 403 PERMISSION_DENIED. Every `scope.collections` entry must be readable by the caller. "Readable" means the Item visibility rule: the item is ACTIVE, every ancestor is ACTIVE, the caller holds `items.get` on its governing collection, and it is PUBLISHED or the caller holds `items.update` there. The contribution-reviewer exception does not apply: a reviewer cannot use a candidate draft they may only review. A deleted conversation is 400 FAILED_PRECONDITION with reason CONVERSATION_DELETED.'
+      description: 'Updates `displayName`, `pinned` and `scope`; other mask paths are INVALID_ARGUMENT (400). `scope.collections` entries that are not COLLECTION items and `scope.documents` entries that are not DOCUMENT items are 400 INVALID_ARGUMENT. `scope` entries the caller cannot read are 403 PERMISSION_DENIED. Every `scope.collections` and `scope.documents` entry must be readable by the caller. "Readable" means the Item visibility rule: the item is ACTIVE, every ancestor is ACTIVE, the caller holds `items.get` on its governing collection, and it is PUBLISHED or the caller holds `items.update` there. The contribution-reviewer exception does not apply: a reviewer cannot use a candidate draft they may only review. A deleted conversation is 400 FAILED_PRECONDITION with reason CONVERSATION_DELETED.'
       x-permission: conversations.update
       x-authorization: owner (conversations are owner-private)
       parameters:
@@ -7507,9 +8139,9 @@ paths:
         - Assistant
       operationId: ListMessages
       summary: List messages of a conversation.
-      description: "Lists turns in conversation order (default `createTime asc`). `filter` accepts `role`, `state`, `citations.item:` (`citations.item:\"workspaces/w/items/i\"`: turns citing that live item). A shared reader gets every turn re-filtered for them on each read: a turn citing an item they cannot read now has `available: false` and no text, citations or artifacts; citations they cannot open are unavailable; `feedback` is never shown to them."
+      description: "Lists turns in conversation order (default `createTime asc`). `filter` accepts `role`, `state`, `citations.item:` (`citations.item:\"workspaces/w/items/i\"`: turns citing that live item). Citations the owner can no longer open are unavailable."
       x-permission: messages.list
-      x-authorization: owner, or a reader a live SHARE targeting the conversation resolves for (read-only)
+      x-authorization: owner
       parameters:
         - $ref: '#/components/parameters/Workspace'
         - $ref: '#/components/parameters/PathConversation'
@@ -7538,9 +8170,9 @@ paths:
         - Assistant
       operationId: GetMessage
       summary: Get a message.
-      description: Returns one turn. A shared reader gets it re-filtered (see ListMessages).
+      description: Returns one turn.
       x-permission: messages.get
-      x-authorization: owner, or a reader a live SHARE targeting the conversation resolves for (read-only)
+      x-authorization: owner
       parameters:
         - $ref: '#/components/parameters/Workspace'
         - $ref: '#/components/parameters/PathConversation'
@@ -7628,6 +8260,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /api/v1/workspaces/{workspace}/conversations/{conversation}:undelete:
     post:
       tags:
@@ -9411,6 +10045,42 @@ paths:
           $ref: '#/components/responses/PermissionDenied'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/v1/operations/{operation}:watch:
+    get:
+      tags:
+        - Operations
+      operationId: WatchOperation
+      summary: Stream an operation's live activity.
+      description: "Streams the steps of a running operation as Server-Sent Events, the same transport as ConverseConversation: bearer header (use `fetch` plus the SSE parser, not EventSource), frames `id: <sequence>` (1-based, per connection), `event: <name>`, `data: <JSON>`, and a `: ping` comment every 15 s. Events:\n- `operation.step` — data: `OperationStep`. The same `name` may be sent again with a newer `state`/`count`/`items`/`endTime`; the client replaces the step by `name`, order = first appearance.\n- `operation.progress` — data: `{\"progressPercent\": 0..100}` (the typed metadata's `progressPercent`).\n- `operation.done` — data: the final `Operation` (`done: true`, with `response` or `error`). The stream closes after it.\nOn connect the server first replays every step recorded so far (in order, latest state of each step), then streams live. A done operation sends only `operation.done` and closes. An operation that is not running in this process (the API restarted) is settled as UNAVAILABLE by the Operation rule and sends `operation.done` with that error. Steps are kept in memory while the operation runs in this process and for 60 s after it is done; they are not persisted. Operations started by others → 403; unknown → 404."
+      x-permission: none
+      x-authorization: own (the caller started the operation)
+      parameters:
+        - $ref: '#/components/parameters/PathOperation'
+      responses:
+        '200':
+          description: SSE stream of operation events.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: Server-Sent Events stream (`operation.step`, `operation.progress`, `operation.done`).
+              x-event-data:
+                operation.step:
+                  $ref: '#/components/schemas/OperationStep'
+                operation.progress:
+                  type: object
+                  properties:
+                    progressPercent:
+                      type: integer
+                      format: int32
+                operation.done:
+                  $ref: '#/components/schemas/Operation'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
 components:
   securitySchemes:
     bearerAuth:
@@ -9615,6 +10285,31 @@ components:
       in: path
       required: true
       description: Workspace ID, or `-` to read across all workspaces (platform only, AIP-159).
+      schema:
+        type: string
+    Sample:
+      name: sample
+      in: path
+      required: true
+      description: Sample ID.
+      schema:
+        type: string
+    SampleFile:
+      name: file
+      in: query
+      required: true
+      description: Which file.
+      schema:
+        type: string
+        enum:
+          - SOURCE
+          - REPORT_PDF
+          - REPORT_DOCX
+    AiProvider:
+      name: aiProvider
+      in: path
+      required: true
+      description: AI provider ID.
       schema:
         type: string
     WorkspaceUsageWindow:
@@ -10807,6 +11502,70 @@ components:
             $ref: '#/components/schemas/Operation'
         nextPageToken:
           type: string
+    OperationStep:
+      type: object
+      additionalProperties: false
+      description: "One action of a running operation, streamed by WatchOperation as `operation.step`. Output only. The server sends no free-text label: clients label a step from `kind` + `subject` + `count` with a vocabulary shared by chat and Work (api_design.md \"Operations\", WatchOperation). The same step is re-sent when its `state`, `count`, `items` or `endTime` change; clients replace it by `name`."
+      properties:
+        name:
+          type: string
+          readOnly: true
+          description: operations/{operation}/steps/{step}; `step` is a short per-operation sequence (`1`, `2`, …). Order of first appearance is the display order.
+        kind:
+          type: string
+          readOnly: true
+          enum:
+            - READ
+            - SEARCH
+            - OUTLINE
+            - WRITE
+            - CHECK
+            - SAVE
+          description: READ a source document; SEARCH the library for a topic; OUTLINE (plan the document); WRITE (text, a chapter, questions, cells); CHECK (solve each question again); SAVE (store the result).
+        state:
+          type: string
+          readOnly: true
+          enum:
+            - RUNNING
+            - DONE
+            - FAILED
+          description: A step that raises is FAILED before the operation fails; cancelling marks the running step FAILED and the operation CANCELLED.
+        subject:
+          type: string
+          readOnly: true
+          description: Optional; what the step is about — the document title (READ), the topic (SEARCH), the chapter or section title, `Question N`, `Summary`, `References` (WRITE). Absent when the step is about the whole artifact.
+        count:
+          allOf:
+            - $ref: '#/components/schemas/OperationStepCount'
+          readOnly: true
+          description: Optional progress inside the step (questions written over requested, questions solved over written, cells done over total).
+        items:
+          type: array
+          readOnly: true
+          items:
+            type: string
+          description: Optional; documents read (READ) or found (SEARCH) as `workspaces/{workspace}/items/{item}`, only those the caller can read.
+        startTime:
+          type: string
+          format: date-time
+          readOnly: true
+        endTime:
+          type: string
+          format: date-time
+          readOnly: true
+          description: Set once `state` is not RUNNING.
+    OperationStepCount:
+      type: object
+      additionalProperties: false
+      properties:
+        done:
+          type: integer
+          format: int32
+          readOnly: true
+        total:
+          type: integer
+          format: int32
+          readOnly: true
     CancelOperationRequest:
       type: object
       additionalProperties: false
@@ -11155,6 +11914,738 @@ components:
           format: int64
           description: DOCUMENT items processed by ingestion in the window.
       additionalProperties: false
+    AiUsageCount:
+      type: object
+      additionalProperties: false
+      description: 'AI use, summed from the usage the provider returned with each response.'
+      properties:
+        requestCount:
+          type: string
+          format: int64
+          readOnly: true
+          description: 'Requests answered.'
+        inputTokenCount:
+          type: string
+          format: int64
+          readOnly: true
+          description: 'Input tokens, cached ones included.'
+        cachedInputTokenCount:
+          type: string
+          format: int64
+          readOnly: true
+          description: 'Input tokens the provider read from its cache.'
+        outputTokenCount:
+          type: string
+          format: int64
+          readOnly: true
+          description: 'Output tokens, reasoning included.'
+        totalTokenCount:
+          type: string
+          format: int64
+          readOnly: true
+          description: 'Input and output tokens: what limits count.'
+        costUsd:
+          type: number
+          format: double
+          readOnly: true
+          description: 'What the provider charged, where it says so in its response (OpenRouter); omitted otherwise. OpenAI reports cost only for the whole organization (AiProvider.spend).'
+    AiDailyUsage:
+      type: object
+      additionalProperties: false
+      description: 'AI use on one day (UTC).'
+      properties:
+        date:
+          type: string
+          format: date
+          readOnly: true
+          description: 'Day.'
+        usage:
+          $ref: '#/components/schemas/AiUsageCount'
+        purposeUsages:
+          type: array
+          readOnly: true
+          items:
+            $ref: '#/components/schemas/AiPurposeUsage'
+          description: 'The same day split by purpose, in the order CHAT, QUIZ, REPORT, SEARCH, DOCUMENT_PROCESSING, OTHER; purposes without use are left out.'
+    AiPurposeUsage:
+      type: object
+      additionalProperties: false
+      description: 'AI use for one purpose.'
+      properties:
+        purpose:
+          type: string
+          enum:
+            - CHAT
+            - QUIZ
+            - REPORT
+            - SEARCH
+            - DOCUMENT_PROCESSING
+            - OTHER
+          readOnly: true
+          description: 'What the calls were for. SEARCH: reading the question for retrieval and ranking; DOCUMENT_PROCESSING: reading, classifying and embedding documents.'
+        countsTowardLimit:
+          type: boolean
+          readOnly: true
+          description: 'Counted against limits: CHAT, QUIZ, REPORT and SEARCH are; DOCUMENT_PROCESSING and OTHER are shown only.'
+        usage:
+          $ref: '#/components/schemas/AiUsageCount'
+    AiModelUsage:
+      type: object
+      additionalProperties: false
+      description: 'AI use of one model.'
+      properties:
+        aiProvider:
+          type: string
+          readOnly: true
+          description: '`aiProviders/{aiProvider}`.'
+        model:
+          type: string
+          readOnly: true
+          description: 'Model as the provider names it.'
+        usage:
+          $ref: '#/components/schemas/AiUsageCount'
+    WorkspaceAiQuota:
+      type: object
+      additionalProperties: false
+      description: 'AI use and limits of a workspace this month (singleton).'
+      properties:
+        name:
+          type: string
+          readOnly: true
+          description: '`workspaces/{workspace}/aiQuota`.'
+        monthlyTokenLimit:
+          type: string
+          format: int64
+          description: 'Tokens the workspace may use a month; unset = no limit. Set by the platform.'
+        memberMonthlyTokenLimit:
+          type: string
+          format: int64
+          description: 'Tokens each member may use a month unless they have their own limit; unset = no limit.'
+        usedTokenCount:
+          type: string
+          format: int64
+          readOnly: true
+          description: 'Tokens counted against the limit this month.'
+        state:
+          type: string
+          enum:
+            - OK
+            - NEAR_LIMIT
+            - LIMIT_REACHED
+          readOnly: true
+          description: 'OK, NEAR_LIMIT from 80 % of `monthlyTokenLimit`, LIMIT_REACHED at it (the assistant stops for everyone until `resetTime` or a higher limit).'
+        startTime:
+          type: string
+          format: date-time
+          readOnly: true
+          description: 'Start of the quota month.'
+        resetTime:
+          type: string
+          format: date-time
+          readOnly: true
+          description: 'When counting starts again.'
+        limitedMemberCount:
+          type: integer
+          format: int32
+          readOnly: true
+          description: 'Active members who reached their own limit.'
+        dailyUsages:
+          type: array
+          readOnly: true
+          items:
+            $ref: '#/components/schemas/AiDailyUsage'
+          description: 'Every day of the month so far, oldest first; only use that counts toward the limit.'
+        purposeUsages:
+          type: array
+          readOnly: true
+          items:
+            $ref: '#/components/schemas/AiPurposeUsage'
+          description: 'Most used first.'
+        modelUsages:
+          type: array
+          readOnly: true
+          items:
+            $ref: '#/components/schemas/AiModelUsage'
+          description: 'Most used first.'
+    MemberAiQuota:
+      type: object
+      additionalProperties: false
+      description: 'A member''s AI use and limit this month (singleton).'
+      properties:
+        name:
+          type: string
+          readOnly: true
+          description: '`workspaces/{workspace}/members/{member}/aiQuota`.'
+        member:
+          type: string
+          readOnly: true
+          description: '`workspaces/{workspace}/members/{member}`.'
+        displayName:
+          type: string
+          readOnly: true
+          description: 'From the member.'
+        email:
+          type: string
+          readOnly: true
+          description: 'From the member; only in BrowseMemberAiQuotas.'
+        monthlyTokenLimit:
+          type: string
+          format: int64
+          description: 'Their own limit; unset = the workspace''s `memberMonthlyTokenLimit`.'
+        effectiveMonthlyTokenLimit:
+          type: string
+          format: int64
+          readOnly: true
+          description: 'The limit that applies to them; unset = none.'
+        usedTokenCount:
+          type: string
+          format: int64
+          readOnly: true
+          description: 'Tokens they used this month.'
+        usedPercent:
+          type: integer
+          format: int32
+          readOnly: true
+          description: 'Used share of the limit nearest to being reached (their own or the workspace''s), 0-100; unset without any limit.'
+        state:
+          type: string
+          enum:
+            - OK
+            - NEAR_LIMIT
+            - LIMIT_REACHED
+          readOnly: true
+          description: 'Whether they can still use the assistant. LIMIT_REACHED: requests answer RESOURCE_EXHAUSTED (429) reason AI_LIMIT_REACHED.'
+        limitScope:
+          type: string
+          enum:
+            - MEMBER
+            - WORKSPACE
+          readOnly: true
+          description: 'Whose limit `state` and `usedPercent` speak of; unset without any limit.'
+        resetTime:
+          type: string
+          format: date-time
+          readOnly: true
+          description: 'When counting starts again.'
+        lastUseTime:
+          type: string
+          format: date-time
+          readOnly: true
+          description: 'Last counted use this month; day precision.'
+    ListMemberAiQuotasResponse:
+      type: object
+      additionalProperties: false
+      description: 'Members with their AI use.'
+      properties:
+        memberAiQuotas:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemberAiQuota'
+        nextPageToken:
+          type: string
+          description: 'Token for the next page; empty when there are no more results.'
+        totalSize:
+          type: integer
+          format: int32
+          description: 'Members matching.'
+    WorkspaceAiUsage:
+      type: object
+      additionalProperties: false
+      description: 'AI use of one workspace.'
+      properties:
+        workspace:
+          type: string
+          readOnly: true
+          description: 'Workspace name `workspaces/{workspace}`.'
+        displayName:
+          type: string
+          readOnly: true
+          description: 'From the workspace.'
+        usedTokenCount:
+          type: string
+          format: int64
+          readOnly: true
+          description: 'Tokens counted against its limit.'
+        monthlyTokenLimit:
+          type: string
+          format: int64
+          readOnly: true
+          description: 'Unset = no limit.'
+        state:
+          type: string
+          enum:
+            - OK
+            - NEAR_LIMIT
+            - LIMIT_REACHED
+          readOnly: true
+          description: 'As WorkspaceAiQuota.state.'
+        usage:
+          $ref: '#/components/schemas/AiUsageCount'
+    SummarizeAiUsageResponse:
+      type: object
+      additionalProperties: false
+      description: 'AI use of the platform this month.'
+      properties:
+        startTime:
+          type: string
+          format: date-time
+          readOnly: true
+          description: 'Start of the quota month (UTC).'
+        resetTime:
+          type: string
+          format: date-time
+          readOnly: true
+          description: 'When counting starts again.'
+        total:
+          $ref: '#/components/schemas/AiUsageCount'
+        dailyUsages:
+          type: array
+          readOnly: true
+          items:
+            $ref: '#/components/schemas/AiDailyUsage'
+          description: 'Every day of the month so far, oldest first; all use.'
+        workspaceUsages:
+          type: array
+          readOnly: true
+          items:
+            $ref: '#/components/schemas/WorkspaceAiUsage'
+          description: 'Every active workspace, most used first.'
+        purposeUsages:
+          type: array
+          readOnly: true
+          items:
+            $ref: '#/components/schemas/AiPurposeUsage'
+          description: 'Most used first.'
+        modelUsages:
+          type: array
+          readOnly: true
+          items:
+            $ref: '#/components/schemas/AiModelUsage'
+          description: 'Most used first.'
+    AiProvider:
+      type: object
+      additionalProperties: false
+      description: 'An AI provider this deployment calls (`aiProviders/{aiProvider}`), as its own API reports it.'
+      properties:
+        name:
+          type: string
+          readOnly: true
+          description: '`aiProviders/openai`, `aiProviders/openrouter`, `aiProviders/opencode`.'
+        displayName:
+          type: string
+          readOnly: true
+          description: 'Provider name.'
+        models:
+          type: array
+          readOnly: true
+          items:
+            $ref: '#/components/schemas/AiProviderModel'
+          description: 'What this deployment uses it for.'
+        state:
+          type: string
+          enum:
+            - ACTIVE
+            - NEAR_LIMIT
+            - LIMIT_REACHED
+            - KEY_REJECTED
+            - UNREACHABLE
+          readOnly: true
+          description: 'ACTIVE; NEAR_LIMIT: under 20 % of its limit or credit left; LIMIT_REACHED: calls are refused until the limit or credit is raised; KEY_REJECTED: the key is invalid; UNREACHABLE: the provider did not answer.'
+        spend:
+          $ref: '#/components/schemas/AiProviderSpend'
+        limit:
+          $ref: '#/components/schemas/AiProviderLimit'
+        credit:
+          $ref: '#/components/schemas/AiProviderCredit'
+        reportingState:
+          type: string
+          enum:
+            - AVAILABLE
+            - ACCESS_MISSING
+            - UNSUPPORTED
+          readOnly: true
+          description: 'Whether the provider''s API tells its numbers: AVAILABLE; ACCESS_MISSING: the key may not read them (`accessSetting` names the deployment variable to set); UNSUPPORTED: the provider publishes none.'
+        accessSetting:
+          type: string
+          readOnly: true
+          description: 'Deployment variable that takes a key allowed to read usage; set while ACCESS_MISSING.'
+        consoleUri:
+          type: string
+          format: uri
+          readOnly: true
+          description: 'The provider''s own billing page.'
+        checkTime:
+          type: string
+          format: date-time
+          readOnly: true
+          description: 'When the provider was asked.'
+    AiProviderModel:
+      type: object
+      additionalProperties: false
+      description: 'A model used from a provider.'
+      properties:
+        purpose:
+          type: string
+          enum:
+            - CHAT
+            - DOCUMENT_CONTEXT
+            - DOCUMENT_VISION
+            - EMBEDDING
+            - RERANKING
+          readOnly: true
+          description: 'What for.'
+        model:
+          type: string
+          readOnly: true
+          description: 'Configured model.'
+        setting:
+          type: string
+          readOnly: true
+          description: 'Deployment variable that names it.'
+    AiProviderSpend:
+      type: object
+      additionalProperties: false
+      description: 'Money spent with the provider, in USD (UTC periods). Omitted fields are not reported.'
+      properties:
+        dayUsd:
+          type: number
+          format: double
+          readOnly: true
+          description: 'Today.'
+        weekUsd:
+          type: number
+          format: double
+          readOnly: true
+          description: 'This week, from Monday.'
+        monthUsd:
+          type: number
+          format: double
+          readOnly: true
+          description: 'This calendar month.'
+        scope:
+          type: string
+          enum:
+            - KEY
+            - ORGANIZATION
+          readOnly: true
+          description: 'What the numbers cover: the API KEY, or the provider''s whole ORGANIZATION.'
+    AiProviderLimit:
+      type: object
+      additionalProperties: false
+      description: 'The spending limit the provider enforces first.'
+      properties:
+        amountUsd:
+          type: number
+          format: double
+          readOnly: true
+          description: 'Limit.'
+        remainingUsd:
+          type: number
+          format: double
+          readOnly: true
+          description: 'Left before calls are refused; never below 0.'
+        period:
+          type: string
+          enum:
+            - DAY
+            - WEEK
+            - MONTH
+            - TOTAL
+          readOnly: true
+          description: 'How often it starts again; TOTAL never does.'
+        resetTime:
+          type: string
+          format: date-time
+          readOnly: true
+          description: 'When it starts again.'
+    AiProviderCredit:
+      type: object
+      additionalProperties: false
+      description: 'Prepaid credit.'
+      properties:
+        purchasedUsd:
+          type: number
+          format: double
+          readOnly: true
+          description: 'Bought in total.'
+        remainingUsd:
+          type: number
+          format: double
+          readOnly: true
+          description: 'Left.'
+    ListAiProvidersResponse:
+      type: object
+      additionalProperties: false
+      description: 'AI providers.'
+      properties:
+        aiProviders:
+          type: array
+          items:
+            $ref: '#/components/schemas/AiProvider'
+        nextPageToken:
+          type: string
+          description: 'Always empty: one page.'
+    RefreshAiProviderRequest:
+      type: object
+      additionalProperties: false
+      description: 'Empty.'
+      properties: {}
+    Sample:
+      type: object
+      additionalProperties: false
+      description: 'A finished example shipped with BoMesh (`samples/{sample}`): fictional content, read-only.'
+      properties:
+        name:
+          type: string
+          readOnly: true
+          description: '`samples/{sample}`.'
+        displayName:
+          type: string
+          readOnly: true
+          description: 'Title.'
+        description:
+          type: string
+          readOnly: true
+          description: 'What it shows, one line.'
+        kind:
+          type: string
+          enum:
+            - ANSWER
+            - QUIZ
+            - REPORT
+          readOnly: true
+          description: 'What was made.'
+        mode:
+          type: string
+          readOnly: true
+          description: 'Assistant mode it is made in (WorkspaceAssistant.modes[].key).'
+        template:
+          type: string
+          readOnly: true
+          description: 'Artifact template it follows (`{key}` of ArtifactTemplate), where one does.'
+        prompt:
+          type: string
+          readOnly: true
+          description: 'The request that makes it, ready to send with the source attached.'
+        featured:
+          type: boolean
+          readOnly: true
+          description: 'Shown on New chat before anything else.'
+        source:
+          $ref: '#/components/schemas/SampleDocument'
+        outline:
+          $ref: '#/components/schemas/SampleOutline'
+        preview:
+          $ref: '#/components/schemas/SamplePreview'
+        answer:
+          $ref: '#/components/schemas/SampleAnswer'
+        quiz:
+          $ref: '#/components/schemas/SampleQuiz'
+        report:
+          $ref: '#/components/schemas/SampleReport'
+    SampleDocument:
+      type: object
+      additionalProperties: false
+      description: 'The document a sample is made from; ReadSampleFile returns it (PDF).'
+      properties:
+        displayName:
+          type: string
+          readOnly: true
+          description: 'Title.'
+        fileName:
+          type: string
+          readOnly: true
+          description: 'File name.'
+        pageCount:
+          type: integer
+          format: int32
+          readOnly: true
+          description: 'Pages.'
+    SampleOutline:
+      type: object
+      additionalProperties: false
+      description: 'What a card says of the result.'
+      properties:
+        questionCount:
+          type: integer
+          format: int32
+          readOnly: true
+          description: 'QUIZ.'
+        difficulty:
+          type: string
+          enum:
+            - EASY
+            - BALANCED
+            - HARD
+          readOnly: true
+          description: 'QUIZ.'
+        timeLimitMinutes:
+          type: integer
+          format: int32
+          readOnly: true
+          description: 'QUIZ taken as a mock exam.'
+        chapterCount:
+          type: integer
+          format: int32
+          readOnly: true
+          description: 'REPORT.'
+        pageCount:
+          type: integer
+          format: int32
+          readOnly: true
+          description: 'REPORT.'
+    SamplePreview:
+      type: object
+      additionalProperties: false
+      description: 'Enough of the result to show it before it is opened: the first question of a quiz, or a question and the opening of its answer.'
+      properties:
+        question:
+          $ref: '#/components/schemas/SampleQuestion'
+        prompt:
+          type: string
+          readOnly: true
+          description: 'ANSWER: the question asked.'
+        text:
+          type: string
+          readOnly: true
+          description: 'ANSWER: the opening of the answer, plain text. REPORT: chapter titles, one per line.'
+        location:
+          type: string
+          readOnly: true
+          description: 'Where in the source it comes from.'
+    SampleAnswer:
+      type: object
+      additionalProperties: false
+      description: 'A grounded answer.'
+      properties:
+        text:
+          type: string
+          readOnly: true
+          description: 'Markdown; `[n]` markers name `citations[].number`.'
+        citations:
+          type: array
+          readOnly: true
+          items:
+            $ref: '#/components/schemas/SampleCitation'
+          description: 'In order of number.'
+    SampleQuiz:
+      type: object
+      additionalProperties: false
+      description: 'A quiz with its key.'
+      properties:
+        questions:
+          type: array
+          readOnly: true
+          items:
+            $ref: '#/components/schemas/SampleQuestion'
+          description: 'In order.'
+    SampleQuestion:
+      type: object
+      additionalProperties: false
+      description: 'A multiple-choice question with its answer.'
+      properties:
+        topic:
+          type: string
+          readOnly: true
+          description: 'Topic.'
+        question:
+          type: string
+          readOnly: true
+          description: 'Question.'
+        options:
+          type: array
+          readOnly: true
+          items:
+            type: string
+          description: 'Four options.'
+        correctOption:
+          type: integer
+          format: int32
+          readOnly: true
+          description: 'Index in `options`.'
+        explanation:
+          type: string
+          readOnly: true
+          description: 'Why.'
+        citation:
+          $ref: '#/components/schemas/SampleCitation'
+    SampleReport:
+      type: object
+      additionalProperties: false
+      description: 'A finished report; ReadSampleFile returns its pages.'
+      properties:
+        text:
+          type: string
+          readOnly: true
+          description: 'The report as Markdown (the text of a DRAFT artifact).'
+        citations:
+          type: array
+          readOnly: true
+          items:
+            $ref: '#/components/schemas/SampleCitation'
+          description: 'Passages it rests on.'
+    SampleCitation:
+      type: object
+      additionalProperties: false
+      description: 'A passage of the source document.'
+      properties:
+        number:
+          type: integer
+          format: int32
+          readOnly: true
+          description: 'Marker number.'
+        quote:
+          type: string
+          readOnly: true
+          description: 'Words of the source.'
+        location:
+          type: string
+          readOnly: true
+          description: 'Page and section.'
+        highlights:
+          type: array
+          readOnly: true
+          items:
+            $ref: '#/components/schemas/Highlight'
+          description: 'Where it is on the source''s pages.'
+    ListSamplesResponse:
+      type: object
+      additionalProperties: false
+      description: 'Samples, featured ones first.'
+      properties:
+        samples:
+          type: array
+          items:
+            $ref: '#/components/schemas/Sample'
+        nextPageToken:
+          type: string
+          description: 'Token for the next page; empty when there are no more results.'
+    CopySampleRequest:
+      type: object
+      additionalProperties: false
+      description: 'Which sample to copy.'
+      required:
+        - sample
+      properties:
+        sample:
+          type: string
+          description: '`samples/{sample}`.'
+        includeResult:
+          type: boolean
+          description: 'Copy the finished quiz or report too.'
+    CopySampleResponse:
+      type: object
+      additionalProperties: false
+      description: 'The caller''s copies.'
+      properties:
+        sourceItem:
+          type: string
+          readOnly: true
+          description: 'The source document (`workspaces/{workspace}/items/{item}`).'
+        artifact:
+          type: string
+          readOnly: true
+          description: 'The result (`workspaces/{workspace}/artifacts/{artifact}`); with `includeResult` only.'
     WorkspaceExportMetadata:
       type: object
       description: Operation metadata for export operations.
@@ -11363,6 +12854,7 @@ components:
           additionalProperties: false
         welcomeMessage:
           type: string
+          description: Unset until the workspace writes one; the client then greets in the reader's language.
         starterPrompts:
           type: array
           description: At most 3 per role.
@@ -11379,6 +12871,55 @@ components:
                   type: string
                   description: Role name.
             additionalProperties: false
+        modes:
+          type: array
+          readOnly: true
+          description: 'Output only. The assistant modes the workspace offers now, in order (Ask first): every module a mode requires is on and, for a mode with templates, the workflow of their kind (`quiz`, `draft`) is on. New chat shows one tab per entry and creates the conversation with its `key` (Conversation.mode). A visitor gets the same list; starting a conversation asks them to sign in.'
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              key:
+                type: string
+                pattern: '^[a-z][a-z0-9-]{0,62}$'
+                description: The value of Conversation.mode.
+              title:
+                type: string
+                description: Tab label, shown verbatim.
+              description:
+                type: string
+                description: What the mode is for, shown verbatim.
+              placeholder:
+                type: string
+                description: Composer hint, shown verbatim.
+              templateKind:
+                type: string
+                enum:
+                  - DRAFT
+                  - QUIZ
+                description: 'Absent when the mode has no templates: the kind whose ListArtifactTemplates entries are its starters.'
+              examples:
+                type: array
+                maxItems: 6
+                description: 'Example questions of a mode without templates, shown verbatim under the composer unless the workspace has starter prompts for the caller. Pressing one fills the composer. Absent when the mode has none.'
+                items:
+                  type: object
+                  additionalProperties: false
+                  properties:
+                    title:
+                      type: string
+                      description: What the question does, a few words.
+                    prompt:
+                      type: string
+                      description: The whole question.
+                    icon:
+                      type: string
+                      pattern: '^[a-z][a-z0-9-]{0,62}$'
+                      description: Icon name; a client without it shows its own.
+                    tone:
+                      type: string
+                      pattern: '^[a-z][a-z0-9-]{0,62}$'
+                      description: Colour name; a client without it picks one.
         etag:
           type: string
           description: Concurrency token.
@@ -13696,7 +15237,7 @@ components:
     Share:
       type: object
       additionalProperties: false
-      description: "A URL handed to people (`database_architecture.md` \"Resource shares\"). A SHARE points at a document, collection, space or conversation. Of an item or a space it grants nothing: it opens only for signed-in people in its audience who can already read the target; of a conversation it lets its audience read the live conversation. An INVITE grants `role` at its target (the workspace, a space or a collection) to whoever accepts it."
+      description: "A URL handed to people (`database_architecture.md` \"Resource shares\"). A SHARE of an item or a space grants nothing: it opens only for signed-in people in its audience who can already read the target. A SHARE of a conversation or an artifact is a link anyone, or the people invited by email, can read without joining the workspace; it shows the content as it was when it was shared, without what rests on restricted documents. An INVITE grants `role` at its target (the workspace, a space or a collection) to whoever accepts it."
       required:
         - kind
         - target
@@ -13713,7 +15254,7 @@ components:
           description: Immutable.
         target:
           type: string
-          description: 'Resource name; immutable. SHARE: `workspaces/{workspace}/items/{item}`, `workspaces/{workspace}/spaces/{space}` or `workspaces/{workspace}/conversations/{conversation}`. INVITE: `workspaces/{workspace}` (the workspace itself), a space, or a COLLECTION item.'
+          description: 'Resource name; immutable. SHARE: `workspaces/{workspace}/items/{item}`, `workspaces/{workspace}/spaces/{space}`, `workspaces/{workspace}/conversations/{conversation}` or `workspaces/{workspace}/artifacts/{artifact}`. INVITE: `workspaces/{workspace}` (the workspace itself), a space, or a COLLECTION item.'
         role:
           type: string
           description: INVITE only, required there; immutable. `roles/{role}` or `workspaces/{workspace}/roles/{role}` of the target's scope.
@@ -13723,17 +15264,26 @@ components:
             - WORKSPACE
             - PEOPLE
             - ANYONE
-          description: 'Who the share resolves for; immutable. SHARE: WORKSPACE (active members; default) or PEOPLE (`recipients`). INVITE: ANYONE signed in (default).'
+            - PUBLIC
+            - INVITED
+          description: 'Who the share resolves for. SHARE of an item or a space: WORKSPACE (active members; default) or PEOPLE (`recipients`); immutable. SHARE of a conversation or an artifact: PUBLIC (anyone with the link, signed in or not) or INVITED (`invitedEmails`); required, and UpdateShare changes one into the other without changing `uri`. INVITE: ANYONE signed in (default).'
         recipients:
           type: array
           items:
             type: string
             description: Member name `workspaces/{workspace}/members/{member}`.
           description: PEOPLE audience only, required there; immutable.
+        invitedEmails:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            format: email
+          description: INVITED audience only, required there. Whoever signs in with one of these email addresses opens the share, member of the workspace or not; compared without letter case. No mail is sent - the sender passes the link on.
         expireTime:
           type: string
           format: date-time
-          description: When the share stops working; unset = never. Must be in the future on create.
+          description: When the share stops working; unset = never. Must be in the future when it is set.
         maxUses:
           type: integer
           format: int32
@@ -13755,7 +15305,12 @@ components:
         uri:
           type: string
           readOnly: true
-          description: 'Web path to open the share. SHARE: `/s/{share}`, always. INVITE: `/s/{token}` with the secret token, set only in the CreateShare response (the server keeps only its hash).'
+          description: 'Web path to open the share. SHARE of an item or a space: `/s/{share}`, always. PUBLIC and INVITED: `/s/{token}`, always, where the token is the share''s ID encrypted with a key only the server holds (it cannot be guessed, reveals nothing and is the only way to open the share). INVITE: `/s/{token}` with the secret token, set only in the CreateShare response (the server keeps only its hash).'
+        contentTime:
+          type: string
+          format: date-time
+          readOnly: true
+          description: PUBLIC and INVITED only. When the share took what it shows (CreateShare, RefreshShare); later messages or versions are not shown.
         creator:
           type: string
           readOnly: true
@@ -13791,7 +15346,7 @@ components:
     ShareResolution:
       type: object
       additionalProperties: false
-      description: What a share does for the signed-in caller (ResolveShare, AcceptShare). Never names a target the caller cannot open, except an invite's target and workspace.
+      description: What a share does for the caller (ResolveShare, AcceptShare). Never names a target the caller cannot open, except an invite's target and workspace.
       properties:
         share:
           type: string
@@ -13806,7 +15361,17 @@ components:
         target:
           type: string
           readOnly: true
-          description: The target's resource name; open it with its Get method when `canOpen`.
+          description: The target's resource name; open it with its Get method when `canOpen` (a PUBLIC or INVITED share is read with ReadSharedContent instead). Unset without a token.
+        audience:
+          type: string
+          enum:
+            - WORKSPACE
+            - PEOPLE
+            - ANYONE
+            - PUBLIC
+            - INVITED
+          readOnly: true
+          description: The share's `audience`. Unset with reason SIGN_IN_REQUIRED.
         targetDisplayName:
           type: string
           readOnly: true
@@ -13822,7 +15387,7 @@ components:
         canOpen:
           type: boolean
           readOnly: true
-          description: The caller can read the target now.
+          description: The caller can open the target now (a PUBLIC or INVITED share is read with ReadSharedContent).
         canAccept:
           type: boolean
           readOnly: true
@@ -13839,8 +15404,137 @@ components:
             - NOT_WORKSPACE_MEMBER
             - MEMBER_SUSPENDED
             - SHARE_CREATOR_NOT_ALLOWED
+            - SIGN_IN_REQUIRED
           readOnly: true
-          description: 'Why `canOpen` (SHARE) or `canAccept` (INVITE) is false: NO_ACCESS = in the audience but cannot read the target (offer Request access); ALREADY_MEMBER = the invite has nothing left to grant.'
+          description: 'Why `canOpen` (SHARE) or `canAccept` (INVITE) is false: SIGN_IN_REQUIRED = the caller sent no token and the share is not PUBLIC (nothing else is told); NO_ACCESS = in the audience but cannot read the target (offer Request access); ALREADY_MEMBER = the invite has nothing left to grant.'
+    SharedContent:
+      type: object
+      additionalProperties: false
+      description: What a PUBLIC or INVITED share shows (ReadSharedContent), as it was when the share last took its content (`contentTime`). It names no resource, links to no document and quotes none; exactly one of `conversation`, `quiz` and `document` is set.
+      properties:
+        displayName:
+          type: string
+          readOnly: true
+          description: The conversation's or the artifact's title.
+        sharedBy:
+          type: string
+          readOnly: true
+          description: Display name of the person who shared it.
+        contentTime:
+          type: string
+          format: date-time
+          readOnly: true
+        own:
+          type: boolean
+          readOnly: true
+          description: The caller made the share; they see exactly what its audience sees.
+        conversation:
+          $ref: '#/components/schemas/SharedConversation'
+        quiz:
+          $ref: '#/components/schemas/SharedQuiz'
+        document:
+          $ref: '#/components/schemas/SharedDocument'
+    SharedConversation:
+      type: object
+      additionalProperties: false
+      properties:
+        messages:
+          type: array
+          readOnly: true
+          items:
+            $ref: '#/components/schemas/SharedMessage'
+          description: Oldest first.
+    SharedMessage:
+      type: object
+      additionalProperties: false
+      properties:
+        role:
+          type: string
+          enum:
+            - USER
+            - ASSISTANT
+          readOnly: true
+        available:
+          type: boolean
+          readOnly: true
+          description: 'Omitted = true. False: the answer rests on a document that may not leave the workspace, so its text and sources are withheld.'
+        text:
+          type: string
+          readOnly: true
+          description: Markdown; `[n]` markers name `sources[].number`. Links into the workspace are printed as their label.
+        sources:
+          type: array
+          readOnly: true
+          items:
+            $ref: '#/components/schemas/SharedSource'
+        files:
+          type: array
+          readOnly: true
+          items:
+            type: string
+          description: Names of the files attached to a question that may be shown.
+    SharedSource:
+      type: object
+      additionalProperties: false
+      properties:
+        number:
+          type: integer
+          format: int32
+          readOnly: true
+        displayName:
+          type: string
+          readOnly: true
+    SharedQuiz:
+      type: object
+      additionalProperties: false
+      properties:
+        questions:
+          type: array
+          readOnly: true
+          items:
+            $ref: '#/components/schemas/SharedQuizQuestion'
+        withheldCount:
+          type: integer
+          format: int32
+          readOnly: true
+          description: Questions withheld because their source may not leave the workspace.
+    SharedQuizQuestion:
+      type: object
+      additionalProperties: false
+      description: A question with its key, so whoever opens the link can practise without an account (nothing is stored).
+      properties:
+        topic:
+          type: string
+          readOnly: true
+        question:
+          type: string
+          readOnly: true
+        options:
+          type: array
+          readOnly: true
+          items:
+            type: string
+        correctOption:
+          type: integer
+          format: int32
+          readOnly: true
+          description: Index in `options`.
+        explanation:
+          type: string
+          readOnly: true
+        sourceDisplayName:
+          type: string
+          readOnly: true
+          description: The document the question rests on; unset for general knowledge.
+    SharedDocument:
+      type: object
+      additionalProperties: false
+      description: A report, draft or study guide; its pages are ReadSharedFile.
+      properties:
+        available:
+          type: boolean
+          readOnly: true
+          description: 'False: one of its sources may no longer leave the workspace, so the whole document is withheld (its text is written from all of them together).'
     Connector:
       type: object
       additionalProperties: false
@@ -14612,6 +16306,10 @@ components:
           description: workspaces/{workspace}/members/{member}
         pinned:
           type: boolean
+        mode:
+          type: string
+          pattern: '^[a-z][a-z0-9-]{0,62}$'
+          description: 'The assistant mode (conversation_loop.md "Assistant modes"): the key of one of `WorkspaceAssistant.modes` (`ask`, `practice`, `report`, …). Set on CreateConversation (default `ask`) and immutable: it fixes the tools, the mode instructions and the preloaded skills of every turn. A key that names no mode is INVALID_ARGUMENT; a mode the workspace does not offer now (its module or its templates'' workflow is off) is FAILED_PRECONDITION `MODE_UNAVAILABLE`, on CreateConversation and on every ConverseConversation of a conversation in it. `mode` in an `updateMask` is INVALID_ARGUMENT.'
         scope:
           $ref: '#/components/schemas/ConversationScope'
         lastMessageTime:
@@ -14662,7 +16360,7 @@ components:
     ConversationScope:
       type: object
       additionalProperties: false
-      description: 'Grounding scope; empty = every item the caller can read. Every entry must be readable by the caller, else 403 PERMISSION_DENIED on Create/UpdateConversation. "Readable" means the Item visibility rule: the item is ACTIVE, every ancestor is ACTIVE, the caller holds `items.get` on its governing collection, and it is PUBLISHED or the caller holds `items.update` there. The contribution-reviewer exception does not apply: a reviewer cannot use a candidate draft they may only review.'
+      description: 'Grounding scope: the union of its entries; empty = every item the caller can read. Every entry must be readable by the caller, else 403 PERMISSION_DENIED on Create/UpdateConversation. "Readable" means the Item visibility rule: the item is ACTIVE, every ancestor is ACTIVE, the caller holds `items.get` on its governing collection, and it is PUBLISHED or the caller holds `items.update` there. The contribution-reviewer exception does not apply: a reviewer cannot use a candidate draft they may only review.'
       properties:
         collections:
           type: array
@@ -14674,6 +16372,11 @@ components:
           items:
             type: string
             description: 'workspaces/{workspace}/spaces/{space}; puts the space''s readable materials (`spaces/{space}/materials`) in scope: COLLECTION materials with their subtrees, DOCUMENT materials as single documents.'
+        documents:
+          type: array
+          items:
+            type: string
+            description: Name of a DOCUMENT item (`workspaces/{workspace}/items/{item}`); that document alone is in scope. A COLLECTION item is 400 INVALID_ARGUMENT.
     ListConversationsResponse:
       type: object
       additionalProperties: false
@@ -14745,6 +16448,7 @@ components:
           items:
             type: string
             description: workspaces/{workspace}/artifacts/{artifact}
+          description: The artifacts the turn made that the caller may open (the owner's, or a SPACE artifact of a space the caller belongs to); others are not named.
         state:
           type: string
           enum:
@@ -14758,10 +16462,6 @@ components:
           type: string
           format: date-time
           readOnly: true
-        available:
-          type: boolean
-          readOnly: true
-          description: Set (false) only for a shared reader when this turn cites a source they cannot read now; then only `name`, `role`, `state` and `createTime` are set.
     MessageFeedback:
       type: object
       additionalProperties: false
@@ -14813,7 +16513,7 @@ components:
     Artifact:
       type: object
       additionalProperties: false
-      description: 'Assistant-made file or Work output. An artifact is its own Assistant resource (`workspaces/{workspace}/artifacts/{artifact}`): its storage row in the items table lives in a hidden per-member system collection that the items API (Get/List/SearchItems, ingestion) never returns. Publishing it into knowledge creates a separate DOCUMENT item (PublishArtifact).'
+      description: 'Assistant-made file or Work output. An artifact is its own Assistant resource (`workspaces/{workspace}/artifacts/{artifact}`): its storage row in the items table lives in a hidden per-member system collection that the items API (Get/List/SearchItems, ingestion) never returns. Its owner also gets a copy in My files (`libraryItem`), a separate DOCUMENT the server keeps current. Publishing it into knowledge creates a separate DOCUMENT item (PublishArtifact).'
       properties:
         name:
           type: string
@@ -14892,10 +16592,184 @@ components:
           type: string
           format: date-time
           readOnly: true
+        libraryItem:
+          type: string
+          readOnly: true
+          description: 'Item name (`workspaces/{workspace}/items/{item}`) of the artifact''s copy in its owner''s My files: an ordinary KNOWLEDGE document of the owner''s PERSONAL collection that the server creates from the first complete revision and keeps current with later ones (the DOCX export of a DRAFT, STUDY_GUIDE or QUIZ, an EVIDENCE_REVIEW''s Markdown, a FILE''s own content). Set only for the owner while the copy is live; omitted before it exists and once the owner deleted it (a deleted copy is never recreated).'
+        outline:
+          allOf:
+            - $ref: '#/components/schemas/ArtifactOutline'
+          readOnly: true
+          description: 'What a list says about the work without opening it: read from the current revision''s text when it is stored. Set for a QUIZ and for a student-report DRAFT; omitted for other work, before the first revision, and while `hiddenSourceCount` is not 0 (its words come from the text, which is withheld then too).'
+        quizDraft:
+          allOf:
+            - $ref: '#/components/schemas/QuizDraft'
+          readOnly: true
+          description: 'The questions of a QUIZ while they are written, each stored as it is finished, so a client that reads the artifact again shows the same questions. FULL view, owner only; omitted once every question asked for is in the stored quiz, and while `hiddenSourceCount` is not 0. With a `revision` it holds only the places whose question never passed the check. Read it again when WatchOperation reports a step.'
         generationInstructions:
           type: string
           writeOnly: true
-          description: 'Input only: instructions for the assistant on CreateArtifact.'
+          description: 'Input only: instructions for the assistant on CreateArtifact, as free text. Some lines of the form `Key: value` are read by the server and every other line is the person''s own words (api_design.md "Artifact", request lines): a QUIZ reads `Questions: N` (1-40), `Difficulty: easy | balanced | hard` and `Focus: …`, and with no `sourceItems` is written about that topic; a DRAFT with `Report: auto | <type>` is a student report (optional `Layout: {…}`, `Continue: <item>`, `Language: vi | en`).'
+    QuizDraft:
+      type: object
+      additionalProperties: false
+      properties:
+        version:
+          type: integer
+          format: int32
+          readOnly: true
+          description: Rises with every change of the draft; a read with a lower version than one already shown is older.
+        requestedCount:
+          type: integer
+          format: int32
+          readOnly: true
+          description: How many questions were asked for; omitted while the request names no number.
+        difficulty:
+          type: string
+          enum:
+            - EASY
+            - BALANCED
+            - HARD
+          readOnly: true
+        parts:
+          type: array
+          items:
+            type: string
+          readOnly: true
+          description: The parts of the quiz as planned before its first question; empty until then.
+        questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuizDraftQuestion'
+          readOnly: true
+          description: One entry per question asked for, in order, written or not.
+    QuizDraftQuestion:
+      type: object
+      additionalProperties: false
+      properties:
+        key:
+          type: string
+          readOnly: true
+          description: Names the place in EditQuizQuestion and RewriteQuizQuestion; it never changes while the quiz is written.
+        state:
+          type: string
+          enum:
+            - WAITING
+            - WRITING
+            - CHECKING
+            - DONE
+            - FAILED
+          readOnly: true
+          description: '`CHECKING`: written and valid, not solved again yet. `FAILED`: no question for the place passed the check.'
+        topic:
+          type: string
+          readOnly: true
+        text:
+          type: string
+          readOnly: true
+          description: Omitted, like the fields below, until the question is written.
+        options:
+          type: array
+          items:
+            type: string
+          readOnly: true
+        correctChoice:
+          type: string
+          enum:
+            - A
+            - B
+            - C
+            - D
+          readOnly: true
+        explanation:
+          type: string
+          readOnly: true
+        source:
+          allOf:
+            - $ref: '#/components/schemas/QuizSource'
+          readOnly: true
+        edited:
+          type: boolean
+          readOnly: true
+          description: The question is the owner's; the assistant never writes over it.
+        rewriteRequested:
+          type: boolean
+          readOnly: true
+          description: Another question was asked for here; this one stays until it is written.
+        rewriteFailed:
+          type: boolean
+          readOnly: true
+          description: The other question asked for could not be written; this one stayed.
+    EditQuizQuestionRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - question
+        - text
+        - options
+        - correctChoice
+      properties:
+        question:
+          type: string
+          description: '`key` of the question in `quizDraft`.'
+        text:
+          type: string
+          maxLength: 4000
+        options:
+          type: array
+          items:
+            type: string
+            maxLength: 2000
+          description: Exactly four, none empty.
+        correctChoice:
+          type: string
+          enum:
+            - A
+            - B
+            - C
+            - D
+        explanation:
+          type: string
+          maxLength: 4000
+    RewriteQuizQuestionRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - question
+      properties:
+        question:
+          type: string
+          description: '`key` of the question in `quizDraft`.'
+        note:
+          type: string
+          maxLength: 500
+          description: How the new question should differ, in the owner's words.
+        overwriteEdited:
+          type: boolean
+          description: Also replace a question the owner edited.
+    ArtifactOutline:
+      type: object
+      additionalProperties: false
+      properties:
+        questionCount:
+          type: integer
+          format: int32
+          description: Questions of a QUIZ.
+        topics:
+          type: array
+          items:
+            type: string
+          description: Topics of a QUIZ's questions in paper order, each once, at most 6.
+        title:
+          type: string
+          description: The title on a report's cover; omitted while the author still has to fill it in. `displayName` stays the artifact's name.
+        typeLabel:
+          type: string
+          description: The kind of report its cover names, for example `Báo cáo môn học`.
+        chapterCount:
+          type: integer
+          format: int32
+          description: Numbered chapters of a report.
     EvidenceReview:
       type: object
       additionalProperties: false
@@ -14998,6 +16872,113 @@ components:
         totalSize:
           type: integer
           format: int32
+    ArtifactTemplate:
+      type: object
+      additionalProperties: false
+      description: "A ready-made way to ask for an artifact (api_design.md \"ArtifactTemplate\"). Read-only and static per deployment: one per student-report profile (kind DRAFT) and one per quiz template (kind QUIZ), read at startup from the skills' profile files. The client shows title, description, outline and examples, and sends `instructions` as the first lines of CreateArtifact `generationInstructions` before the person's own text. `icon` and `tone` are the look the profile declares for its tile; the client falls back to the kind's icon and a palette colour when they are absent."
+      properties:
+        name:
+          type: string
+          readOnly: true
+          description: workspaces/{workspace}/artifactTemplates/{artifactTemplate}; the id is `<kind lowercase>-<key>` (for example `draft-thesis`).
+        kind:
+          type: string
+          readOnly: true
+          enum:
+            - DRAFT
+            - QUIZ
+        key:
+          type: string
+          readOnly: true
+          description: The profile key (`thesis`, `exam`, …), as written in the `Report:` line or the quiz template file.
+        title:
+          type: object
+          readOnly: true
+          additionalProperties:
+            type: string
+          description: Display title keyed by language (`vi`, `en`).
+        description:
+          type: object
+          readOnly: true
+          additionalProperties:
+            type: string
+          description: One sentence on when to use it, keyed by language.
+        instructions:
+          type: string
+          readOnly: true
+          description: 'The `Key: value` lines the client puts first in `generationInstructions` (for example `Report: thesis`).'
+        examples:
+          type: array
+          readOnly: true
+          items:
+            type: object
+            additionalProperties:
+              type: string
+          description: Example topics or sentences keyed by language; each is a verbatim fill-in for the composer.
+        icon:
+          type: string
+          readOnly: true
+          pattern: '^[a-z][a-z0-9-]{0,31}$'
+          description: 'Optional; the icon of the template''s tile, a name from the client''s icon set: `file-text`, `book-open`, `layers`, `graduation-cap`, `briefcase`, `clock`, `zap`, `trending-up`, `target`. A name the client does not know is shown as the kind''s icon.'
+        tone:
+          type: string
+          readOnly: true
+          pattern: '^(blue|orange|green|purple|red|pink|teal|amber)$'
+          description: 'Optional; the colour of the template''s tile, a CSS tone name rather than an enum: one of `blue`, `orange`, `green`, `purple`, `red`, `pink`, `teal`, `amber` (the client''s `--tone-<name>-bg` / `--tone-<name>-fg` pair). Absent → the client picks a palette colour by the template''s index.'
+        outline:
+          allOf:
+            - $ref: '#/components/schemas/ArtifactTemplateOutline'
+          readOnly: true
+          description: DRAFT only; what the finished document contains.
+        options:
+          type: object
+          readOnly: true
+          additionalProperties:
+            type: string
+          description: 'QUIZ only; the `Key: value` request options this template preselects (`questions`, `difficulty`, `minutes`).'
+    ArtifactTemplateOutline:
+      type: object
+      additionalProperties: false
+      description: Shape of a student-report profile.
+      properties:
+        cover:
+          type: array
+          readOnly: true
+          items:
+            type: string
+          description: Cover parts in order (`school`, `faculty`, `title`, `supervisor`, `students`, `place_date`).
+        front:
+          type: array
+          readOnly: true
+          items:
+            type: string
+          description: Front-matter parts in order (`declaration`, `acknowledgements`, `summary`, `contents`, …).
+        chapters:
+          allOf:
+            - $ref: '#/components/schemas/ArtifactTemplateChapterRange'
+          readOnly: true
+    ArtifactTemplateChapterRange:
+      type: object
+      additionalProperties: false
+      properties:
+        min:
+          type: integer
+          format: int32
+          readOnly: true
+        max:
+          type: integer
+          format: int32
+          readOnly: true
+    ListArtifactTemplatesResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        artifactTemplates:
+          type: array
+          items:
+            $ref: '#/components/schemas/ArtifactTemplate'
+        nextPageToken:
+          type: string
     ArtifactOperationMetadata:
       type: object
       additionalProperties: false
@@ -15009,6 +16990,7 @@ components:
         progressPercent:
           type: integer
           format: int32
+          description: "Only rises; a coarse completion figure for clients that poll. The stage itself (which document is being read, which chapter is being written, questions checked so far) is not derived from it any more: WatchOperation streams typed `OperationStep` events and clients label those. Bands, for reference (api_design.md \"Artifact\", Progress): QUIZ: 0-30 reading sources, 30-80 writing (30 + 50·questions closed/written), 80-95 checking each question by solving it again, 95 storing. A report (a DRAFT asked with a `Report:` line): 0-10 reading sources, 10-25 planning the outline (25: the outline is saved as the first revision), 25-95 writing (25 + 70·sections written/sections to write). Other DRAFTs, STUDY_GUIDE, FILE: 30 retrieved, 30-84 writing by length, 95 storing. EVIDENCE_REVIEW: 0-90 by cells done. 100 when finished."
         createTime:
           type: string
           format: date-time
@@ -15025,6 +17007,7 @@ components:
       properties:
         instructions:
           type: string
+          description: 'What the assistant should change, as free text. Some lines of the form `Key: value` are read by the server (api_design.md "Artifact", request lines): a QUIZ takes `Replace: N` to write one new question in place of question N, leaving every other question as stored, and `Write: empty`, alone, to write the questions its `quizDraft` still lacks (also of a quiz whose writing was stopped before its first revision); a report (a DRAFT whose text opens with `report: 1`) is never rewritten as a whole and needs `Write: empty`, `Write: N`, or `Paragraph: N.B` with `Action: rewrite | shorten | expand | cite` — without one of them the operation fails INVALID_ARGUMENT.'
         cells:
           type: array
           items:
@@ -15066,6 +17049,139 @@ components:
           type: string
           readOnly: true
           description: Item name of the new DOCUMENT (`workspaces/{workspace}/items/{item}`).
+    QuizPaper:
+      type: object
+      additionalProperties: false
+      description: A QUIZ as its takers get it before they submit (ReadQuizPaper); no answer key, explanation or source link.
+      properties:
+        revision:
+          type: string
+          readOnly: true
+          description: The revision this paper is (`workspaces/{workspace}/artifacts/{artifact}/revisions/{revision}`); GradeQuiz names it.
+        questions:
+          type: array
+          readOnly: true
+          description: In the order of the stored text (part by part, numbered straight through).
+          items:
+            $ref: '#/components/schemas/QuizPaperQuestion'
+    QuizPaperQuestion:
+      type: object
+      additionalProperties: false
+      properties:
+        number:
+          type: integer
+          format: int32
+          readOnly: true
+          description: The question's number on the paper (1-based); GradeQuiz `answers[].question` names it.
+        topic:
+          type: string
+          readOnly: true
+          description: The part (`### Topic`) it belongs to; unset for a question without one.
+        text:
+          type: string
+          readOnly: true
+        options:
+          type: array
+          readOnly: true
+          minItems: 4
+          maxItems: 4
+          description: Options A–D in the order the paper prints them.
+          items:
+            type: string
+        cited:
+          type: boolean
+          readOnly: true
+          description: Whether the question rests on a source passage (its source is returned once it is graded); false for one written from general knowledge.
+    GradeQuizRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - revision
+        - answers
+      properties:
+        revision:
+          type: string
+          description: The revision of the paper the answers were given on (QuizPaper `revision`, a name or its number).
+        answers:
+          type: array
+          minItems: 1
+          description: The questions submitted, each once.
+          items:
+            $ref: '#/components/schemas/QuizAnswer'
+    QuizAnswer:
+      type: object
+      additionalProperties: false
+      required:
+        - question
+      properties:
+        question:
+          type: integer
+          format: int32
+          minimum: 1
+          description: QuizPaperQuestion `number`.
+        choice:
+          type: string
+          enum:
+            - A
+            - B
+            - C
+            - D
+          description: The option chosen; unset submits the question unanswered.
+    GradeQuizResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        revision:
+          type: string
+          readOnly: true
+          description: The revision graded.
+        grades:
+          type: array
+          readOnly: true
+          description: One per submitted answer, in the order submitted.
+          items:
+            $ref: '#/components/schemas/QuizGrade'
+    QuizGrade:
+      type: object
+      additionalProperties: false
+      properties:
+        question:
+          type: integer
+          format: int32
+          readOnly: true
+        correct:
+          type: boolean
+          readOnly: true
+          description: Whether the submitted choice is the correct one (false when submitted unanswered).
+        correctChoice:
+          type: string
+          enum:
+            - A
+            - B
+            - C
+            - D
+          readOnly: true
+        explanation:
+          type: string
+          readOnly: true
+        source:
+          allOf:
+            - $ref: '#/components/schemas/QuizSource'
+          readOnly: true
+          description: Unset for a question written from general knowledge.
+    QuizSource:
+      type: object
+      additionalProperties: false
+      description: The passage a question rests on, as its answer-key link (api_design.md "Artifact", Quiz).
+      properties:
+        label:
+          type: string
+          readOnly: true
+          description: The document title and page (or place).
+        uri:
+          type: string
+          readOnly: true
+          description: The Reader address of the passage (`/doc/{item}?rev=…&ver=…&ref=…`), as the web client builds it for a citation.
     ArtifactRevision:
       type: object
       additionalProperties: false

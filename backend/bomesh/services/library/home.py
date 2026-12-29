@@ -414,15 +414,22 @@ class _Composer:
         """Readable published documents, newest publish time first (:data:`PUBLISH_TIME`:
         the current revision's time, else the item's).
 
-        Two index walks, each stopping at the section's size: documents by their
-        current revision's time, and those without content yet by their own time.
+        Documents with content by their live current revision's time (one primary-key
+        probe per visible document: walking revisions newest first and joining the
+        expensive visibility filter to each made the planner rescan every visible
+        document per revision), then those without content yet by their own time
+        (an index walk stopping at the section's size).
         """
         current = aliased(ItemRevision, name="current_revision")
+        revision_time = (
+            select(current.created_at)
+            .where(current.id == Item.current_revision_id, current.deleted_at.is_(None))
+            .scalar_subquery()
+        )
         with_content = await self._load_rows(
             self._card_rows()
-            .join(current, current.id == Item.current_revision_id)
-            .where(self._published_documents(), current.deleted_at.is_(None))
-            .order_by(current.created_at.desc(), Item.id)
+            .where(self._published_documents(), revision_time.is_not(None))
+            .order_by(revision_time.desc(), Item.id)
             .limit(SECTION_LIMIT)
         )
         without_content = await self._load_rows(

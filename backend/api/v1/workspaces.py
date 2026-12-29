@@ -8,7 +8,7 @@ from __future__ import annotations
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Query, Response, UploadFile
 
 from api.aip import fieldmask
 from api.aip.paging import PageRequest, query_fingerprint
@@ -82,14 +82,17 @@ from api.dto.workspaces.people import (
     role_message,
 )
 from api.dto.workspaces.shares import (
+    SHARE_FIELDS,
     SHARE_ORDER,
     ListSharesResponse,
+    SharedContentMessage,
     ShareMessage,
     ShareResolutionMessage,
     ShareTokenRequest,
     resolution_message,
     share_filters,
     share_message,
+    shared_content_message,
 )
 from api.dto.workspaces.workspace import (
     ASSISTANT_FIELDS,
@@ -969,11 +972,50 @@ async def delete_share(
     return share_message(await shares.delete(ctx, workspace, share))
 
 
+@router.patch("/workspaces/{workspace:id}/shares/{share:id}", name="UpdateShare")
+async def update_share(
+    workspace: UUID,
+    share: UUID,
+    body: ShareMessage,
+    ctx: Context,
+    shares: Shares,
+    update_mask: UpdateMask = None,
+) -> ShareMessage:
+    changes = _changes(SHARE_FIELDS, update_mask, body)
+    return share_message(await shares.update(ctx, workspace, share, changes))
+
+
+@router.post("/workspaces/{workspace:id}/shares/{share:id}:refresh", name="RefreshShare")
+async def refresh_share(
+    workspace: UUID, share: UUID, ctx: Context, shares: Shares
+) -> ShareMessage:
+    return share_message(await shares.refresh(ctx, workspace, share))
+
+
 @router.post("/shares:resolve", name="ResolveShare")
 async def resolve_share(
-    body: ShareTokenRequest, ctx: Context, shares: Shares
+    body: ShareTokenRequest, ctx: OptionalContext, shares: Shares
 ) -> ShareResolutionMessage:
     return resolution_message(await shares.resolve(ctx, body.token))
+
+
+@router.post("/shares:read", name="ReadSharedContent")
+async def read_shared_content(
+    body: ShareTokenRequest, ctx: OptionalContext, shares: Shares, response: Response
+) -> SharedContentMessage:
+    response.headers["Cache-Control"] = "no-store"
+    return shared_content_message(await shares.read(ctx, body.token))
+
+
+@router.post("/shares:readFile", name="ReadSharedFile", response_class=Response)
+async def read_shared_file(
+    body: ShareTokenRequest, ctx: OptionalContext, shares: Shares
+) -> Response:
+    return Response(
+        content=await shares.pages(ctx, body.token),
+        media_type="application/pdf",
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @router.post("/shares:accept", name="AcceptShare")

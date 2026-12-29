@@ -61,7 +61,7 @@
   function attentionHtml() {
     const items = attention();
     if (!items.length) return emptyState({ icon: 'check-circle', tone: 'success', title: 'Everything is running', desc: hasModule('requests') ? 'Queues are on time, sources are syncing and no one is waiting for access.' : 'Sources are syncing and no one is waiting for access.', boxed: true, compact: true });
-    return list(items.map(it => item({ lead: itemIcon(it.icon, it.tone), title: esc(it.title), desc: `<span class="ov-line">${it.desc}</span>`, trail: it.actions, lines: 2 })), 'ov-attn');
+    return list(items.map(it => item({ lead: itemIcon(it.icon, it.tone), title: esc(it.title), desc: `<span class="ov-line">${it.desc}</span>`, trail: it.actions, lines: 2 })));
   }
 
   /* ── Knowledge health: one row of metrics, each opening its view in Knowledge Studio ── */
@@ -90,37 +90,30 @@
   const healthDue = metrics => metrics.slice(0, 2).filter(m => m[3]).length;
 
   /* ── This week ── */
-  /** Change against last week; nothing when last week had none to compare with (a "↑0%" there would be wrong). */
-  function delta(now, prev) {
-    if (!prev) return '';
-    const d = Math.round(((now - prev) / prev) * 100);
-    return `<span class="${cx('ov-delta', d < 0 && 'ov-delta--down')}">${ic(d < 0 ? 'arrow-down' : 'arrow-up', 'i-xs')}${Math.abs(d)}%</span> vs last week`;
+  /** The page's figures (X.adm.stats): how the week went, each opening where its number comes from. */
+  function figures() {
+    const u = D.usage, ids = managedKbs().map(k => k.id);
+    const docs = D.docs.filter(d => !d.archived && isPublishedStage(d) && ids.includes(d.kb)), ready = docs.filter(d => d.status === 'ready').length;
+    const ai = D.aiUsage, aiPct = ai ? Math.round((ai.used / ai.limit) * 100) : 66;
+    return X.adm.stats([
+      { label: 'Questions this week', value: fmtNum(u.questions7), note: `${fmtNum(u.questions7Prev)} last week` },
+      { label: 'Active members', value: fmtNum(u.active), note: inLang('this week', 'trong tuần này'), href: '/people' },
+      { label: 'Documents searchable', value: `${pct(ready, docs.length)}%`, note: `${fmtNum(ready)} of ${fmtNum(docs.length)} published`, href: docsHref('all') },
+      { label: 'AI limit used', value: `${aiPct}%`, meter: aiPct, note: 'this month', href: '/ai-usage' },
+    ]);
   }
-  function slaCard() {
-    const offices = officeIds();
-    const all = (D.svcRequests || []).filter(r => offices.has(r.space));
-    const done = all.filter(r => DONE_SR.includes(r.status));
-    const onTime = done.filter(r => (r.resolvedAt || r.updated) <= r.due).length;
-    const open = all.filter(r => OPEN_SR.includes(r.status) || r.status === 'needs_info').length;
-    const p = pct(onTime, done.length);
-    return statCard({ icon: 'clipboard', label: 'Requests on time', value: done.length ? `${p}%` : '—', meta: done.length ? `${fmtNum(onTime)} of ${fmtNum(done.length)} resolved by the due date · ${fmtNum(open)} open` : `No requests resolved yet · ${fmtNum(open)} open`, tone: !done.length ? '' : p >= 90 ? 'success' : 'warning', act: 'go', data: { to: '/requests?tab=queue' } });
+  function questionsChart() {
+    const v = D.usage.questions.slice(-30), t0 = Date.now() - (v.length - 1) * 864e5, lab = i => { const d = new Date(t0 + i * 864e5); return `${d.getDate()}/${d.getMonth() + 1}`; };
+    return X.adm.panel('Questions by day', X.adm.chart({ days: v.map((n, i) => ({ label: lab(i), parts: [Math.max(0, n)] })), keys: [{ label: 'Questions', cls: 'adm-c1' }], label: 'Questions by day', fmt: fmtNum, ticks: [lab(0), lab(Math.floor(v.length / 2)), lab(v.length - 1)] }), { note: 'Last 30 days' });
   }
-  function kpis() {
-    const u = D.usage;
-    const ids = managedKbs().map(k => k.id);
-    const docs = D.docs.filter(d => !d.archived && isPublishedStage(d) && ids.includes(d.kb));
-    const ready = docs.filter(d => d.status === 'ready').length;
-    const srcBad = attentionSources().length, srcAll = D.sources.length;
-    const last = hasModule('requests') ? slaCard()
-      : statCard({ icon: 'refresh', label: 'Sources healthy', value: `${srcAll - srcBad}<span class="ov-of">/${srcAll}</span>`, meta: srcBad ? `${plural(srcBad, 'source')} need${srcBad === 1 ? 's' : ''} attention` : 'All syncing', tone: srcBad ? 'danger' : 'success', act: 'go', data: { to: studioHref('sources') } });
-    // Every card opens where its number comes from; Questions has no page of its own, so its trend sits inside the card.
-    const spark = `<div class="ov-spark" aria-hidden="true">${sparkline(u.questions.slice(-14), { height: 28 })}</div>`;
-    return `<div class="grid cols-4">
-      ${statCard({ icon: 'message', label: 'Questions this week', value: fmtNum(u.questions7), meta: delta(u.questions7, u.questions7Prev), tone: 'accent', extra: spark })}
-      ${statCard({ icon: 'users', label: 'Active members', value: fmtNum(u.active), meta: delta(u.active, u.activePrev), act: 'go', data: { to: '/people' } })}
-      ${statCard({ icon: 'files', label: 'Documents searchable', value: `${pct(ready, docs.length)}%`, meta: `${fmtNum(ready)} of ${fmtNum(docs.length)} published documents`, tone: ready < docs.length ? 'warning' : 'success', act: 'go', data: { to: docsTo() } })}
-      ${last}
-    </div>`;
+  /** What waits for the administrator, in one list: operations first, then documents. */
+  function todoPanel(health) {
+    const tone = { danger: 'bad', warning: 'warn', accent: 'warn' };
+    const rows = [
+      ...attention().map(it => ({ mark: tone[it.tone] || 'warn', title: esc(it.title), note: it.desc, act: (it.actions.match(/data-[a-z-]+="[^"]*"/g) || []).join(' ') })),
+      ...health.filter(m => m[3] && m[3] !== 'share').map(([label, value, href]) => ({ mark: 'warn', title: esc(label), end: `<span>${esc(value)}</span>`, href })),
+    ];
+    return X.adm.panel('Needs attention', rows.length ? X.adm.lines(rows) : emptyState({ icon: 'check-circle', tone: 'success', title: 'Everything is running', compact: true }), { flush: true });
   }
   /** Frequent questions knowledge couldn't answer well: one fix each (Answer it), the rest in ⋯. Hidden when there are none. */
   function gapsSection() {
@@ -137,7 +130,7 @@
           : iconBtn('x', 'Dismiss', { size: 'sm', act: 'ov-gap-dismiss', data: { id: g.id } }),
       });
     });
-    return section('Knowledge gaps', list(rows, 'ov-attn ov-gaps'));
+    return section('Knowledge gaps', list(rows, 'ov-gaps'));
   }
   MENUS['ov-gap'] = el => {
     const g = D.gaps.find(x => x.id === el.dataset.id); if (!g) return [];
@@ -151,18 +144,17 @@
   P.overview = () => {
     const live = S.pageState === 'live' && !S.navLoading, health = live ? healthMetrics() : [];
     const n = live ? attention().length + healthDue(health) : 0;
-    const head = pageHeader({ title: 'Overview', meta: !live ? '' : n ? esc(n === 1 ? '1 thing needs you' : `${fmtNum(n)} things need you`) : 'Nothing needs you right now' });
+    const head = X.adm.header({ title: 'Overview', meta: !live ? '' : n ? esc(n === 1 ? '1 thing needs you' : `${fmtNum(n)} things need you`) : 'Nothing needs you right now' });
     const body = gate({
       loading: () => `${skelRows(3)}<div class="mt-32">${skelCards(3)}</div>`,
       error: () => errorState({ title: 'The overview didn’t load' }),
       // A new workspace: the setup guide is the whole page (bases → taxonomy → sources → first sync).
       empty: () => `${X.setupGuide?.({ force: true }) || ''}<div class="mt-16">${btn('Add people', { icon: 'user-plus', act: 'ov-add-people' })}</div>`,
-      ok: () => `${X.setupGuide?.() || ''}${section('Needs attention', attentionHtml())}
-        ${health.length ? section('Knowledge health', healthHtml(health)) : ''}
-        ${gapsSection()}
-        ${section('This week', kpis())}`,
+      ok: () => `${X.setupGuide?.() || ''}${figures()}
+        <div class="adm-row adm-row--main">${questionsChart()}${todoPanel(health)}</div>
+        ${gapsSection()}`,
     });
-    return `<div class="page">${head}${body}</div>`;
+    return `<div class="page page--admin">${head}${body}</div>`;
   };
 
   A['ov-source'] = el => call('src-open', { id: el.dataset.id }, () => go(studioHref('sources')));

@@ -16,6 +16,10 @@ page and picture transcription, embeddings — relies on two things defined here
   the error's ``retry_after`` (else :data:`DEFAULT_COOLDOWN_SECONDS`), so the
   documents waiting behind it do not each hit the provider again.
 
+:func:`refusal_reason` says whether a failure is such a refusal by the
+provider's own limit or key: chat and artifact generation then tell the person
+that the AI service, not their quota, is the reason.
+
 Other failures — a bad request, a moderation refusal, one large request timing
 out every time — belong to the document and propagate unchanged.
 """
@@ -45,6 +49,8 @@ T = TypeVar("T")
 #: ``quota``: usage, credit or spend limit reached; ``auth``: key rejected or
 #: not allowed; ``outage``: the provider kept failing or asks to wait long.
 ProviderUnavailableReason = Literal["quota", "auth", "outage"]
+#: The reasons no retry changes: someone must raise the limit or fix the key.
+ProviderRefusal = Literal["quota", "auth"]
 
 #: Gate of the chat model calls (classification and chunk contextualization).
 MODEL_GATE = "model"
@@ -70,9 +76,30 @@ _MESSAGES: Mapping[ProviderUnavailableReason, str] = {
 }
 #: Statuses worth another attempt: timeout, conflict, too early, rate limit (and every 5xx).
 _RETRY_STATUSES = frozenset({408, 409, 425, 429})
-#: A 403 or 429 body naming a spent allowance (OpenRouter "Key limit exceeded",
-#: OpenAI 429 "insufficient_quota").
-_QUOTA_TEXT = re.compile(r"quota|credit|balance|billing|insufficient|spend|key limit", re.IGNORECASE)
+#: OpenAI's ``error.code`` (or ``type``) of a spent allowance, whatever the status:
+#: https://developers.openai.com/api/docs/guides/error-codes
+_QUOTA_CODES = frozenset(
+    {
+        "insufficient_quota",
+        "billing_not_active",
+        "billing_hard_limit_reached",
+        "credit_balance_exhausted",
+        "organization_spend_limit_exceeded",
+        "project_spend_limit_exceeded",
+        "api_key_spend_limit_exceeded",
+        "organization_usage_limit_exceeded",
+    }
+)
+_AUTH_CODES = frozenset({"invalid_api_key", "account_deactivated"})
+#: Codes of a 429 that only asks to slow down, though its message may name billing pages.
+_RATE_CODES = frozenset({"rate_limit_exceeded", "slow_down"})
+#: A 403 or 429 body naming a spent allowance (OpenRouter "Key limit exceeded", "Org member
+#: budget limit exceeded"), for errors without one of the codes above.
+_QUOTA_TEXT = re.compile(
+    r"quota|credit|balance|billing|insufficient|spend|budget|key limit", re.IGNORECASE
+)
+#: OpenRouter's 402 while the costs of requests in flight settle: it passes on its own.
+_SETTLING_TEXT = re.compile(r"in_flight_budget")
 #: A 403 refusing this input (OpenRouter moderation): the document's failure.
 _MODERATION_TEXT = re.compile(r"moderat|flagged", re.IGNORECASE)
 
@@ -129,6 +156,9 @@ class RetryPolicy:
 
 
 DEFAULT_RETRY_POLICY = RetryPolicy()
+#: Opening a stream someone is waiting on: the OpenAI SDK's own retry budget,
+#: without its retries of a spent quota.
+STREAM_RETRY_POLICY = RetryPolicy(attempts=3, base_delay=0.5, max_delay=8.0)
 
 
 @dataclass(frozen=True, slots=True)
@@ -173,14 +203,43 @@ def _response_text(response: httpx.Response) -> str:
         return ""
 
 
+def _response_codes(response: httpx.Response) -> frozenset[str]:
+    """``error.code`` and ``error.type`` of a JSON error body."""
+
+    try:
+        return _error_codes(response.json())
+    except (httpx.ResponseNotRead, ValueError):
+        return frozenset()
+
+
+def _error_codes(body: object) -> frozenset[str]:
+    error = body.get("error", body) if isinstance(body, Mapping) else None
+    if not isinstance(error, Mapping):
+        return frozenset()
+    return frozenset(str(error[key]) for key in ("code", "type") if error.get(key) is not None)
+
+
+def _event_refusal(codes: frozenset[str], text: str) -> ProviderRefusal | None:
+    """The refusal an error inside a stream reports; OpenRouter's code is the HTTP status."""
+
+    if codes & _QUOTA_CODES or "402" in codes:
+        return "quota"
+    if codes & _AUTH_CODES or "401" in codes:
+        return "auth"
+    if "403" in codes and not _MODERATION_TEXT.search(text):
+        return "quota" if _QUOTA_TEXT.search(text) else "auth"
+    return None
+
+
 def _verdict(exc: BaseException) -> _Verdict | None:
     """What a failed call means; ``None`` for a failure that is not the provider's."""
 
     if isinstance(exc, openai.APIStatusError):
         status, response, text = exc.status_code, exc.response, f"{exc.message} {exc.body}"
+        codes = _error_codes(exc.body)
     elif isinstance(exc, httpx.HTTPStatusError):
         status, response = exc.response.status_code, exc.response
-        text = _response_text(response)
+        text, codes = _response_text(response), _response_codes(response)
     elif isinstance(exc, openai.APITimeoutError) or (
         isinstance(exc, httpx.TimeoutException) and not isinstance(exc, httpx.ConnectTimeout)
     ):
@@ -188,23 +247,55 @@ def _verdict(exc: BaseException) -> _Verdict | None:
         return _Verdict(retry=True, reason=None)
     elif isinstance(exc, (openai.APIConnectionError, httpx.TransportError)):
         return _Verdict(retry=True, reason="outage")
+    elif isinstance(exc, openai.APIError):
+        # An error event inside a stream that had started: only a body, no status.
+        refusal = _event_refusal(_error_codes(exc.body), f"{exc.message} {exc.body}")
+        return None if refusal is None else _Verdict(retry=False, reason=refusal)
     else:
         return None
     retry_after = retry_after_seconds(response.headers)
     if status == 401:
         return _Verdict(False, "auth", retry_after, status)
     if status == 402:
-        return _Verdict(False, "quota", retry_after, status)
+        return _Verdict(_SETTLING_TEXT.search(text) is not None, "quota", retry_after, status)
     if status == 403:
         if _MODERATION_TEXT.search(text):
             return None
         reason: ProviderUnavailableReason = "quota" if _QUOTA_TEXT.search(text) else "auth"
         return _Verdict(False, reason, retry_after, status)
-    if status == 429 and _QUOTA_TEXT.search(text):
+    if codes & _QUOTA_CODES or (
+        status == 429 and not codes & _RATE_CODES and _QUOTA_TEXT.search(text)
+    ):
         return _Verdict(False, "quota", retry_after, status)
     if status in _RETRY_STATUSES or status >= 500:
         return _Verdict(True, "outage", retry_after, status)
     return None
+
+
+def refusal_reason(exc: BaseException | None) -> ProviderRefusal | None:
+    """Why the provider refuses every call — ``quota`` or ``auth`` — when ``exc`` or a
+    failure behind it (``__cause__``) says so; ``None`` for any other failure."""
+
+    while exc is not None:
+        reason: ProviderUnavailableReason | None
+        if isinstance(exc, ProviderUnavailableError):
+            reason = exc.reason
+        else:
+            verdict = _verdict(exc)
+            reason = verdict.reason if verdict is not None else None
+        if reason == "quota" or reason == "auth":
+            return reason
+        exc = exc.__cause__
+    return None
+
+
+def raise_event_refusal(provider: str, code: str | None, message: str | None) -> None:
+    """Raise :class:`ProviderUnavailableError` when an error event of a started stream
+    reports a refusal by the provider's own limit or key."""
+
+    reason = _event_refusal(frozenset((str(code),)) if code is not None else frozenset(), message or "")
+    if reason is not None:
+        raise ProviderUnavailableError(provider, reason)
 
 
 def _next_delay(provider: str, exc: Exception, attempt: int, policy: RetryPolicy) -> float | None:
@@ -470,10 +561,14 @@ __all__ = [
     "ProviderGate",
     "ProviderUnavailableError",
     "ProviderUnavailableReason",
+    "ProviderRefusal",
     "RetryPolicy",
+    "STREAM_RETRY_POLICY",
     "call_with_retries",
     "call_with_retries_sync",
     "configure_provider_gates",
     "provider_gate",
+    "raise_event_refusal",
+    "refusal_reason",
     "retry_after_seconds",
 ]

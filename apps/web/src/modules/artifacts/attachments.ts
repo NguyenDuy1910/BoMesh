@@ -7,17 +7,21 @@ import { errorMessage } from "@/lib/api/client";
 import { textOf } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { toast } from "@/components/ui";
-import { uploadDocument, mimeOf, type Item } from "@/modules/knowledge/api";
+import { uploadDocument, mimeOf, type DocumentCover, type Item } from "@/modules/knowledge/api";
 
 /** Most files on one message, and the largest upload (preview `MAX`, `MAXB`). */
 export const MAX_ATTACHMENTS = 5;
 export const MAX_ATTACHMENT_BYTES = 100 * 1048576;
 const BLOCKED = /\.(mp4|mov|avi|mkv|exe|dmg|iso|app|msi)$/i;
 
-/** What a chip shows: an attached file on a sent message, or one in the composer. */
+/** What a file card shows: an attached file on a sent message, or one in the composer. */
 export interface ChipFile {
   name: string;
   mime?: string;
+  /** Size in bytes, when known. */
+  size?: number;
+  /** The first page (`document.cover`), when the item came with one. */
+  cover?: DocumentCover;
   /** Full item name of the document (`workspaces/w/items/i`). */
   item?: string;
   /** `ref`: a knowledge document read in place; `upload`: a file saved to My files. */
@@ -49,6 +53,8 @@ export function chipFileFromItem(item: Item, personalCollection?: string): ChipF
     item: item.name,
     kind: upload ? "upload" : "ref",
     base: item.ancestors?.[0]?.displayName,
+    size: item.document?.sizeBytes ? Number(item.document.sizeBytes) : undefined,
+    cover: item.document?.cover,
     ready: true,
   };
 }
@@ -82,7 +88,8 @@ export interface ComposerAttachments {
   ready: boolean;
   /** Item names for `ConverseRequest.attachments`. */
   attachments: string[];
-  addFiles: (files: FileList | File[]) => void;
+  /** `fullText`: what to say when the files pass the limit (a message's files by default). */
+  addFiles: (files: FileList | File[], options?: { fullText?: string }) => void;
   addRefs: (items: Item[]) => void;
   remove: (index: number) => void;
   clear: () => void;
@@ -101,16 +108,16 @@ export function useComposerFiles(key: string): ComposerAttachments {
   const files = useSyncExternalStore(subscribe, () => stores.get(storeKey) ?? EMPTY, () => EMPTY);
 
   const addFiles = useCallback(
-    (list: FileList | File[]) => {
+    (list: FileList | File[], { fullText }: { fullText?: string } = {}) => {
       const t = textOf(artifactsText).attach;
       const current = [...(stores.get(storeKey) ?? [])];
       const fresh: { file: File; entry: ComposerFile }[] = [];
       for (const file of Array.from(list)) {
         if (current.length >= MAX_ATTACHMENTS) {
-          toast(t.tooMany(MAX_ATTACHMENTS), { tone: "accent" });
+          toast(fullText ?? t.tooMany(MAX_ATTACHMENTS), { tone: "accent" });
           break;
         }
-        const entry: ComposerFile = { key: `f${++seq}`, name: file.name, mime: mimeOf(file), kind: "upload", ready: false, progress: 0 };
+        const entry: ComposerFile = { key: `f${++seq}`, name: file.name, mime: mimeOf(file), size: file.size, kind: "upload", ready: false, progress: 0 };
         if (BLOCKED.test(file.name)) Object.assign(entry, { error: t.blocked, progress: null });
         else if (file.size > MAX_ATTACHMENT_BYTES) Object.assign(entry, { error: t.tooLarge, progress: null });
         else if (!personal) Object.assign(entry, { error: t.myFilesNotReady, progress: null });

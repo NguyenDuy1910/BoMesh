@@ -102,7 +102,7 @@ body { --frame-h: 100dvh; container: app / inline-size; position: relative; heig
 .nav-item.is-ancestor { font-weight: 500; color: var(--foreground); }
 .nav-item.is-ancestor .i { color: var(--accent-soft-foreground); }
 .sidebar :is(.nav-item, .sidebar__group-toggle, .ws-switch, .user-button, .side-search):focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--focus); }
-/* Work rows mark their space with its colour (features/work.js). */
+/* A work page marks its space with its colour (WorkItemPage; preview features/work.js). */
 .space-dot { width: 10px; height: 10px; border-radius: 3px; flex: none; margin: 0 3px; }
 
 .user-button { display: flex; align-items: center; gap: 8px; width: 100%; height: 44px; padding: 0 8px; border-radius: var(--radius-lg); text-align: left; min-width: 0; transition: background-color var(--dur-fast); }
@@ -146,7 +146,7 @@ body { --frame-h: 100dvh; container: app / inline-size; position: relative; heig
    row follows it. One gutter (--page-px: 32 px desktop, 24 px tablet, 16 px phone) for every width, so switching pages never
    moves the left edge.
    - .page            centered: dashboards, entity and mixed pages (Overview, a collection, a request) — 1200 px.
-   - .page--narrow    form: settings, forms and one focused list (Settings, New request, New work, Search) — 800 px.
+   - .page--narrow    form: settings, forms and one focused list (Settings, New request, Search) — 800 px.
    - .page--wide      workspace: tables, card grids, boards and split workbenches (Browse, Library, Studio, People, Activity,
                       the Requests queue, Spaces, Work, platform tables) — the whole width between the gutters.
    - .page--canvas    canvas: the Knowledge map — full width; the page fills the screen and the canvas pans (atlas.css).
@@ -171,22 +171,33 @@ a.topbar__crumb { transition: color var(--dur-fast), background-color var(--dur-
 a.topbar__crumb:hover { color: var(--foreground); background: var(--default-soft); }
 a.topbar__crumb:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
 .topbar__chev { flex: none; margin-right: 2px; color: var(--muted); opacity: .6; }
-/* The page's H1 at the section-title size (16 px): it leads by position and weight without a second header row. */
-.topbar__title { flex: 0 1 auto; min-width: 0; font-size: var(--text-lg); line-height: 22px; font-weight: var(--weight-semibold); letter-spacing: var(--tracking-snug); }
+/* The page's H1 at the section-title size (16 px): it leads by position and weight without a second header row.
+   What gives way when the row is short, in order: the status line, then the title, the trail last — a long title
+   (also the one still hidden on an entity page) never squeezes "Work" down to "W…". */
+.topbar__title { flex: 0 1000 auto; min-width: 0; font-size: var(--text-lg); line-height: 22px; font-weight: var(--weight-semibold); letter-spacing: var(--tracking-snug); }
 /* Entity and reading pages carry their own H1: the top row shows the title only once that header has scrolled away. */
 .topbar__title--peek { opacity: 0; transform: translateY(4px); transition: opacity var(--dur), transform var(--dur) var(--ease-out); }
 .main.is-past-hero .topbar__title--peek { opacity: 1; transform: none; }
 .topbar__trail:has(+ .topbar__title--peek) > .topbar__chev:last-child { opacity: 0; transition: opacity var(--dur); }
 .main.is-past-hero .topbar__trail:has(+ .topbar__title--peek) > .topbar__chev:last-child { opacity: .6; }
 .topbar__extra { display: inline-flex; flex: none; }
-.topbar__meta { flex: 0 1 auto; min-width: 0; padding-left: 4px; font-size: var(--text-sm); line-height: 20px; color: var(--muted); }
-.topbar__end { display: flex; align-items: center; gap: 8px; flex: none; min-width: 0; }
+.topbar__meta { flex: 0 1000000 auto; min-width: 0; padding-left: 4px; font-size: var(--text-sm); line-height: 20px; color: var(--muted); }
+/* The end slot's own start is its right edge (`direction: rtl`, its row reversed back so actions still lead and its
+   contents still read left to right): page actions that mount once their item has loaded grow it leftwards without
+   moving its start, so arriving actions never count as a layout shift. */
+.topbar__end { display: flex; flex-direction: row-reverse; align-items: center; gap: 8px; flex: none; min-width: 0; direction: rtl; }
+.topbar__end > * { direction: ltr; }
 .topbar__actions { display: flex; align-items: center; gap: 6px; min-width: 0; }
 /* Page actions sit in the top row at the compact control size, whatever size the page asked for. */
 .topbar__actions .button:not(.button--sm) { height: var(--control-sm); padding: 0 12px; font-size: var(--text-sm); }
 .topbar__actions .button--icon-only:not(.button--sm) { width: var(--control-sm); padding: 0; }
 .topbar__global { display: flex; align-items: center; gap: 2px; }
-.topbar__actions + .topbar__global { padding-left: 8px; margin-left: 2px; box-shadow: inset 1px 0 0 var(--separator); }
+/* The separator belongs to the actions (their trailing edge), so the global controls keep their box when actions arrive. */
+.topbar__actions:has(+ .topbar__global) { padding-right: 10px; box-shadow: inset -1px 0 0 var(--separator); }
+@container app (min-width: 1024px) {
+  /* A visitor has no inbox and search is in the sidebar: nothing follows to set the actions apart from. */
+  .topbar__actions:has(+ .topbar__global > .topbar-search:only-child) { padding-right: 0; box-shadow: none; }
+}
 .topbar-bell { position: relative; }
 .topbar-bell[aria-expanded="true"] { --button-fg: var(--foreground); background: var(--default); }
 .topbar-bell__badge { position: absolute; top: 1px; right: 0; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--radius-full); background: var(--accent); color: var(--accent-foreground); font-size: 10px; line-height: 16px; font-weight: 600; text-align: center; box-shadow: 0 0 0 2px var(--background); font-variant-numeric: tabular-nums; }
@@ -271,7 +282,7 @@ a.topbar__crumb:focus-visible { outline: 2px solid var(--focus); outline-offset:
   .topbar__actions .button:has(> svg):not(.button--icon-only) > span ~ svg, .topbar__actions .button:has(> svg):not(.button--icon-only) > svg ~ svg { display: none; }
   /* HeroUI buttons carry their label as a bare text node: it stays in the DOM (the accessible name) at zero size. */
   .topbar__actions .button:has(> svg):not(.button--icon-only) { font-size: 0; }
-  .topbar__actions + .topbar__global { padding-left: 4px; margin-left: 0; }
+  .topbar__actions:has(+ .topbar__global) { padding-right: 8px; margin-right: -4px; }
   .auth__form { padding: 16px 20px; }
 }
 @container app (max-width: 1023px) {

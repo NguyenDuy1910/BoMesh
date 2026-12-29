@@ -1,0 +1,533 @@
+{
+  "header": {
+    "report": 1,
+    "type": "thesis",
+    "language": "vi",
+    "school": "TRƯỜNG ĐẠI HỌC SƯ PHẠM KỸ THUẬT | THÀNH PHỐ HỒ CHÍ MINH",
+    "faculty": "KHOA CÔNG NGHỆ THÔNG TIN",
+    "kind_label": "Khóa luận tốt nghiệp",
+    "title": "Hệ thống gợi ý tài liệu học tập cho sinh viên",
+    "supervisor": "",
+    "students": [
+      {
+        "name": "",
+        "student_id": "",
+        "work": "",
+        "share": ""
+      }
+    ],
+    "place_date": "[CẦN BỔ SUNG: nơi và tháng năm bảo vệ]",
+    "logo": "",
+    "draft": "/doc/00000000-0000-0000-0000-000000000009",
+    "layout": {
+      "font": "Times New Roman",
+      "size": 13.0,
+      "line": 1.5,
+      "top": 2.5,
+      "bottom": 2.5,
+      "left": 3.5,
+      "right": 2.0,
+      "page_number": "bottom-center",
+      "header": "chapter"
+    },
+    "front": [
+      "declaration",
+      "acknowledgements",
+      "summary",
+      "contents",
+      "figures",
+      "tables",
+      "abbreviations"
+    ],
+    "declaration": "",
+    "acknowledgements": "[CẦN BỔ SUNG: lời cảm ơn của tác giả]",
+    "abbreviations": {
+      "CF": "Lọc cộng tác (Collaborative Filtering)",
+      "k-NN, SVD": "Hai thuật toán gợi ý được so sánh"
+    },
+    "references": {
+      "ricci": {
+        "text": "F. Ricci, L. Rokach và B. Shapira, *Recommender Systems Handbook*, 2nd ed. Springer, 2015."
+      },
+      "khaosat": {
+        "text": ""
+      },
+      "baigiang": {
+        "text": "[CẦN BỔ SUNG: tác giả], “Hệ gợi ý,” bài giảng, [CẦN BỔ SUNG: năm].",
+        "source": "/doc/00000000-0000-0000-0000-000000000002?rev=3"
+      }
+    },
+    "ai_statement": ""
+  },
+  "canonicalHeader": "---\nreport: 1\ntype: thesis\nlanguage: vi\nschool: TRƯỜNG ĐẠI HỌC SƯ PHẠM KỸ THUẬT | THÀNH PHỐ HỒ CHÍ MINH\nfaculty: KHOA CÔNG NGHỆ THÔNG TIN\nkind_label: Khóa luận tốt nghiệp\ntitle: Hệ thống gợi ý tài liệu học tập cho sinh viên\nsupervisor: \"\"\nstudents:\n  - {name: \"\", student_id: \"\", work: \"\", share: \"\"}\nplace_date: \"[CẦN BỔ SUNG: nơi và tháng năm bảo vệ]\"\nlogo: \"\"\ndraft: /doc/00000000-0000-0000-0000-000000000009\nlayout: {font: Times New Roman, size: 13, line: 1.5, top: 2.5, bottom: 2.5, left: 3.5, right: 2.0, page_number: bottom-center, header: chapter}\nfront: [declaration, acknowledgements, summary, contents, figures, tables, abbreviations]\ndeclaration: \"\"\nacknowledgements: \"[CẦN BỔ SUNG: lời cảm ơn của tác giả]\"\nabbreviations:\n  CF: Lọc cộng tác (Collaborative Filtering)\n  \"k-NN, SVD\": Hai thuật toán gợi ý được so sánh\nreferences:\n  ricci: {text: \"F. Ricci, L. Rokach và B. Shapira, *Recommender Systems Handbook*, 2nd ed. Springer, 2015.\"}\n  khaosat: {text: \"\"}\n  baigiang: {text: \"[CẦN BỔ SUNG: tác giả], “Hệ gợi ý,” bài giảng, [CẦN BỔ SUNG: năm].\", source: \"/doc/00000000-0000-0000-0000-000000000002?rev=3\"}\nai_statement: \"\"\n---\n",
+  "blocks": [
+    {
+      "kind": "heading",
+      "start": 1,
+      "end": 13,
+      "level": 1,
+      "title": "Mở đầu",
+      "numbered": false,
+      "appendix": false
+    },
+    {
+      "kind": "heading",
+      "start": 15,
+      "end": 26,
+      "level": 1,
+      "title": "Tổng quan",
+      "numbered": true,
+      "appendix": false
+    },
+    {
+      "kind": "heading",
+      "start": 28,
+      "end": 45,
+      "level": 2,
+      "title": "Bài toán gợi ý",
+      "numbered": true,
+      "appendix": false
+    },
+    {
+      "kind": "paragraph",
+      "start": 47,
+      "end": 193
+    },
+    {
+      "kind": "heading",
+      "start": 195,
+      "end": 216,
+      "level": 2,
+      "title": "Các hướng tiếp cận",
+      "numbered": true,
+      "appendix": false
+    },
+    {
+      "kind": "heading",
+      "start": 218,
+      "end": 234,
+      "level": 3,
+      "title": "Lọc cộng tác",
+      "numbered": true,
+      "appendix": false
+    },
+    {
+      "kind": "heading",
+      "start": 236,
+      "end": 257,
+      "level": 3,
+      "title": "Lọc theo nội dung",
+      "numbered": true,
+      "appendix": false
+    },
+    {
+      "kind": "paragraph",
+      "start": 259,
+      "end": 321
+    },
+    {
+      "kind": "heading",
+      "start": 323,
+      "end": 342,
+      "level": 1,
+      "title": "Thiết kế hệ thống",
+      "numbered": true,
+      "appendix": false
+    },
+    {
+      "kind": "heading",
+      "start": 344,
+      "end": 356,
+      "level": 2,
+      "title": "Kiến trúc",
+      "numbered": true,
+      "appendix": false
+    },
+    {
+      "kind": "paragraph",
+      "start": 358,
+      "end": 495
+    },
+    {
+      "kind": "figure",
+      "start": 497,
+      "end": 546,
+      "caption": "Kiến trúc tổng thể của hệ thống",
+      "name": "kien-truc",
+      "src": ""
+    },
+    {
+      "kind": "figure",
+      "start": 548,
+      "end": 636,
+      "caption": "Luồng xử lý một yêu cầu gợi ý",
+      "name": "kien-truc",
+      "src": "/doc/00000000-0000-0000-0000-000000000003"
+    },
+    {
+      "kind": "table",
+      "start": 638,
+      "end": 783,
+      "caption": "Các thành phần của hệ thống",
+      "name": "thanh-phan"
+    },
+    {
+      "kind": "heading",
+      "start": 785,
+      "end": 795,
+      "level": 2,
+      "title": "Dữ liệu",
+      "numbered": true,
+      "appendix": false
+    },
+    {
+      "kind": "heading",
+      "start": 797,
+      "end": 811,
+      "level": 1,
+      "title": "Kết luận",
+      "numbered": false,
+      "appendix": false
+    },
+    {
+      "kind": "paragraph",
+      "start": 813,
+      "end": 826
+    },
+    {
+      "kind": "heading",
+      "start": 828,
+      "end": 862,
+      "level": 1,
+      "title": "Phụ lục A. Bảng câu hỏi khảo sát",
+      "numbered": false,
+      "appendix": true
+    },
+    {
+      "kind": "heading",
+      "start": 864,
+      "end": 893,
+      "level": 2,
+      "title": "Câu hỏi dành cho sinh viên",
+      "numbered": true,
+      "appendix": false
+    },
+    {
+      "kind": "list",
+      "start": 895,
+      "end": 969
+    }
+  ],
+  "sections": [
+    {
+      "index": 1,
+      "level": 1,
+      "title": "Mở đầu",
+      "numbered": false,
+      "appendix": false,
+      "number": "",
+      "empty": true,
+      "hasGap": false,
+      "blocks": []
+    },
+    {
+      "index": 2,
+      "level": 1,
+      "title": "Tổng quan",
+      "numbered": true,
+      "appendix": false,
+      "number": "1",
+      "empty": false,
+      "hasGap": false,
+      "blocks": []
+    },
+    {
+      "index": 3,
+      "level": 2,
+      "title": "Bài toán gợi ý",
+      "numbered": true,
+      "appendix": false,
+      "number": "1.1",
+      "empty": false,
+      "hasGap": false,
+      "blocks": [
+        3
+      ]
+    },
+    {
+      "index": 4,
+      "level": 2,
+      "title": "Các hướng tiếp cận",
+      "numbered": true,
+      "appendix": false,
+      "number": "1.2",
+      "empty": false,
+      "hasGap": false,
+      "blocks": []
+    },
+    {
+      "index": 5,
+      "level": 3,
+      "title": "Lọc cộng tác",
+      "numbered": true,
+      "appendix": false,
+      "number": "1.2.1",
+      "empty": true,
+      "hasGap": false,
+      "blocks": []
+    },
+    {
+      "index": 6,
+      "level": 3,
+      "title": "Lọc theo nội dung",
+      "numbered": true,
+      "appendix": false,
+      "number": "1.2.2",
+      "empty": false,
+      "hasGap": true,
+      "blocks": [
+        7
+      ]
+    },
+    {
+      "index": 7,
+      "level": 1,
+      "title": "Thiết kế hệ thống",
+      "numbered": true,
+      "appendix": false,
+      "number": "2",
+      "empty": false,
+      "hasGap": false,
+      "blocks": []
+    },
+    {
+      "index": 8,
+      "level": 2,
+      "title": "Kiến trúc",
+      "numbered": true,
+      "appendix": false,
+      "number": "2.1",
+      "empty": false,
+      "hasGap": true,
+      "blocks": [
+        10,
+        11,
+        12,
+        13
+      ]
+    },
+    {
+      "index": 9,
+      "level": 2,
+      "title": "Dữ liệu",
+      "numbered": true,
+      "appendix": false,
+      "number": "2.2",
+      "empty": true,
+      "hasGap": false,
+      "blocks": []
+    },
+    {
+      "index": 10,
+      "level": 1,
+      "title": "Kết luận",
+      "numbered": false,
+      "appendix": false,
+      "number": "",
+      "empty": false,
+      "hasGap": true,
+      "blocks": [
+        16
+      ]
+    },
+    {
+      "index": 11,
+      "level": 1,
+      "title": "Phụ lục A. Bảng câu hỏi khảo sát",
+      "numbered": false,
+      "appendix": true,
+      "number": "",
+      "empty": false,
+      "hasGap": false,
+      "blocks": []
+    },
+    {
+      "index": 12,
+      "level": 2,
+      "title": "Câu hỏi dành cho sinh viên",
+      "numbered": true,
+      "appendix": true,
+      "number": "",
+      "empty": false,
+      "hasGap": false,
+      "blocks": [
+        19
+      ]
+    }
+  ],
+  "numbering": {
+    "captions": {
+      "kien-truc": "Hình 2.1",
+      "thanh-phan": "Bảng 2.1"
+    },
+    "captionLabels": [
+      [
+        497,
+        "Hình 2.1"
+      ],
+      [
+        548,
+        "Hình 2.2"
+      ],
+      [
+        638,
+        "Bảng 2.1"
+      ]
+    ],
+    "citations": [
+      "ricci"
+    ]
+  },
+  "checks": [
+    {
+      "code": "cover_gap",
+      "section": null,
+      "block": null,
+      "key": "supervisor",
+      "detail": ""
+    },
+    {
+      "code": "cover_gap",
+      "section": null,
+      "block": null,
+      "key": "students",
+      "detail": ""
+    },
+    {
+      "code": "cover_gap",
+      "section": null,
+      "block": null,
+      "key": "place_date",
+      "detail": "[CẦN BỔ SUNG: nơi và tháng năm bảo vệ]"
+    },
+    {
+      "code": "cover_gap",
+      "section": null,
+      "block": null,
+      "key": "logo",
+      "detail": ""
+    },
+    {
+      "code": "front_gap",
+      "section": null,
+      "block": null,
+      "key": "declaration",
+      "detail": ""
+    },
+    {
+      "code": "front_gap",
+      "section": null,
+      "block": null,
+      "key": "acknowledgements",
+      "detail": "[CẦN BỔ SUNG: lời cảm ơn của tác giả]"
+    },
+    {
+      "code": "front_gap",
+      "section": null,
+      "block": null,
+      "key": "summary",
+      "detail": ""
+    },
+    {
+      "code": "section_empty",
+      "section": 1,
+      "block": null,
+      "key": null,
+      "detail": ""
+    },
+    {
+      "code": "citation_unknown",
+      "section": 3,
+      "block": 1,
+      "key": "khao-sat-2026",
+      "detail": ""
+    },
+    {
+      "code": "crossref_unknown",
+      "section": 3,
+      "block": 1,
+      "key": "so-do-tong-the",
+      "detail": ""
+    },
+    {
+      "code": "section_empty",
+      "section": 5,
+      "block": null,
+      "key": null,
+      "detail": ""
+    },
+    {
+      "code": "section_gap",
+      "section": 6,
+      "block": 1,
+      "key": null,
+      "detail": "[CẦN BỔ SUNG: mô tả phương pháp và ví dụ từ tài liệu của khoa]"
+    },
+    {
+      "code": "section_gap",
+      "section": 8,
+      "block": 1,
+      "key": null,
+      "detail": "[CẦN BỔ SUNG: lý do chọn kiến trúc]"
+    },
+    {
+      "code": "figure_missing_file",
+      "section": 8,
+      "block": 2,
+      "key": "kien-truc",
+      "detail": "Hình 2.1"
+    },
+    {
+      "code": "name_duplicate",
+      "section": 8,
+      "block": 3,
+      "key": "kien-truc",
+      "detail": "Hình 2.2"
+    },
+    {
+      "code": "caption_unmentioned",
+      "section": 8,
+      "block": 4,
+      "key": "thanh-phan",
+      "detail": "Bảng 2.1"
+    },
+    {
+      "code": "section_empty",
+      "section": 9,
+      "block": null,
+      "key": null,
+      "detail": ""
+    },
+    {
+      "code": "section_gap",
+      "section": 10,
+      "block": 1,
+      "key": null,
+      "detail": "[CẦN BỔ SUNG]"
+    },
+    {
+      "code": "reference_incomplete",
+      "section": null,
+      "block": null,
+      "key": "khaosat",
+      "detail": ""
+    },
+    {
+      "code": "reference_incomplete",
+      "section": null,
+      "block": null,
+      "key": "baigiang",
+      "detail": "[CẦN BỔ SUNG: tác giả]"
+    }
+  ]
+}

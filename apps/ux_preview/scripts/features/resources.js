@@ -83,9 +83,9 @@
   }
   /** Knowledge page header: Browse is titled Knowledge, a library section by its name (the top row holds it). `center`: tools centred
       in the top row (Browse's search and Ask AI). */
-  function hubHeader(active, { actions = '', center = '' } = {}) {
+  function hubHeader(active, { actions = '', center = '', meta = '' } = {}) {
     const title = librarySections().find(t => t.id === active)?.label || 'Knowledge';
-    return pageHeader({ title, extra: demoChip(), actions, center });
+    return pageHeader({ title, extra: demoChip(), actions, center, meta });
   }
   /** Knowledge header entry point: Contribute (review before publishing) for contributors; otherwise upload to My files. */
   const uploadBtn = (v = 'secondary') => (canContribute() ? btn('Contribute', { v, icon: 'upload', act: 'contribute' }) : visibleKbs().some(k => k.personal) ? btn('Upload', { v, icon: 'upload', act: 'contribute', data: { private: '1' } }) : '');
@@ -285,7 +285,7 @@
     ]) + issuance(d);
   }
 
-  X.res = { trustChip, statusChip, saveBtn, moreBtn, provenance, conceptOrder, conceptChips, schemeRows, conceptsByScheme, issuance, demoChip, hubHeader, libraryNav, libraryTab, uploadBtn, row, rows, card, cover, blurb, matchPassage, details, canEditRes, linkableSpaces };
+  X.res = { trustChip, statusChip, saveBtn, moreBtn, provenance, conceptOrder, conceptChips, schemeRows, conceptsByScheme, issuance, demoChip, hubHeader, libraryNav, libraryTab, uploadBtn, row, rows, card, media: preview, cover, blurb, matchPassage, details, canEditRes, linkableSpaces };
 
   /* ═══════════════ Actions ═══════════════ */
   /** Knowledge dialogs validate on submit, then clear the error as soon as the field is filled (data-input="kn-revalidate"
@@ -315,17 +315,9 @@
     toast(`Verified “${docTitle(d)}” until ${fmtDate(d.verify.due)}`, { action: { label: 'Undo', run: () => { if (prev) d.verify = prev; else delete d.verify; refresh(); } } });
   };
 
-  /** Workflows a resource can start (Work module), scoped to its first space. */
-  function useItems(d) {
-    if (!hasModule('work')) return [];
-    const sp = res(d).contexts.map(spaceById).find(s => s && spaceRole(s));
-    return workflowsFor(sp).map(w => ({ label: w.label, icon: w.icon, run: () => A['work-start']?.({ dataset: { workflow: w.id, docs: d.id, ...(sp ? { space: sp.id } : {}) } }) }));
-  }
-  X.res.useItems = useItems;
-  MENUS['res-use'] = el => { const d = docById(el.dataset.id); return d ? [{ section: 'Use in' }, ...useItems(d)] : []; };
   /** A resource's ⋯: never repeats what the surface already shows (Open is the row or card itself; Save is its bookmark; the Reader and
-      the quick preview show Ask), at most 8 entries, grouped — reading, Use in, then Manage (editors), Archive last. When Manage would
-      push the menu past 8 it becomes one "Manage…" entry that opens its own menu. */
+      the quick preview show Ask), at most 8 entries, grouped — reading (Ask about this document is the way into New chat), then
+      Manage (editors), Archive last. When Manage would push the menu past 8 it becomes one "Manage…" entry that opens its own menu. */
   const MENU_MAX = 8;
   const nItems = l => l.filter(x => x && !x.sep && !x.section).length;
   MENUS['res-more'] = el => {
@@ -333,14 +325,14 @@
     const kb = kbById(d.kb), personal = !!kb?.personal, edit = canEditRes(d), readable = isSearchable(d);
     const reader = S.cur.r.page === 'docViewer' && S.cur.params?.id === d.id;
     const askShown = reader || el.dataset.ctx === 'peek';
-    const reading = [
-      !askShown && readable && { label: 'Ask about this document', icon: 'sparkles', run: () => A['res-ask']({ dataset: { id: d.id } }) },
+    const head = [
+      !askShown && readable && { label: 'Ask about this document', icon: 'ask', run: () => A['res-ask']({ dataset: { id: d.id } }) },
       { label: 'Copy link', icon: 'link', run: () => A['res-copy-link']({ dataset: { id: d.id } }) },
       { label: 'Download', icon: 'download', run: () => X.downloadDocument?.(d) },
       ...(reader ? X.rdr?.panels?.(d, el) || [] : []),
+      // A private file reaches the team only through review (My files has no other way to share).
+      personal && isMine(d) && canContribute() && contributionTargets().length && { label: 'Share as knowledge…', icon: 'share', run: () => A['ctb-share']?.({ dataset: { id: d.id } }) },
     ].filter(Boolean);
-    const use = readable ? useItems(d) : [];
-    const head = [...reading, ...(use.length ? [{ section: 'Use in' }, ...use] : [])];
     const manage = [
       edit && { label: 'Edit details…', icon: 'pencil', run: () => A['res-edit']({ dataset: { id: d.id } }) },
       edit && linkableSpaces().length && { label: 'Link to spaces…', icon: 'link-2', run: () => A['res-link']({ dataset: { id: d.id } }) },

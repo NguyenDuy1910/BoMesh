@@ -80,7 +80,14 @@
   const PASSAGES = {
     'fx-eng-adr031': [[1, 'Every POST to a payment API must carry an Idempotency-Key header.'], [2, 'The gateway stores the first response for 24 hours and replays it for any retry with the same key.']],
   };
+  /* Sample findings written for UTE's documents (data/campus.js STUDY_BANK.compare) join the bank. */
+  if (typeof STUDY_BANK !== 'undefined') Object.assign(BANK, STUDY_BANK.compare || {});
   const CRIT_KEYS = [
+    // Criteria a reader decides by (policies, programmes, offers): who it's for, how much, by when, how to apply.
+    [/eligib|who it|who can|điều kiện|đối tượng/i, 'elig'],
+    [/amount|how much|value|benefit|mức|giá trị/i, 'amount'],
+    [/deadline|due date|by when|thời hạn|hạn nộp|hạn chót/i, 'deadline'],
+    [/how to apply|application|apply|hồ sơ|cách nộp/i, 'apply'],
     [/residency|region|sovereign|locali[sz]ation/i, 'res'],
     [/throughput|latency|peak|scal(e|ability)/i, 'perf'],
     [/exactly.?once|semantic|guarantee|delivery/i, 'eos'],
@@ -149,24 +156,9 @@
   const critId = label => DEFAULT_IDS[label] || uid('c');
   const rvu = w => ui('rv:' + w.id, { pendingRows: {}, pendingCols: {}, synth: false, fresh: {}, sel: null, busy: false });
 
-  function rvOptions(f) {
-    const o = (f.opts ??= {}), sp = spaceById(f.space), type = sp?.type || '';
-    // Until someone picks criteria themselves, they follow the chosen space.
-    if (!o.critTouched && o.critFor !== type) { o.criteria = [...criteriaFor(sp)]; o.critFor = type; }
-    const all = [...new Set([...criteriaFor(sp), ...suggestionsFor(sp), ...o.criteria])];
-    const chips = all.map(l => `<button type="button" class="rv-chip" aria-pressed="${o.criteria.includes(l)}" data-act="rv-opt-crit" data-label="${esc(l)}">${o.criteria.includes(l) ? ic('check', 'i-sm') : ic('plus', 'i-sm')}${esc(l)}</button>`).join('');
-    return field({ id: 'rv-opt-new', label: 'Compare sources on', desc: 'Each criterion becomes a column. Every cell cites the passage it comes from.', control: `<div class="rv-chips" role="group" aria-label="Criteria">${chips}</div><div class="row gap-8 mt-8">${input({ id: 'rv-opt-new', bind: 'workNew.opts.critNew', value: o.critNew || '', placeholder: 'Add your own, e.g. Time to migrate', onEnter: 'rv-opt-crit-add', size: 'sm' })}${btn('Add', { size: 'sm', act: 'rv-opt-crit-add' })}</div>` });
-  }
-  A['rv-opt-crit'] = el => { const o = ui('workNew').opts; const l = el.dataset.label; o.critTouched = true; o.criteria = o.criteria.includes(l) ? o.criteria.filter(x => x !== l) : [...o.criteria, l]; refresh(); };
-  A['rv-opt-crit-add'] = () => {
-    const o = ui('workNew').opts; const l = String(o.critNew || $('#rv-opt-new')?.value || '').trim(); if (!l) return;
-    if (!o.criteria.some(x => x.toLowerCase() === l.toLowerCase())) o.criteria.push(l);
-    o.critTouched = true; o.critNew = ''; refresh(); $('#rv-opt-new')?.focus();
-  };
-
   function rvGenerate(ctx) {
     const sp = spOf(ctx.space), o = ctx.options || {};
-    // Every selected source becomes a row: the New work flow already kept the pick within MAX_SOURCES.
+    // Every selected source becomes a row (the review's Add sources keeps them within MAX_SOURCES).
     let papers = idsOf(ctx.sources).filter(id => docById(id));
     if (!papers.length) papers = paperDocs(sp).filter(d => /\b(19|20)\d\d\s+[—–-]/.test(d.name)).map(d => d.id).slice(0, MAX_SOURCES);
     const labels = (o.criteria?.length ? o.criteria : criteriaFor(sp));
@@ -181,14 +173,16 @@
     d.papers ??= []; d.criteria ??= []; d.cells ??= {};
     // Seeded reviews may list sources and criteria only: read any missing cell from the evidence bank.
     d.papers.forEach(p => { const row = (d.cells[p] ??= {}); d.criteria.forEach(c => { row[c.id] ??= finding(p, c.label); }); });
-    const empty = !d.papers.length || !d.criteria.length;
+    // A row whose source the viewer can no longer open is left out (its name and findings with it).
+    const papers = d.papers.filter(X.work.readable), view = papers.length === d.papers.length ? w : { ...w, data: { ...d, papers } };
+    const empty = !papers.length || !d.criteria.length;
     // The bar holds the table's tools: add a criterion (also at the table's edge) and synthesize (until a synthesis exists, which then owns Update).
-    const synth = can && !empty && !d.synthesis && !u.synth ? btn('Synthesize', { v: 'secondary', icon: 'sparkles', size: 'sm', act: 'rv-synth', data: { w: w.id } }) : '';
+    const synth = can && !empty && !d.synthesis && !u.synth ? btn('Synthesize', { v: 'secondary', icon: 'bot', size: 'sm', act: 'rv-synth', data: { w: w.id } }) : '';
     const addCrit = can && !empty ? btn('Add criterion', { v: 'ghost', size: 'sm', icon: 'plus', act: 'rv-add-crit', data: { w: w.id } }) : '';
     return `<div class="rv">
       ${u.synth ? synthSkeleton() : d.synthesis ? synthCard(w, can) : ''}
       ${empty ? '' : `<div class="rv-bar"><span class="t-sm muted rv-bar__hint">Select a cell to see its evidence</span><span class="row gap-8">${addCrit}${synth}</span></div>`}
-      ${!empty ? matrix(w, can, u) + cards(w, can, u) : emptyState({ icon: 'table', title: d.papers.length ? 'No criteria yet' : 'No sources yet', desc: d.papers.length ? 'Add what you want to compare, like Cost or Risks.' : 'Add documents from this space’s knowledge to compare them.', actions: can ? btn(d.papers.length ? 'Add criterion' : 'Add sources', { v: 'primary', icon: 'plus', act: d.papers.length ? 'rv-add-crit' : 'rv-add-paper', data: { w: w.id } }) : '', boxed: true })}
+      ${!empty ? matrix(view, can, u) + cards(view, can, u) : emptyState({ icon: 'table', title: papers.length ? 'No criteria yet' : 'No sources yet', desc: papers.length ? 'Add what you want to compare, like Cost or Risks.' : 'Add documents from this space’s knowledge to compare them.', actions: can ? btn(papers.length ? 'Add criterion' : 'Add sources', { v: 'primary', icon: 'plus', act: papers.length ? 'rv-add-crit' : 'rv-add-paper', data: { w: w.id } }) : '', boxed: true })}
     </div>`;
   }
   const isSel = (u, p, c) => !!u.sel && !u.sel.cite && u.sel.p === p && u.sel.c === c;
@@ -435,7 +429,7 @@
     const actions = can ? (stale ? btn('Update', { size: 'sm', icon: 'retry', act: 'rv-synth', data: { w: w.id } }) : '') + iconBtn('x', 'Remove synthesis', { size: 'sm', act: 'rv-synth-hide', data: { w: w.id } }) : '';
     // On phones the synthesis folds into one line so the comparison stays on the first screen.
     const toggle = `<button type="button" class="rv-synth__toggle" data-act="rv-synth-open" data-w="${w.id}" aria-expanded="${!!u.synthOpen}">${ic('chevron-down', 'disclosure__chevron')}<span class="sr-only">Show synthesis</span></button>`;
-    return `<section class="${cx('card rv-synth', u.synthOpen && 'is-open')}" aria-label="Synthesis"><div class="card__header"><span class="item-icon item-icon--accent" aria-hidden="true">${ic('sparkles')}</span><div class="grow"><h2 class="card__title">Synthesis</h2><p class="card__description">${stale ? 'The review changed since this was written.' : `From ${plural(w.data.papers.length, 'source')} · ${rel(s.at)}`}</p></div><div class="row gap-4 none">${actions}${toggle}</div></div>
+    return `<section class="${cx('card rv-synth', u.synthOpen && 'is-open')}" aria-label="Synthesis"><div class="card__header"><span class="item-icon item-icon--accent" aria-hidden="true">${ic('bot')}</span><div class="grow"><h2 class="card__title">Synthesis</h2><p class="card__description">${stale ? 'The review changed since this was written.' : `From ${plural(w.data.papers.length, 'source')} · ${rel(s.at)}`}</p></div><div class="row gap-4 none">${actions}${toggle}</div></div>
       <div class="rv-synth__grid">${col('Consensus', 'check-circle', s.consensus)}${col('Disagreements', 'git-compare', s.disagreements)}${col('Gaps', 'target', s.gaps)}</div></section>`;
   }
   A['rv-synth-open'] = el => { const w = W(el.dataset.w); if (!w) return; const u = rvu(w); u.synthOpen = !u.synthOpen; refresh(); };
@@ -477,9 +471,10 @@
   }
 
   WORK_KINDS.review = {
-    label: 'Evidence review', icon: 'table', noun: 'review', layout: 'wide', maxSources: MAX_SOURCES,
-    options: rvOptions,
-    title: ctx => { const sp = spOf(ctx?.space); return sp ? `${sp.name} — evidence review` : 'Evidence review'; },
+    label: 'Evidence review', icon: 'table', noun: 'review', layout: 'wide',
+    what: 'comparison', making: 'Building your comparison', made: 'Built the comparison', isEmpty: data => !data.papers?.length || !data.criteria?.length, nextSkip: ['DRAFT'],
+    // In a space: the space's review. From New chat: what is compared.
+    title: ctx => { const sp = spOf(ctx?.space); if (sp) return `${sp.name} — evidence review`; const ns = idsOf(ctx?.sources).map(docById).filter(Boolean).map(d => docTitle(d)); return ns.length ? `Compare — ${ns.slice(0, 2).join(' · ')}${ns.length > 2 ? ` +${ns.length - 2}` : ''}` : 'Evidence review'; },
     generate: rvGenerate,
     render: rvRender,
     panel: rvPanel,
@@ -497,16 +492,9 @@
   };
 
   /* ═══════════════ Draft (grounded document) ═══════════════ */
-  const DRAFT_TYPES = [
-    ['decision', 'Decision record', 'Context, options, decision and consequences — like an ADR.'],
-    ['proposal', 'Proposal', 'Background, objectives and a plan grounded in your sources.'],
-    ['litreview', 'Evidence summary', 'What your sources say, compared side by side.'],
-    ['announcement', 'Announcement', 'A clear notice for a team, project or course.'],
-    ['email', 'Email', 'A short message that summarises your sources.'],
-  ];
+  /** The kinds of draft, by name (a draft's type: from a review, or the seeded drafts). */
+  const DRAFT_TYPES = [['decision', 'Decision record'], ['proposal', 'Proposal'], ['litreview', 'Evidence summary'], ['announcement', 'Announcement'], ['email', 'Email']];
   const typeLabel = t => (DRAFT_TYPES.find(x => x[0] === t) || DRAFT_TYPES[0])[1];
-  const TONES = [['formal', 'Formal'], ['neutral', 'Neutral'], ['friendly', 'Friendly']];
-  const LENGTHS = [['short', 'Short'], ['medium', 'Medium'], ['long', 'Long']];
   const isAdr = d => /^ADR-\d+/i.test(d?.name || '');
   const drType = w => w.data?.type || defaultType(spaceById(w.space), w.sources || []);
   function defaultType(sp, docs) {
@@ -515,20 +503,6 @@
     if (sp?.type === 'research' || sp?.type === 'project') return 'litreview';
     return 'email';
   }
-  function drOptions(f, ctx) {
-    const o = (f.opts ??= {}); const sp = spOf(ctx?.space ?? f.space);
-    o.type ??= defaultType(sp, idsOf(ctx?.sources)); o.tone ??= o.type === 'announcement' || o.type === 'email' ? 'neutral' : 'formal'; o.length ??= 'medium';
-    return `<div class="stack gap-16">
-      ${field({ id: 'dr-opt-type', label: 'What are you writing?', control: choiceGroup({ name: 'dr-opt-type', value: o.type, options: DRAFT_TYPES, act: 'dr-opt-type', cols: 1 }) })}
-      <div class="dr-optrow">${field({ id: 'dr-opt-tone', label: 'Tone', control: seg({ value: o.tone, options: TONES, act: 'dr-opt', data: { k: 'tone' }, label: 'Tone' }) })}${field({ id: 'dr-opt-len', label: 'Length', control: seg({ value: o.length, options: LENGTHS, act: 'dr-opt', data: { k: 'length' }, label: 'Length' }) })}</div>
-    </div>`;
-  }
-  A['dr-opt-type'] = el => {
-    const f = ui('workNew'); f.opts.type = el.dataset.value;
-    if (!f.titleTouched) f.title = WORK_KINDS.draft.title({ space: f.space, sources: Object.keys(f.docs || {}).filter(k => f.docs[k]), options: f.opts });
-    refresh();
-  };
-  A['dr-opt'] = el => { ui('workNew').opts[el.dataset.k] = el.dataset.value; refresh(); };
 
   /* Writing helpers: sentences are parts [text | [item, page] | citation]; refs become "[n]". */
   function writer() {
@@ -550,6 +524,13 @@
   /** A sentence about any source: curated sentence, else built from review cells or evidence. */
   function paperSentence(id, review) {
     if (LIT[id]) return LIT[id];
+    if (typeof STUDY_BANK !== 'undefined' && STUDY_BANK.draft?.[id]) return STUDY_BANK.draft[id];
+    // A Vietnamese document outside the banks: its own summary, cited to its closest passage.
+    const dv = docById(id);
+    if (dv?.lang === 'vi' && dv.summary) {
+      const ch = X.cite.best(dv, dv.summary) || X.docModel(dv)?.chunks?.[0];
+      return [`${docTitle(dv)}: ${dv.summary.replace(/\.$/, '').replace(/^./, c => c.toLowerCase())}`, ...(ch ? [X.cite.fromChunk(dv, ch)] : []), '.'];
+    }
     const pp = paper(id);
     const cellBy = key => { if (review) { const c = review.data.criteria.find(x => critKey(x.label) === key); const cell = c && review.data.cells[id]?.[c.id]; if (cell?.cite) return cell; } const f = finding(id, key === 'method' ? 'Method' : key === 'result' ? 'Result' : 'Limitations'); return f.cite ? f : null; };
     const m = cellBy('method'), r = cellBy('result'), l = cellBy('limit');
@@ -623,12 +604,46 @@
       return h;
     },
   };
+  /* Sources in Vietnamese get a draft in Vietnamese (a draft follows its sources, like an answer). Each line about a source
+     is its cited sentence (paperSentence); what the person typed in New chat (o.focus) becomes the subject. */
+  const VI = {
+    greet: (tone, who) => `${({ formal: 'Kính gửi', neutral: 'Chào', friendly: 'Chào' })[tone] || 'Chào'} ${who},`,
+    signoff: tone => ({ formal: 'Trân trọng,', neutral: 'Cảm ơn,', friendly: 'Cảm ơn nhé,' })[tone] || 'Cảm ơn,',
+  };
+  const lines = (docs, o, wr, review, n) => docs.slice(0, n).map(id => `<li>${wr.say(paperSentence(id, review))}</li>`).join('');
+  const GEN_VI = {
+    decision({ docs, o, wr, review }) {
+      let h = `<h2>Trạng thái</h2><p>Đề xuất</p><h2>Bối cảnh</h2><p>${docs.slice(0, 1).map(id => wr.say(paperSentence(id, review))).join('')}</p>`;
+      if (docs.length > 1) h += `<h2>Các phương án đã xem xét</h2><ul>${lines(docs.slice(1), o, wr, review, o.length === 'short' ? 2 : 4)}</ul>`;
+      h += `<h2>Quyết định</h2><p>${esc(o.focus || 'Chọn phương án đáp ứng tốt nhất các tiêu chí đã nêu; bằng chứng của từng phương án được trích dẫn ở trên.')}</p>`;
+      if (o.length !== 'short') h += '<h2>Hệ quả</h2><ul><li>Những người liên quan được thông báo trước khi áp dụng.</li><li>Quyết định được xem lại khi một tiêu chí thay đổi.</li></ul>';
+      return h;
+    },
+    proposal({ docs, o, wr, review }) {
+      let h = `<h2>Bối cảnh</h2><p>${esc(o.focus ? `Đề xuất: ${o.focus}.` : 'Chúng tôi đề xuất công việc dưới đây.')} ${docs.slice(0, 1).map(p => wr.say(paperSentence(p, review))).join('')}</p>`;
+      if (docs.length > 1) h += `<ul>${lines(docs.slice(1), o, wr, review, o.length === 'short' ? 1 : 3)}</ul>`;
+      if (o.length !== 'short') h += '<h3>Mục tiêu</h3><ol><li>Nêu rõ vấn đề và cách đo kết quả.</li><li>Làm phần nhỏ nhất có ích trước.</li><li>Xem lại kết quả với những người liên quan rồi quyết định bước tiếp theo.</li></ol>';
+      return h;
+    },
+    announcement({ docs, o, wr, review }) {
+      let h = `<h2>${esc(o.focus || 'Thông báo')}</h2><p>${esc(VI.greet(o.tone, 'các bạn'))}</p><p>Dưới đây là những điểm cần nắm.</p>`;
+      h += `<ul>${lines(docs, o, wr, review, o.length === 'short' ? 2 : o.length === 'long' ? 6 : 4)}</ul>`;
+      if (o.length !== 'short') h += `<p>${o.tone === 'friendly' ? 'Có gì chưa rõ thì cứ hỏi nhé.' : 'Nếu có điểm nào chưa rõ, vui lòng phản hồi để được giải đáp.'}</p>`;
+      return h + `<p>${esc(VI.signoff(o.tone))}<br>${esc(me().name)}</p>`;
+    },
+    email({ docs, o, wr, review }) {
+      let h = `<p><b>Tiêu đề:</b> ${esc(o.focus || `Tóm tắt ${docs.length} tài liệu`)}</p><p>${esc(VI.greet(o.tone, o.tone === 'formal' ? 'Thầy/Cô' : 'mọi người'))}</p><p>Em/mình gửi tóm tắt nhanh những gì trong tài liệu:</p>`;
+      h += `<ul>${lines(docs, o, wr, review, o.length === 'short' ? 1 : o.length === 'long' ? 5 : 3)}</ul>`;
+      return h + `<p>${o.tone === 'friendly' ? 'Mọi người xem giúp trong tuần này nhé.' : 'Rất mong nhận được góp ý trong tuần này.'}</p><p>${esc(VI.signoff(o.tone))}<br>${esc(me().name)}</p>`;
+    },
+  };
   function drGenerate(ctx) {
     const sp = spOf(ctx.space), o = { type: 'email', tone: 'formal', length: 'medium', ...(ctx.options || {}) };
     const docs = idsOf(ctx.sources).filter(id => docById(id));
     const review = o.fromReview ? W(o.fromReview) : null;
     const wr = writer();
-    const html = (GEN[o.type] || GEN.email)({ sp, docs, o, wr, review });
+    const vi = docs.length && docs.every(id => docById(id)?.lang === 'vi') && GEN_VI[o.type];
+    const html = (vi || GEN[o.type] || GEN.email)({ sp, docs, o, wr, review });
     return { type: o.type, tone: o.tone, length: o.length, fromReview: o.fromReview || null, html, cites: wr.cites, versions: [{ at: Date.now(), html, note: 'First draft' }] };
   }
 
@@ -686,7 +701,7 @@
     const ask = can ? `<div class="dr-ask">
         ${u.hint ? `<div class="t-xs muted mb-8">${esc(u.hint)}</div>` : ''}
         <div class="dr-ask__chips">${quick.map(q => `<button type="button" class="rv-chip" data-act="dr-ask" data-w="${w.id}" data-q="${esc(q)}" ${u.busy ? 'disabled' : ''}>${esc(q)}</button>`).join('')}</div>
-        <div class="dr-ask__field">${ic('sparkles', 'dr-ask__icon')}${input({ id: 'dr-ask-' + w.id, bind: `dr:${w.id}.ask`, value: u.ask, placeholder: 'Ask for changes, e.g. add a timeline', onEnter: 'dr-ask', attrs: `data-w="${w.id}" aria-label="Ask for changes" ${u.busy ? 'disabled' : ''}`, cls: 'dr-ask__input' })}${btn('', { v: 'primary', icon: u.busy ? '' : 'arrow-up', loading: u.busy, tip: 'Revise draft', act: 'dr-ask', data: { w: w.id }, disabled: u.busy, size: 'sm' })}</div>
+        <div class="dr-ask__field">${ic('ask', 'dr-ask__icon')}${input({ id: 'dr-ask-' + w.id, bind: `dr:${w.id}.ask`, value: u.ask, placeholder: 'Ask for changes, e.g. add a timeline', onEnter: 'dr-ask', attrs: `data-w="${w.id}" aria-label="Ask for changes" ${u.busy ? 'disabled' : ''}`, cls: 'dr-ask__input' })}${btn('', { v: 'primary', icon: u.busy ? '' : 'arrow-up', loading: u.busy, tip: 'Revise draft', act: 'dr-ask', data: { w: w.id }, disabled: u.busy, size: 'sm' })}</div>
       </div>` : '';
     const sources = d.cites.length ? d.cites.map((c, i) => { const doc = docById(c.item); return `<div class="${cx('dr-src', !used.has(i + 1) && 'is-unused', u.focus === i + 1 && 'is-focus')}" id="dr-src-${w.id}-${i + 1}"><div class="row gap-8"><span class="cite" aria-hidden="true">${i + 1}</span><a class="dr-src__name truncate" href="#${X.cite.href(c)}"${doc ? ' translate="no"' : ''}>${esc(doc?.name || 'Document not available')}</a></div><div class="t-xs muted mt-4">${X.cite.whereHtml(c)}${used.has(i + 1) ? '' : ' · not cited in the text'}</div>${c.quote ? `<blockquote class="dr-src__quote" translate="no">${esc(c.quote)}</blockquote>` : ''}</div>`; }).join('')
       : emptyState({ icon: 'quote', title: 'No sources cited', desc: 'Ask for changes that draw on your sources.', compact: true });
@@ -705,7 +720,7 @@
         ${ask}
       </div>
       ${u.rail ? `<aside class="dr-rail" aria-label="Citations and versions">
-        <div class="dr-rail__head">${seg({ value: u.tab, options: [['sources', 'Citations'], ['versions', 'Versions']], act: 'dr-tab', data: { w: w.id }, label: 'Citations and versions', full: true })}${iconBtn('x', 'Close panel', { size: 'sm', act: 'dr-rail', data: { w: w.id } })}</div>
+        <div class="dr-rail__head">${tabs([{ id: 'sources', label: 'Citations' }, { id: 'versions', label: 'Versions' }], u.tab, '', { act: 'dr-tab', data: { w: w.id }, label: 'Citations and versions' })}${iconBtn('x', 'Close panel', { size: 'sm', act: 'dr-rail', data: { w: w.id } })}</div>
         <div class="t-xs muted dr-rail__meta">${u.tab === 'versions' ? plural(d.versions.length, 'version') : esc(drSourceLine(w))}</div>
         <div class="dr-rail__list">${u.tab === 'versions' ? versions : sources}</div>
       </aside>` : ''}
@@ -904,13 +919,15 @@
   }
 
   WORK_KINDS.draft = {
-    label: 'Draft', icon: 'pencil', noun: 'draft', layout: 'doc', initialStatus: 'draft',
-    options: drOptions,
+    // A draft whose text is a report has its own page (features/work-report.js): one document system, two editors.
+    variant: w => (X.report?.isReport(w) ? X.report.kind : null),
+    label: 'Draft', icon: 'pencil', noun: 'draft', layout: 'doc', initialStatus: 'draft', making: 'Writing your draft', made: 'Wrote the draft', isEmpty: data => !data.html,
     title: ctx => {
       const sp = spOf(ctx?.space), o = ctx?.options || {}, docs = idsOf(ctx?.sources);
       const t = o.type || defaultType(sp, docs);
       if (t === 'decision' && docs.includes('fx-eng-adr027')) return 'ADR — Ledger service design';
-      return `${typeLabel(t)}${sp ? ' — ' + sp.name : ''}`;
+      const first = !sp && docs[0] && docById(docs[0]);
+      return `${typeLabel(t)}${sp ? ' — ' + sp.name : first ? ' — ' + docTitle(first) : ''}`;
     },
     generate: drGenerate,
     render: drRender,

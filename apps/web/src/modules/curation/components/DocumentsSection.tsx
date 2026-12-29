@@ -6,6 +6,7 @@ import { Archive, ArrowRight, ArrowUpDown, ChevronDown, CircleCheck, CircleX, Cl
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 
+import { AdminHeader } from "@/components/admin";
 import {
   BulkBar,
   ClearFilters,
@@ -16,7 +17,7 @@ import {
   FilterButton,
   LinkButton as TextAction,
   NoMatches,
-  PageHeader,
+  
   Pager,
   SearchInput,
   SectionTabs,
@@ -123,9 +124,9 @@ export function DocumentsSection() {
     return { id, label: m.studio.documentViews[id], href: viewHref(id), count: n || null, alert: id === "review" };
   });
   const header = (
-    <PageHeader title={m.nav.documents} chips={<DemoChip />} actions={upload}>
+    <AdminHeader title={m.nav.documents} chips={<DemoChip />} actions={upload}>
       {view ? <SectionTabs items={tabs} active={view} label={m.studio.documentViews.label} /> : null}
-    </PageHeader>
+    </AdminHeader>
   );
   if (!view) {
     return (

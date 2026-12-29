@@ -37,7 +37,7 @@ async def test_create_with_chosen_id_scope_and_owner(chat: Chat) -> None:
     assert body["displayName"] == "Trip planning"
     assert body["owner"] == f"workspaces/{chat.workspace.id}/members/{chat.member.id}"
     assert body["pinned"] is True
-    assert body["scope"] == {"collections": [item_name(chat.handbook)], "spaces": []}
+    assert body["scope"] == {"collections": [item_name(chat.handbook)], "spaces": [], "documents": []}
     assert "deleteTime" not in body and "lastMessageTime" not in body
     again = await api.post(
         conversations_url(chat.workspace), params={"conversationId": "trip-planning"}, json={}
@@ -82,11 +82,16 @@ async def test_scope_entries_must_be_readable_collections(chat: Chat) -> None:
     missing_space = await api.post(
         url, json={"scope": {"spaces": [f"workspaces/{chat.workspace.id}/spaces/nowhere"]}}
     )
+    not_document = await api.post(url, json={"scope": {"documents": [item_name(chat.handbook)]}})
+    hidden = await chat.world.make_document(secret, item_name="Hidden")
+    unreadable_document = await api.post(url, json={"scope": {"documents": [item_name(hidden)]}})
 
     assert unreadable.status_code == 403
     assert document.status_code == 400
     assert malformed.status_code == 400
     assert missing_space.status_code == 403
+    assert not_document.status_code == 400
+    assert unreadable_document.status_code == 403
 
 
 async def test_scope_spaces_round_trip(chat: Chat) -> None:
@@ -95,7 +100,7 @@ async def test_scope_spaces_round_trip(chat: Chat) -> None:
 
     body = await chat.conversation(scope={"spaces": [name]})
 
-    assert body["scope"] == {"collections": [], "spaces": [name]}
+    assert body["scope"] == {"collections": [], "spaces": [name], "documents": []}
     async with transaction_scope(chat.sessions) as session:
         row = await session.scalar(select(Conversation))
     assert row is not None and row.scope_space_ids == [space.id]
@@ -131,13 +136,15 @@ async def test_update_mask_paths_and_scope(chat: Chat) -> None:
     forbidden = await api.patch(url, params={"updateMask": "scope.collections"}, json={"scope": {"collections": [item_name(secret)]}})
     bad_path = await api.patch(url, params={"updateMask": "owner"}, json={})
     cleared = await api.patch(url, params={"updateMask": "scope.collections"}, json={})
+    documents = await api.patch(url, params={"updateMask": "scope"}, json={"scope": {"documents": [item_name(chat.policy)]}})
 
     assert renamed.status_code == 200
     assert renamed.json()["displayName"] == "New" and renamed.json()["pinned"] is False
     assert scoped.json()["scope"]["collections"] == [item_name(chat.handbook)]
     assert forbidden.status_code == 403
     assert bad_path.status_code == 400
-    assert cleared.json()["scope"] == {"collections": [], "spaces": []}
+    assert cleared.json()["scope"] == {"collections": [], "spaces": [], "documents": []}
+    assert documents.json()["scope"]["documents"] == [item_name(chat.policy)]
 
 
 async def test_delete_and_undelete(chat: Chat) -> None:

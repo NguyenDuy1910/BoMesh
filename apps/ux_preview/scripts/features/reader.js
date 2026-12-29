@@ -20,13 +20,13 @@
 
   const RAIL_MIN = 1024;
   const frameW = () => $('#frame')?.clientWidth || innerWidth;
-  /** Content first: the side panel (About · Related) opens on demand and closes when another document opens. */
-  const rdrUi = () => ui('rdr', { rail: false, tab: 'about', hit: 0, hitKey: '', doc: '' });
+  /** Content first: a side panel (About · Related, or Ask the assistant) opens on demand, one at a time, and closes when
+      another document opens. */
+  const rdrUi = () => ui('rdr', { rail: false, tab: 'about', hit: 0, hitKey: '', doc: '', ask: null });
   const railOpen = u => !!u.rail;
   /** A new document starts with the panel closed. */
-  const forDoc = (u, id) => { if (u.doc !== id) Object.assign(u, { doc: id, rail: false, tab: 'about', renaming: '', cleared: '' }); return u; };
+  const forDoc = (u, id) => { if (u.doc !== id) Object.assign(u, { doc: id, rail: false, tab: 'about', renaming: '', cleared: '', ask: null }); return u; };
   const dot = '<span class="res-dot" aria-hidden="true">·</span>';
-  const clip = (s, n = 240) => (s.length > n ? s.slice(0, n).replace(/\s+\S*$/, '') + '…' : s);
 
   /* Where "Back" goes: the page the reader was opened from (captured before the router renders). */
   let origin = '';
@@ -440,7 +440,7 @@
       : `<span data-tip="${esc(fmtDateTime(doc.updated))}">Updated ${esc(rel(doc.updated).replace(/^(Just now|Yesterday)$/, s => s.toLowerCase()))}</span>`;
     const meta = [r.owner && `Owned by ${esc(r.owner)}`, when].filter(Boolean).join(dot);
     const actions = [
-      askable ? btn('Ask', { v: 'primary', icon: 'sparkles', act: 'rdr-ask', data: { id: doc.id }, cls: 'rdr-ask-btn', aria: 'aria-label="Ask about this document"' }) : '',
+      askable ? btn('Ask', { v: 'primary', icon: 'ask', act: 'rdr-ask', data: { id: doc.id }, cls: 'rdr-ask-btn', aria: 'aria-label="Ask about this document"' }) : '',
       ver ? '' : X.res.saveBtn(doc, { label: true, size: 'md' }),
       X.res.moreBtn(doc, 'md'),
     ].join('');
@@ -488,8 +488,10 @@
     const railBody = gate({ ok: paneBody, empty: paneBody, loading: railSkel, error: () => errorState({ boxed: false }) });
     const rail = open ? `<aside class="rdr-rail" aria-label="Document panel"><div class="rdr-rail__head">${tabs(paneTabs, u.tab, '', { act: 'rdr-tab' })}${iconBtn('x', 'Close panel', { size: 'sm', act: 'rdr-rail' })}</div>
       <div class="rdr-rail__body" id="rdr-rail-body" data-keep-scroll>${railBody}</div></aside><div class="rdr-scrim" data-act="rdr-rail" aria-hidden="true"></div>` : '';
+    /* Asking about this document, beside it (ask-panel.js). */
+    const asking = u.ask?.open && askable ? X.askPanel.html({ act: 'rdr-ask', msgs: u.ask.msgs, cite: m => (m.cite ? X.work.cite(m.cite, 1) : ''), bind: 'rdr.ask.text', value: u.ask.text, placeholder: 'Ask about this document', note: 'Only you see this. Answers come from this document.', busy: u.ask.busy }) : '';
 
-    return `<div class="${cx('rdr', headHidden && 'is-collapsed')}">${head}<div class="${cx('rdr-body', open && 'has-rail')}"><div class="rdr-canvas doc-fixed" id="rdr-scroll" data-keep-scroll>${banners}${canvas}</div>${rail}</div></div>`;
+    return `<div class="${cx('rdr', headHidden && 'is-collapsed')}">${head}<div class="${cx('rdr-body', open && 'has-rail')}"><div class="rdr-canvas doc-fixed" id="rdr-scroll" data-keep-scroll>${banners}${canvas}</div>${rail}${asking}</div></div>`;
   };
 
   let lastScrolled = '';
@@ -551,10 +553,11 @@
   A['rdr-hit'] = el => { rdrUi().hit += +el.dataset.dir; refresh(); };
   /** Clear highlights: the anchor and the search leave the address; a conversation's passages stop being marked (Back stays). */
   A['rdr-clear'] = () => { const u = rdrUi(); u.cleared = S.cur.query.from || ''; u.pin = null; setQuery({ q: '', anchor: '' }); };
-  A['rdr-rail'] = () => { const u = rdrUi(); u.rail = !railOpen(u); refresh(); };
+  const closeAsk = u => { if (u.ask) u.ask.open = false; };
+  A['rdr-rail'] = () => { const u = rdrUi(); u.rail = !railOpen(u); if (u.rail) closeAsk(u); refresh(); };
   /** Open the side panel on one view: About and Related from ⋯. */
   function openPane(tab) {
-    const u = rdrUi(); u.rail = true; u.tab = tab; refresh();
+    const u = rdrUi(); u.rail = true; u.tab = tab; closeAsk(u); refresh();
     const rb = $('#rdr-rail-body'); if (rb) rb.scrollTop = 0;
   }
   A['rdr-version'] = el => setQuery({ v: el.dataset.v || '' });
@@ -572,8 +575,26 @@
     refresh();
     toast(`Renamed to “${name}”`, { action: { label: 'Undo', run: () => { d.name = prev; refresh(); } } });
   };
-  /** Ask (the header's): New chat with this document attached, the cursor in the composer. */
-  A['rdr-ask'] = el => A['chat-ask']?.({ dataset: { doc: el.dataset.id || curDoc()?.id || '' } });
+  /** Ask (the header's): the Ask panel beside the document, the cursor in its box; the page stays where it is. */
+  function openAsk() {
+    const u = rdrUi(); u.rail = false; u.ask ??= { msgs: [], text: '', busy: false }; u.ask.open = true;
+    return u.ask;
+  }
+  A['rdr-ask'] = () => { openAsk(); refresh(); X.askPanel.settle(); };
+  A['rdr-ask-close'] = () => { closeAsk(rdrUi()); refresh(); };
+  /** One exchange, answered from this document alone, in its language. `quote`: the selected passage, which the answer cites. */
+  async function askDoc(q, quote) {
+    const d = curDoc(), s = openAsk(); if (!d || s.busy) return;
+    s.msgs.push({ q, a: null }); s.text = ''; s.busy = true; refresh(); X.askPanel.settle();
+    await sleep(650);
+    if (rdrUi().ask !== s) return;
+    const vi = d.lang === 'vi', name = docTitle(d), m = s.msgs.at(-1);
+    m.cite = quote ? { item: d.id, highlights: [], quote } : null;
+    m.a = quote ? (vi ? `Đoạn này của *${name}* nói: “${quote}” [1]\n\nHỏi tiếp nếu bạn muốn một ví dụ hoặc lời giải thích ngắn hơn.` : `This passage of *${name}* says: “${quote}” [1]\n\nAsk on for an example or a shorter explanation.`)
+      : vi ? `Mình chỉ trả lời từ *${name}*. Bôi đen một đoạn trong tài liệu để hỏi đúng phần đó.` : `I answer only from *${name}*. Select a passage of the document to ask about exactly that part.`;
+    s.busy = false; X.recordAsk(s, [d.id], q, m.a, m.cite ? [{ n: 1, ...m.cite }] : []); refresh(); X.askPanel.settle();
+  }
+  A['rdr-ask-send'] = () => { const q = String(rdrUi().ask?.text || '').trim(); if (q) askDoc(q); else $('#ask-panel-in')?.focus(); };
   A['rdr-tab'] = el => openPane(el.dataset.value);
   /** Reader entries in the document's ⋯ menu (resources.js): About opens the side panel (its tabs lead to Related).
       The preview (preview.js) shares the Original viewer, its cover, the fit and the marks; content.js the located boxes. */
@@ -598,36 +619,19 @@
     ];
   };
 
-  /* ── Selection toolbar: ask about a passage (in New chat, the document attached) or copy it ── */
-  const hideSel = () => $('#doc-sel')?.remove();
-  document.addEventListener('mouseup', e => {
-    if (e.target.closest?.('#doc-sel')) return;
-    setTimeout(() => {
-      hideSel(); if (S.cur?.r.page !== 'docViewer') return;
-      const sel = getSelection(), txt = sel && String(sel).trim();
-      if (!txt || txt.length < 12 || txt.length > 800) return;
-      const node = sel.anchorNode?.parentElement; if (!node?.closest('.doc-page')) return;
-      const r = sel.getRangeAt(0).getBoundingClientRect(), fr = $('#frame').getBoundingClientRect();
-      const el = document.createElement('div'); el.id = 'doc-sel'; el.className = 'doc-sel'; el.setAttribute('role', 'toolbar'); el.setAttribute('aria-label', 'Selection actions');
-      // Same verb as the header: Ask goes to New chat with this document. Not on an older version (Ask works on the current one).
+  /* ── A selected passage (features/select-ask.js): asked about in the panel beside the document, like the header's Ask;
+     Copy alone on an older version (Ask works on the current one) or a document that can't be asked. ── */
+  X.selectAsk.on({
+    within: '.doc-page', min: 12,
+    ask: () => {
+      if (S.cur?.r.page !== 'docViewer') return undefined;
       const d = curDoc(), older = d && +S.cur.query.v && +S.cur.query.v !== res(d).version;
-      el.innerHTML = (d && isSearchable(d) && !older ? btn('Ask', { v: 'ghost', size: 'sm', icon: 'sparkles', act: 'rdr-sel-ask', aria: 'aria-label="Ask about this passage"' }) : '') + btn('Copy', { v: 'ghost', size: 'sm', icon: 'copy', act: 'rdr-sel-copy' });
-      el.dataset.text = txt; $('#frame').appendChild(el);
-      const w = el.offsetWidth;
-      el.style.left = Math.max(8, Math.min(fr.width - w - 8, r.left - fr.left + r.width / 2 - w / 2)) + 'px';
-      el.style.top = Math.max(8, r.top - fr.top - 44) + 'px';
-    }, 0);
+      return d && isSearchable(d) && !older ? t => { const quote = X.selectAsk.quote(t); askDoc(inLang(`Explain this passage: “${quote}”`, `Giải thích đoạn trích này: “${quote}”`), quote); } : null;
+    },
   });
-  document.addEventListener('scroll', e => { if (!e.target.closest?.('#doc-sel')) hideSel(); }, true);
-  window.addEventListener('hashchange', hideSel);
-  A['rdr-sel-ask'] = () => {
-    const t = $('#doc-sel')?.dataset.text || '', d = curDoc(); hideSel(); if (!d) return;
-    A['chat-ask']?.({ dataset: { doc: d.id, q: `Explain this passage: “${clip(t.replace(/\s+/g, ' '))}”` } });
-  };
-  A['rdr-sel-copy'] = async () => { const t = $('#doc-sel')?.dataset.text || ''; if (await copyText(t)) hideSel(); };
   const prevEsc = A['esc-page'];
   A['esc-page'] = () => {
-    if ($('#doc-sel')) { hideSel(); return true; }
+    if (S.cur?.r.page === 'docViewer' && rdrUi().ask?.open) { A['rdr-ask-close'](); return true; }
     if (S.cur?.r.page === 'docViewer' && frameW() < RAIL_MIN && railOpen(rdrUi())) { rdrUi().rail = false; refresh(); return true; }
     return prevEsc ? prevEsc() : false;
   };

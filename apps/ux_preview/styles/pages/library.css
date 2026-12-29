@@ -1,17 +1,77 @@
 /* My library and My contributions (features/library.js). Resource rows come from resources.css. */
 
+/* ───── Saved · My files: a gallery of tiles ─────
+   Each tile is a soft frame with the file's first page standing in it (cropped by the frame's foot, no fade), then the title
+   and one quiet line. No card border or shadow: the frame is the object, the page in it is what people recognise. Hover darkens
+   the frame a touch and shows Save and ⋯ on it; the whole tile opens the quick preview (its title is the link). */
+.lib-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 28px 20px; }
+.lib-tile { position: relative; display: flex; flex-direction: column; min-width: 0; container-type: inline-size; }
+.lib-tile__media { position: relative; display: block; aspect-ratio: 16 / 10; overflow: hidden; border-radius: var(--radius-2xl); background: var(--surface-secondary); transition: background-color 150ms var(--ease-out); }
+.lib-tile:hover .lib-tile__media, .lib-tile:has(.lib-tile__link:focus-visible) .lib-tile__media { background: color-mix(in oklab, var(--foreground) 7%, var(--surface-secondary)); }
+.lib-tile:has(.lib-tile__link:focus-visible) .lib-tile__media { outline: 2px solid var(--focus); outline-offset: 2px; }
+.lib-tile__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 12px 4px 0; }
+.lib-tile__title { margin: 0; font-size: 15px; line-height: 22px; font-weight: 500; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.lib-tile__link { color: inherit; text-decoration: none; outline: none; }
+.lib-tile__link::after { content: ""; position: absolute; inset: 0; z-index: 1; border-radius: var(--radius-2xl); }
+.lib-tile__meta { display: flex; align-items: center; gap: 0 6px; min-width: 0; margin: 0; font-size: 13px; line-height: 18px; color: var(--muted); white-space: nowrap; overflow: hidden; }
+.lib-tile__meta > span { flex: none; }
+.lib-tile__meta > span:last-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Save and ⋯ sit on the frame's top right, above the tile's link; shown on hover, keyboard focus or touch (in Saved every tile
+   is saved, so a bookmark always showing would only repeat the page's name), and while ⋯ is open. */
+.lib-tile__tools { position: absolute; z-index: 2; top: 8px; right: 8px; display: flex; gap: 4px; opacity: 0; transition: opacity 150ms var(--ease-out); }
+.lib-tile__tools .button { background: var(--surface); box-shadow: var(--surface-shadow); }
+.lib-tile:hover .lib-tile__tools, .lib-tile:focus-within .lib-tile__tools, .lib-tile__tools:has([aria-expanded="true"]) { opacity: 1; }
+@media (pointer: coarse) {
+  /* Touch: ⋯ sits beside the title (no hover to reveal it, and a 44 px circle would cover the page). */
+  .lib-tile__tools { opacity: 1; top: auto; bottom: -4px; right: -6px; }
+  .lib-tile__tools .button { background: transparent; box-shadow: none; }
+  .lib-tile__tools .res-save { display: none; }
+  .lib-tile__text { padding-right: 36px; }
+}
+/* The first page standing in the frame: a paper centred near the top, running off the frame's foot. */
+.lib-tile .doc-thumb { position: absolute; inset: 0; aspect-ratio: auto; background: transparent; }
+.lib-tile .doc-thumb--page::after { display: none; }
+.lib-tile .doc-cover__paper { top: 13%; left: 16%; right: 16%; border-radius: 4px; }
+.lib-tile .doc-cover__render { --s: 0.25; }
+.lib-tile .doc-cover__slide { inset: 15% 12% auto; aspect-ratio: 16 / 9; }
+.lib-tile .doc-cover__slide .doc-cover__render { --s: 0.3; }
+.lib-tile .doc-thumb--sheet { inset: 13% 10% -10%; border-radius: 4px; box-shadow: var(--paper-shadow); }
+.lib-tile .doc-thumb--focus { padding: 13% 10% 0; }
+.lib-tile .doc-thumb--blank { display: grid; place-items: center; }
+.lib-tile .doc-thumb--blank .file-icon { transform: scale(1.25); }
+.lib-tile .lib-tile__media.skeleton { border-radius: var(--radius-2xl); }
+
+/* Where a file is: one quiet pill on the frame's foot, and a thin bar along it while it uploads or is prepared. */
+.lib-tile__state { position: absolute; z-index: 2; left: 10px; bottom: 10px; display: inline-flex; align-items: center; gap: 6px; max-width: calc(100% - 20px); height: 28px; padding: 0 10px; border-radius: var(--radius-3xl); background: var(--overlay); box-shadow: var(--surface-shadow); font-size: 12.5px; font-weight: 500; color: var(--foreground); white-space: nowrap; }
+.lib-tile__state .spinner { width: 13px; height: 13px; }
+.lib-tile__state--danger { color: var(--danger); padding-right: 4px; }
+/* A narrow tile keeps the icon and Try again; the words stay for assistive tech. */
+@container (max-width: 230px) { .lib-tile__state-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+.lib-tile__retry { height: 22px; min-height: 22px; padding: 0 8px; font-size: 12.5px; }
+.lib-tile__bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: color-mix(in oklab, var(--accent) 14%, transparent); }
+.lib-tile__bar::after { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--p, 0%); background: var(--accent); transition: width 300ms var(--ease-out); }
+.lib-tile.is-busy .lib-tile__media > .doc-thumb { opacity: .55; }
+.lib-tile.is-failed .lib-tile__media > .doc-thumb { opacity: .45; filter: grayscale(1); }
+
+/* A list's views (underline tabs) with its tools at their end, on the tabs' baseline. */
+.lib-views { display: flex; align-items: center; gap: 12px; min-width: 0; margin-bottom: 24px; box-shadow: inset 0 -1px 0 var(--separator); }
+.lib-views > .tabs { flex: 1 1 auto; min-width: 0; background: none; }
+.lib-views > .grow { min-height: 40px; }
+.lib-views__tools { display: flex; align-items: center; gap: 6px; flex: none; padding-bottom: 4px; }
+.lib-views__tools .search-field { width: 240px; }
+
+/* Files dragged over My files: a veil over the page says it takes them. */
+.lib[data-drop] { position: relative; }
+.lib-veil { position: absolute; inset: 0; z-index: 5; display: none; padding: 16px var(--page-px); pointer-events: none; }
+.lib.is-drag .lib-veil { display: block; }
+.lib-veil__box { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; height: 100%; min-height: 280px; border: 2px dashed var(--accent); border-radius: var(--radius-3xl); background: linear-gradient(color-mix(in oklab, var(--accent-soft) 60%, transparent), color-mix(in oklab, var(--accent-soft) 60%, transparent)), var(--background); color: var(--accent-soft-foreground); }
+.lib-veil__title { font-size: 16px; font-weight: 600; }
+
 /* Contribution lists */
 .lib-list { background: var(--surface); border-radius: var(--radius-2xl); box-shadow: var(--surface-shadow), inset 0 0 0 1px var(--card-border); overflow: hidden; }
 .lib-list > .item + .item { border-top: 1px solid var(--separator); }
 
-/* A section's toolbar: its tools (the section's one action is in the page header). */
-.lib-bar { margin-bottom: 16px; }
-.lib-bar .search-field { flex: 1 1 200px; max-width: 320px; }
-.lib-private { white-space: nowrap; }
-
-/* My contributions: lifecycle filter, rows with the latest event and one next step */
-.lib-ctb-seg { min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
-.lib-ctb-seg::-webkit-scrollbar { display: none; }
+/* My contributions: rows with the latest event and one next step */
 .lib-ctb .item__title .chip { flex: none; }
 .lib-ctb__desc { display: flex; align-items: center; gap: 0 6px; min-width: 0; }
 .lib-ctb__kb { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -23,6 +83,14 @@
   .lib-list .item__meta { display: none; }
 }
 @container app (max-width: 679px) {
+  .lib-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 12px; }
+  .lib-tile__title { font-size: 14px; line-height: 20px; }
+  .lib-tile__meta { font-size: 12px; }
+  .lib-tile__state { left: 6px; bottom: 6px; height: 24px; padding: 0 8px; font-size: 11.5px; }
+  .lib-views { flex-wrap: wrap; box-shadow: none; }
+  .lib-views > .tabs { flex-basis: 100%; box-shadow: inset 0 -1px 0 var(--separator); }
+  .lib-views__tools { flex: 1 1 100%; }
+  .lib-views__tools .search-field { width: auto; flex: 1 1 auto; }
   .lib-ctb { padding: 12px; gap: 10px; align-items: flex-start; }
   .lib-ctb .item__lead { display: none; }
   .lib-ctb .item__title { flex-wrap: wrap; row-gap: 4px; }
@@ -31,5 +99,4 @@
   .lib-ctb__desc .res-dot { display: none; }
   .lib-ctb__kb { max-width: 100%; }
   .lib-ctb__desc .truncate { white-space: normal; }
-  .lib-ctb-bar .search-field, .lib-bar .search-field { max-width: none; flex-basis: 100%; }
 }

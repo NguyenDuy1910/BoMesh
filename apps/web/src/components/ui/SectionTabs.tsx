@@ -33,6 +33,8 @@ export interface SectionTabsProps {
   variant?: "primary" | "secondary";
   /** Accessible name (default "Sections"). */
   label?: string;
+  /** `manual`: arrow keys only move focus; Enter or Space switches (button tabs whose switch moves focus elsewhere). */
+  keyboardActivation?: "automatic" | "manual";
   className?: string;
 }
 
@@ -41,7 +43,7 @@ export interface SectionTabsProps {
  * Tabs are links by default so every section is deep-linkable (`?tab=`); pass `onChange` for button tabs.
  * When the row scrolls (phone), the current tab is scrolled into view so it's never cut off at the edge.
  */
-export function SectionTabs({ items, active, base, onChange, variant = "secondary", label: labelProp, className }: SectionTabsProps) {
+export function SectionTabs({ items, active, base, onChange, variant = "secondary", label: labelProp, keyboardActivation, className }: SectionTabsProps) {
   const t = useMessages(uiText);
   const label = labelProp ?? t.sections;
   const ref = useRef<HTMLDivElement>(null);
@@ -54,6 +56,7 @@ export function SectionTabs({ items, active, base, onChange, variant = "secondar
       variant={variant}
       selectedKey={active}
       onSelectionChange={onChange ? (key: Key) => onChange(String(key)) : undefined}
+      keyboardActivation={keyboardActivation}
       className={clsx("section-tabs", `section-tabs--${variant}`, className)}
     >
       <Tabs.ListContainer>

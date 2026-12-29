@@ -19,16 +19,16 @@ body.is-device { background: var(--surface-secondary); }
 .app.is-collapsed { --sidebar-w: var(--rail-w); }
 @media (prefers-reduced-motion: reduce) { .app { transition: none; } }
 
-/* Sidebar — calm and dense: 8 px grid, 13 px rows (32 px), 16 px icons, 11 px uppercase group labels. Hover and the current
-   page are neutral tints (the current page adds medium weight and an accent icon); focus is a 2 px inset ring that never clips. */
+/* Sidebar — calm and dense: 8 px grid, 13 px rows (30 px), 16 px icons, 12 px group labels in sentence case. Hover and the
+   current page are neutral tints (the current page adds medium weight and its icon filled, in the accent); focus is a 2 px inset ring that never clips. */
 .sidebar { display: flex; flex-direction: column; min-height: 0; min-width: 0; height: 100%; background: var(--background); border-right: 1px solid var(--separator); overflow: hidden; }
 .sidebar__header { display: flex; align-items: center; gap: 2px; height: var(--header-h); padding: 0 8px; flex: none; }
 .sidebar__toggle { flex: none; }
 .sidebar__search { padding: 4px 8px 8px; }
 .sidebar__content { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 8px 8px; display: flex; flex-direction: column; }
 .sidebar__group { display: flex; flex-direction: column; gap: 1px; }
-.sidebar__group + .sidebar__group { margin-top: 16px; }
-.sidebar__group-label { display: flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px; font-size: var(--text-2xs); line-height: var(--leading-2xs); font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.sidebar__group + .sidebar__group { margin-top: 14px; }
+.sidebar__group-label { display: flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px; font-size: var(--text-xs); line-height: var(--leading-xs); font-weight: 500; color: var(--muted); }
 .sidebar__group-toggle { width: 100%; border-radius: var(--radius-lg); text-align: left; transition: color var(--dur-fast), background-color var(--dur-fast); }
 .sidebar__group-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sidebar__group-toggle:not([aria-disabled="true"]):hover { color: var(--foreground); background: var(--default-soft); }
@@ -57,7 +57,7 @@ body.is-device { background: var(--surface-secondary); }
 .side-search .kbd { height: 18px; padding: 0 5px; background: transparent; box-shadow: inset 0 0 0 1px var(--border); }
 @media (hover: none), (pointer: coarse) { .side-search .kbd { display: none; } }
 
-.nav-item { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border-radius: var(--radius-lg); font-size: var(--text-sm); line-height: var(--leading-sm); color: color-mix(in oklab, var(--foreground) 84%, var(--muted)); text-align: left; width: 100%; min-width: 0; transition: background-color var(--dur-fast), color var(--dur-fast); }
+.nav-item { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border-radius: var(--radius-lg); font-size: var(--text-sm); line-height: var(--leading-sm); color: color-mix(in oklab, var(--foreground) 84%, var(--muted)); text-align: left; width: 100%; min-width: 0; transition: background-color var(--dur-fast), color var(--dur-fast); }
 .nav-item .i { color: var(--muted); transition: color var(--dur-fast); }
 .nav-item:hover { background: var(--default-soft); color: var(--foreground); }
 .nav-item:hover .i { color: var(--foreground); }
@@ -100,12 +100,12 @@ body.is-device { background: var(--surface-secondary); }
    cluster (Studio's setup sections) starts after a small gap. While one is current the parent keeps its section mark (icon
    tint, weight) without the row fill. */
 .nav-sub { display: flex; flex-direction: column; gap: 1px; margin: 1px 0 4px 16px; padding-left: 8px; box-shadow: inset 1px 0 0 var(--separator); }
-.nav-item--sub { height: 30px; color: var(--muted); }
+.nav-item--sub { height: 28px; color: var(--muted); }
 .nav-item--gap { margin-top: 6px; }
 .nav-item.is-ancestor { font-weight: 500; color: var(--foreground); }
 .nav-item.is-ancestor .i { color: var(--accent-soft-foreground); }
 .sidebar :is(.nav-item, .sidebar__group-toggle, .ws-switch, .user-button, .side-search):focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--focus); }
-/* Work rows mark their space with its colour (features/work.js). */
+/* A work page marks its space with its colour (features/work.js). */
 .space-dot { width: 10px; height: 10px; border-radius: 3px; flex: none; margin: 0 3px; }
 
 .user-button { display: flex; align-items: center; gap: 8px; width: 100%; height: 44px; padding: 0 8px; border-radius: var(--radius-lg); text-align: left; min-width: 0; transition: background-color var(--dur-fast); }
@@ -179,16 +179,26 @@ a.topbar__crumb:focus-visible { outline: 2px solid var(--focus); outline-offset:
 .topbar__extra { display: inline-flex; flex: none; }
 /* The status line gives way first: the title keeps its width until the status line is gone. */
 .topbar__meta { flex: 0 1000 auto; min-width: 0; padding-left: 4px; font-size: var(--text-sm); line-height: 20px; color: var(--muted); }
-.topbar__end { display: flex; align-items: center; gap: 8px; flex: none; min-width: 0; }
+/* The end slot's own start is its right edge (`direction: rtl`, its row reversed back so actions still lead and its
+   contents still read left to right): page actions that mount once their item has loaded grow it leftwards without
+   moving its start, so arriving actions never count as a layout shift. */
+.topbar__end { display: flex; flex-direction: row-reverse; align-items: center; gap: 8px; flex: none; min-width: 0; direction: rtl; }
+.topbar__end > * { direction: ltr; }
 .topbar__actions { display: flex; align-items: center; gap: 6px; min-width: 0; }
 /* Page actions sit in the top row at the compact control size, whatever size the page asked for. */
 .topbar__actions .button:not(.button--sm) { height: var(--control-sm); padding: 0 12px; font-size: var(--text-sm); }
 .topbar__actions .button--icon-only:not(.button--sm) { width: var(--control-sm); padding: 0; }
 .topbar__global { display: flex; align-items: center; gap: 2px; }
-.topbar__actions + .topbar__global { padding-left: 8px; margin-left: 2px; box-shadow: inset 1px 0 0 var(--separator); }
+/* The separator belongs to the actions (their trailing edge), so the global controls keep their box when actions arrive. */
+.topbar__actions:has(+ .topbar__global) { padding-right: 10px; box-shadow: inset -1px 0 0 var(--separator); }
+@container app (min-width: 1024px) {
+  /* A visitor has no inbox and search is in the sidebar: nothing follows to set the actions apart from. */
+  .topbar__actions:has(+ .topbar__global > .topbar-search:only-child) { padding-right: 0; box-shadow: none; }
+}
 .topbar-bell { position: relative; }
 .topbar-bell[aria-expanded="true"] { --button-fg: var(--foreground); background: var(--default); }
-.topbar-bell__badge { position: absolute; top: 1px; right: 0; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--radius-full); background: var(--accent); color: var(--accent-foreground); font-size: 10px; line-height: 16px; font-weight: 600; text-align: center; box-shadow: 0 0 0 2px var(--background); font-variant-numeric: tabular-nums; }
+/* Unread: a dot on the bell's shoulder, never over the bell. The number is in its name and in the Inbox. */
+.topbar-bell__dot { position: absolute; top: 6px; right: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 0 2px var(--background); }
 .main__scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; }
 .main__scroll--bare { overflow: hidden; display: flex; flex-direction: column; }
 
@@ -206,8 +216,9 @@ a.topbar__crumb:focus-visible { outline: 2px solid var(--focus); outline-offset:
 .page-hero__meta { margin-top: 2px; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--muted); }
 /* ContextualToolbar: section tabs (and optional tools) sticking under the top row; its hairline is the tabs' baseline. */
 .ctx-bar { position: sticky; top: 0; z-index: var(--z-sticky); display: flex; align-items: center; gap: var(--space-3); min-width: 0; margin: 0 0 var(--space-5); background: var(--background); box-shadow: inset 0 -1px 0 var(--separator); }
-.ctx-bar > .tabs { flex: 1 1 auto; border-bottom: 0; }
+.ctx-bar > .tabs { flex: 1 1 auto; background: none; }
 .ctx-bar__tools { display: flex; align-items: center; gap: 6px; flex: none; }
+.ctx-bar__tools .search-field { width: 240px; }
 .section { margin-top: var(--space-10); }
 .section:first-child { margin-top: 0; }
 .section__header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-3); min-width: 0; }
@@ -281,7 +292,10 @@ a.topbar__crumb:focus-visible { outline: 2px solid var(--focus); outline-offset:
   .topbar__actions .button:has(> .i):not(.button--icon-only) { width: var(--control-sm); padding: 0; }
   .topbar__actions .button:has(> .i):not(.button--icon-only) > span:not(.spinner) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .topbar__actions .button:has(> .i):not(.button--icon-only) > span ~ .i { display: none; }
-  .topbar__actions + .topbar__global { padding-left: 4px; margin-left: 0; }
+  .topbar__actions:has(+ .topbar__global) { padding-right: 8px; margin-right: -4px; }
+  .ctx-bar:has(.search-field) { flex-wrap: wrap; gap: 0; }
+  .ctx-bar__tools:has(.search-field) { flex: 1 1 100%; padding: 8px 0; }
+  .ctx-bar__tools .search-field { width: 100%; }
   .auth__form { padding: 16px 20px; }
 }
 @container app (max-width: 1023px) {

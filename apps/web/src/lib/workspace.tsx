@@ -4,7 +4,7 @@ import { queryOptions, useQuery, useQueryClient, type QueryClient } from "@tanst
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
 
-import { api, call, listAll, resourceId, type Schema } from "@/lib/api/client";
+import { api, ApiError, call, listAll, resourceId, type Schema } from "@/lib/api/client";
 import { LATER_PHASE_MODULES } from "@/lib/modules";
 import { LANDING_PATH } from "@/lib/navigation";
 import { getSession, useSession, useSessionExpired } from "@/lib/session";
@@ -28,6 +28,9 @@ export const WORKSPACE_PERMISSIONS = [
   "workspaces.getOverview",
   "workspaces.update",
   "workspaces.updateSettings",
+  "workspaces.getAiQuota",
+  "workspaces.updateAiQuota",
+  "members.updateAiQuota",
   "workspaces.updateAssistant",
   "workspaces.archive",
   "workspaces.setIamPolicy",
@@ -64,6 +67,13 @@ export const WORKSPACE_PERMISSIONS = [
 export type WorkspacePermission = (typeof WORKSPACE_PERMISSIONS)[number];
 export type WorkspaceModule = "spaces" | "work" | "requests";
 
+/** Whether there is anything for the caller under Requests (someone takes requests, or they have sent one) and Spaces (a
+ *  space they can see). Their sidebar rows show only then. */
+export interface WorkspaceOffers {
+  requests: boolean;
+  spaces: boolean;
+}
+
 export interface WorkspaceContextValue {
   /** The Workspace resource. */
   workspace: Schema<"Workspace">;
@@ -76,6 +86,10 @@ export interface WorkspaceContextValue {
   /** Bare member ID for `members/{member}` paths; null for a visitor. */
   memberId: string | null;
   settings: Schema<"WorkspaceSettings"> | null;
+  /** The published assistant (welcome line, starters, capabilities; a visitor's reduced form), read and kept with the
+   *  context so New chat's heading is final at the first paint. Null when it couldn't be read; undefined in a context
+   *  kept before it was part of it. */
+  assistant: Schema<"WorkspaceAssistant"> | null | undefined;
   /** The caller's own workspaces (none signed out). */
   workspaces: Schema<"Workspace">[];
   /** A visitor's switcher: the public workspaces they aren't in, in directory order (empty for a member). */
@@ -86,6 +100,7 @@ export interface WorkspaceContextValue {
   can: (permission: WorkspacePermission) => boolean;
   /** A visitor never has Spaces. */
   hasModule: (module: WorkspaceModule) => boolean;
+  offers: WorkspaceOffers;
   /** Opens another workspace (a public one not yours: previews it): discards workspace-scoped routes and caches. */
   switchTo: (workspaceId: string) => void;
 }
@@ -95,14 +110,18 @@ const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 const activeKey = (user: string) => `bomesh.workspace.${resourceId(user)}`;
 
 /**
- * The shell's last context on this device (workspace list, membership, settings, permissions; never documents), so a
- * reload draws the sidebar and header at once and only the page's own data loads. Always refetched on mount; dropped
- * when the session ends or switches account (`forgetShellContexts`), and ignored once another workspace is chosen.
+ * The shell's last context on this device (workspace list, membership, settings, the published assistant, permissions;
+ * never documents), so a reload draws the sidebar, the header and New chat's heading at once and only the page's own
+ * data loads. Kept for whoever is on this device —
+ * the signed-in user, or a visitor (`VISITOR`) — and for whichever workspace was on screen, their own or a previewed
+ * public one. Always refetched on mount; dropped when the session ends or switches account (`forgetShellContexts`), and
+ * ignored once another workspace is chosen.
  */
 const CONTEXT_PREFIX = "bomesh.shellContext.";
-const contextKey = (user: string) => `${CONTEXT_PREFIX}${resourceId(user)}`;
+const VISITOR = "visitor";
+const contextKey = (user: string | undefined) => `${CONTEXT_PREFIX}${user ? resourceId(user) : VISITOR}`;
 
-function keepShellContext(user: string, loaded: Loaded | null) {
+function keepShellContext(user: string | undefined, loaded: Loaded | null) {
   try {
     if (loaded) window.localStorage.setItem(contextKey(user), JSON.stringify(loaded));
     else window.localStorage.removeItem(contextKey(user));
@@ -112,12 +131,13 @@ function keepShellContext(user: string, loaded: Loaded | null) {
 }
 
 function keptShellContext(user: string | undefined): Loaded | undefined {
-  // A previewed public workspace is on screen instead of the remembered one: nothing kept applies.
-  if (!user || typeof window === "undefined" || previewedWorkspace()) return undefined;
+  if (typeof window === "undefined") return undefined;
   try {
+    // The workspace that will open: a previewed public one, else the user's remembered one. A context kept for another
+    // workspace would draw the wrong sidebar, so it is not used.
+    const opening = previewedWorkspace() ?? (user ? window.localStorage.getItem(activeKey(user)) : null);
     const kept = JSON.parse(window.localStorage.getItem(contextKey(user)) ?? "null") as Loaded | null;
-    const remembered = window.localStorage.getItem(activeKey(user));
-    return kept?.workspace?.name && resourceId(kept.workspace.name) === remembered ? kept : undefined;
+    return opening && kept?.workspace?.name && resourceId(kept.workspace.name) === opening ? kept : undefined;
   } catch {
     return undefined;
   }
@@ -240,26 +260,75 @@ interface Loaded {
   workspace: Schema<"Workspace">;
   member: Schema<"Member"> | null;
   settings: Schema<"WorkspaceSettings"> | null;
+  /** Absent in contexts kept before the assistant was part of it. */
+  assistant?: Schema<"WorkspaceAssistant"> | null;
   permissions: string[];
+  /** Absent in contexts kept before it was part of them. */
+  offers?: WorkspaceOffers;
   visitor?: boolean;
 }
 
-type Context = Pick<Loaded, "member" | "settings" | "permissions">;
+type Context = Pick<Loaded, "member" | "settings" | "assistant" | "permissions" | "offers">;
 
-/** The caller's membership, the workspace settings and the shell's permissions, in parallel. */
+/** What isn't known is shown, as it always was. */
+const ALL_OFFERS: WorkspaceOffers = { requests: true, spaces: true };
+/** Spaces asked for their request types, a few at a time; with more spaces than this the workspace surely uses them. */
+const OFFER_SPACES = 20;
+const OFFER_BATCH = 5;
+
+/**
+ * What the workspace has under Requests and Spaces (`WorkspaceOffers`): read with the context, so the sidebar's rows are
+ * final when they first show and kept with it afterwards. One ListSpaces page, then one-row ListRequestTypes reads until
+ * the first space that takes requests. A module that is off has nothing; a read that fails leaves the rows where they are.
+ */
+async function loadOffers(workspace: string, user?: string): Promise<WorkspaceOffers> {
+  const path = { workspace };
+  /* A member's ID is their user ID (this filter takes no `me`). */
+  const sent = async () =>
+    !!user &&
+    ((await call(api.GET("/api/v1/workspaces/{workspace}/requests", { params: { path, query: { filter: `requester = "workspaces/${workspace}/members/${resourceId(user)}"`, pageSize: 1 } } }))).requests?.length ?? 0) > 0;
+  try {
+    const spaces = (await call(api.GET("/api/v1/workspaces/{workspace}/spaces", { params: { path, query: { pageSize: OFFER_SPACES + 1 } } }))).spaces ?? [];
+    if (!spaces.length) return { spaces: false, requests: await sent().catch(() => true) };
+    if (spaces.length > OFFER_SPACES) return ALL_OFFERS;
+    for (let i = 0; i < spaces.length; i += OFFER_BATCH) {
+      const pages = await Promise.all(
+        spaces.slice(i, i + OFFER_BATCH).map((s) =>
+          call(api.GET("/api/v1/workspaces/{workspace}/spaces/{space}/requestTypes", { params: { path: { workspace, space: resourceId(s.name) }, query: { pageSize: 1 } } })),
+        ),
+      );
+      if (pages.some((p) => p.requestTypes?.length)) return ALL_OFFERS;
+    }
+    return { spaces: true, requests: await sent() };
+  } catch (error) {
+    // A visitor who may not list them has nothing there until they join.
+    if (!user) return { spaces: false, requests: false };
+    // The rows of a module that is off are hidden by `hasModule`; anything else is not known.
+    return error instanceof ApiError && error.reason === "MODULE_DISABLED" ? { spaces: true, requests: await sent().catch(() => true) } : ALL_OFFERS;
+  }
+}
+
+/** The published assistant (readable by members and visitors alike); null when it can't be read. */
+function loadAssistant(workspace: string): Promise<Schema<"WorkspaceAssistant"> | null> {
+  return call(api.GET("/api/v1/workspaces/{workspace}/assistant", { params: { path: { workspace } } })).catch(() => null);
+}
+
+/** The caller's membership, the workspace settings, the published assistant and the shell's permissions, in parallel. */
 async function loadContext(workspace: string): Promise<Context> {
   const path = { workspace };
-  const [member, settings, permissions] = await Promise.all([
+  const [member, settings, assistant, permissions, offers] = await Promise.all([
     call(api.GET("/api/v1/workspaces/{workspace}/members/{member}", { params: { path: { ...path, member: "me" } } })),
     call(api.GET("/api/v1/workspaces/{workspace}/settings", { params: { path } })).catch(() => null),
+    loadAssistant(workspace),
     call(
       api.POST("/api/v1/workspaces/{workspace}:testIamPermissions", {
         params: { path },
         body: { permissions: [...WORKSPACE_PERMISSIONS] },
       }),
     ),
+    loadOffers(workspace, getSession()?.user.name),
   ]);
-  return { member, settings, permissions: permissions.permissions ?? [] };
+  return { member, settings, assistant, permissions: permissions.permissions ?? [], offers };
 }
 
 /** The predefined role a visitor is shown as (auth_contract.md "Visitor preview": GetPredefinedRole). */
@@ -268,7 +337,7 @@ const MEMBER_ROLE = "workspaceMember";
 /**
  * A visitor's context (no members/me, no testIamPermissions): the public workspace `target` when it is still in the
  * directory — else, with `fallback`, the directory's first — with its identity, its settings reduced to modules and
- * branding, and the Member role's permissions. Null when there is nothing to preview.
+ * branding, the assistant's reduced form and the Member role's permissions. Null when there is nothing to preview.
  */
 async function loadVisitor(target: string | null, mine: Schema<"Workspace">[], fallback: boolean): Promise<Loaded | null> {
   const directory = await listPublicWorkspaces();
@@ -276,10 +345,12 @@ async function loadVisitor(target: string | null, mine: Schema<"Workspace">[], f
   if (!choice) return null;
   const id = resourceId(choice.name);
   const path = { workspace: id };
-  const [workspace, settings, role] = await Promise.all([
+  const [workspace, settings, assistant, role, offers] = await Promise.all([
     call(api.GET("/api/v1/workspaces/{workspace}", { params: { path } })),
     call(api.GET("/api/v1/workspaces/{workspace}/settings", { params: { path } })).catch(() => null),
+    loadAssistant(id),
     call(api.GET("/api/v1/roles/{role}", { params: { path: { role: MEMBER_ROLE } } })),
+    loadOffers(id),
   ]);
   previewWorkspace(id);
   const own = new Set(mine.map((w) => w.name));
@@ -289,7 +360,9 @@ async function loadVisitor(target: string | null, mine: Schema<"Workspace">[], f
     workspace,
     member: null,
     settings,
+    assistant,
     permissions: role.includedPermissions ?? [],
+    offers,
     visitor: true,
   };
 }
@@ -304,6 +377,14 @@ async function loadVisitor(target: string | null, mine: Schema<"Workspace">[], f
  * authorizes each call.
  */
 async function loadWorkspace(queryClient: QueryClient): Promise<Loaded | null> {
+  const user = getSession()?.user.name;
+  const loaded = await resolveWorkspaceContext(queryClient);
+  // Whatever opened — the user's own workspace or a previewed public one — draws the next reload at once.
+  keepShellContext(user, loaded);
+  return loaded;
+}
+
+async function resolveWorkspaceContext(queryClient: QueryClient): Promise<Loaded | null> {
   const session = getSession();
   const preview = previewedWorkspace();
   if (!session) return loadVisitor(preview, [], true);
@@ -326,22 +407,20 @@ async function loadWorkspace(queryClient: QueryClient): Promise<Loaded | null> {
   }
   chosen ??= await resolveWorkspace(workspaces, queryClient);
   const workspace = workspaces.find((w) => resourceId(w.name) === chosen);
-  if (!workspace || !chosen) {
-    keepShellContext(user, null);
-    return workspaces.length ? null : loadVisitor(null, workspaces, true);
-  }
+  if (!workspace || !chosen) return workspaces.length ? null : loadVisitor(null, workspaces, true);
   const context = early && chosen === remembered ? await early : await loadContext(chosen);
   window.localStorage.setItem(activeKey(user), chosen);
-  const loaded: Loaded = { workspaces, workspace, ...context };
-  keepShellContext(user, loaded);
-  return loaded;
+  return { workspaces, workspace, ...context };
 }
 
 export const workspaceQueryKey = ["workspace-context"] as const;
 
 /** Patches the cached workspace context in place (navigation and every page follow a change at once), then refetches it.
     `workspace` fields merge over the cached Workspace (e.g. only `logoUri` after a logo change). */
-export function patchWorkspaceContext(qc: QueryClient, patch: { workspace?: Partial<Schema<"Workspace">>; settings?: Schema<"WorkspaceSettings"> }) {
+export function patchWorkspaceContext(
+  qc: QueryClient,
+  patch: { workspace?: Partial<Schema<"Workspace">>; settings?: Schema<"WorkspaceSettings">; assistant?: Schema<"WorkspaceAssistant"> },
+) {
   qc.setQueriesData<Loaded | null>({ queryKey: workspaceQueryKey }, (old) => {
     if (!old) return old;
     const workspace = patch.workspace ? { ...old.workspace, ...patch.workspace } : old.workspace;
@@ -350,6 +429,7 @@ export function patchWorkspaceContext(qc: QueryClient, patch: { workspace?: Part
       workspace,
       workspaces: old.workspaces.map((w) => (w.name === workspace.name ? workspace : w)),
       settings: patch.settings ?? old.settings,
+      assistant: patch.assistant ?? old.assistant,
     };
   });
   void qc.invalidateQueries({ queryKey: workspaceQueryKey });
@@ -411,11 +491,13 @@ export function WorkspaceProvider({
       member: data.member,
       memberId: data.member ? resourceId(data.member.name) || "me" : null,
       settings: data.settings,
+      assistant: data.assistant,
       workspaces: data.workspaces,
       publicWorkspaces: data.publicWorkspaces ?? [],
       visitor,
       can: (permission) => granted.has(permission),
       hasModule: (module) => !(visitor && module === "spaces") && !LATER_PHASE_MODULES[module] && Boolean(modules[module]),
+      offers: data.offers ?? ALL_OFFERS,
       switchTo,
     };
   }, [query.data, switchTo]);

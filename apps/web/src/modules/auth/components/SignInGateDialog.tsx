@@ -6,7 +6,6 @@ import { LogIn, UserPlus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import { markWelcomeSeen } from "@/components/shell/tour";
 import { Callout } from "@/components/ui/Callout";
 import { LinkButton } from "@/components/ui/LinkButton";
 import { toast } from "@/components/ui/Toast";
@@ -14,7 +13,7 @@ import type { Messages } from "@/i18n/messages";
 import { authPagesText } from "@/i18n/messages/auth-pages";
 import { ApiError, errorMessage, resourceId } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
-import { getSession, useSession, useSessionExpired } from "@/lib/session";
+import { useSession, useSessionExpired } from "@/lib/session";
 import { joinWorkspace, listMyWorkspaces, useOptionalWorkspace, workspaceQueryKey } from "@/lib/workspace";
 import { markWorkspaceOpened, openWorkspace, routeAfterSignIn } from "@/modules/auth/api";
 import {
@@ -29,6 +28,7 @@ import {
   type PendingGate,
 } from "@/modules/auth/gate";
 import { EMAIL_RE } from "@/modules/auth/validation";
+import { adoptVisitorSamples } from "@/modules/samples/state";
 
 import { SignInForm } from "./SignInForm";
 
@@ -46,6 +46,8 @@ function gateSentence(action: GateAction, workspace: string, m: Messages): strin
   if (action === "contribute") return m.auth.gate.contribute;
   if (action === "project") return m.auth.gate.project;
   if (action === "request") return m.auth.gate.request;
+  if (action === "file") return m.auth.gate.file;
+  if (action === "sample") return m.auth.gate.sample;
   return m.auth.gate.other;
 }
 
@@ -55,26 +57,27 @@ async function reloadContext(qc: QueryClient): Promise<void> {
   void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== workspaceQueryKey[0] });
 }
 
+/** Joins a public workspace; false when they were in it already (another tab). A suspended member is refused by the server. */
+async function join(workspace: string): Promise<boolean> {
+  try {
+    await joinWorkspace(workspace);
+    return true;
+  } catch (error) {
+    if (error instanceof ApiError && error.code === "ALREADY_EXISTS") return false;
+    throw error;
+  }
+}
+
 /**
  * Join mode: join the workspace on screen unless already in it, reload its context in place, then run the action at the
- * same address with the toast for the join. Nothing opens by itself on top of it (no welcome card).
+ * same address with the toast for the join. Nothing opens by itself on top of it.
  */
 async function finishJoin(p: PendingGate, qc: QueryClient, router: Router, m: Messages): Promise<void> {
   const ws = p.workspace;
   if (!ws) return closeSignInGate();
   const mine = await listMyWorkspaces();
-  let joined = false;
-  if (!mine.some((w) => resourceId(w.name) === ws.id)) {
-    try {
-      await joinWorkspace(ws.id);
-      joined = true;
-    } catch (error) {
-      // Joined meanwhile (another tab): go on all the same.
-      if (!(error instanceof ApiError && error.code === "ALREADY_EXISTS")) throw error;
-    }
-  }
+  const joined = !mine.some((w) => resourceId(w.name) === ws.id) && (await join(ws.id));
   markWorkspaceOpened(ws.id);
-  markWelcomeSeen(getSession()?.user.name, ws.id);
   await reloadContext(qc);
   closeSignInGate();
   if (currentAddress() !== p.path) router.push(p.path);
@@ -86,11 +89,12 @@ async function finishJoin(p: PendingGate, qc: QueryClient, router: Router, m: Me
 }
 
 /**
- * Plain mode: never joins. Over the welcome page or the chooser: one workspace → straight in, otherwise that page signed
- * in. A member of the workspace on screen stays (and goes on to an address they were sent away from); anyone else opens
- * their last workspace (the chooser when several and none is remembered); in no workspace, they keep previewing, signed in.
+ * Plain mode. Over the welcome page or the chooser: one workspace → straight in, otherwise that page signed in. A member of
+ * the workspace on screen stays (and goes on to an address they were sent away from); anyone else opens their last workspace
+ * (the chooser when several and none is remembered); in no workspace — a new account, above all — they join the public one
+ * they were looking at. A suspended membership is left as it is: they keep previewing, signed in.
  */
-async function finishPlain(p: PendingGate, here: string | null, qc: QueryClient, router: Router): Promise<void> {
+async function finishPlain(p: PendingGate, here: { id: string; name: string } | null, qc: QueryClient, router: Router, m: Messages): Promise<void> {
   const mine = (await listMyWorkspaces()).map((w) => resourceId(w.name));
   if (window.location.pathname === "/workspaces") {
     closeSignInGate();
@@ -98,7 +102,7 @@ async function finishPlain(p: PendingGate, here: string | null, qc: QueryClient,
     return;
   }
   const to = takeVisitorReturn(p.path);
-  if (here && mine.includes(here)) {
+  if (here && mine.includes(here.id)) {
     await reloadContext(qc);
     closeSignInGate();
     if (to) router.push(to);
@@ -111,8 +115,20 @@ async function finishPlain(p: PendingGate, here: string | null, qc: QueryClient,
     router.push(path);
     return;
   }
+  let joined = false;
+  if (here) {
+    try {
+      joined = await join(here.id);
+      markWorkspaceOpened(here.id);
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
+    }
+  }
   await reloadContext(qc);
   closeSignInGate();
+  if (!here) return;
+  if (joined) toast(m.auth.gate.joined({ workspace: here.name }));
+  if (currentAddress() !== p.path) router.push(p.path);
 }
 
 /** Link mode: the link's page resolves again for the account (back on it when the person left for Create account). */
@@ -146,8 +162,11 @@ export function SignInGateDialog() {
   // Finishing (joining, reloading the context): the join view's button shows it, whichever way it started.
   const [working, setWorking] = useState(false);
   const [joinError, setJoinError] = useState("");
+  /** Signing in here joins by itself: the form stays while it does, never the question that would ask again. */
+  const [signingIn, setSigningIn] = useState(false);
   const [finishing, setFinishing] = useState(false);
-  const here = ws?.id ?? null;
+  /* The workspace on screen; back from Create account its context may still be loading, so the one it was opened over. */
+  const here = ws ? { id: ws.id, name: ws.workspace.displayName ?? "" } : null;
 
   /** Signed in (or joining): what the mode says. Join errors stay in the dialog's join view; others in the sign-in form. */
   async function finish(): Promise<void> {
@@ -155,8 +174,9 @@ export function SignInGateDialog() {
     if (!p) return closeSignInGate();
     setWorking(true);
     try {
+      adoptVisitorSamples();
       if (p.mode === "link") return finishLink(p, router);
-      if (p.mode === "plain") return await finishPlain(p, here, qc, router);
+      if (p.mode === "plain") return await finishPlain(p, here ?? (p.workspace && { id: p.workspace.id, name: p.workspace.displayName }), qc, router, m);
       setJoinError("");
       await finishJoin(p, qc, router, m);
     } catch (error) {
@@ -184,7 +204,7 @@ export function SignInGateDialog() {
   const p = shown.pending;
   const prefill = shown.prefill;
   const workspace = p?.workspace?.displayName ?? ws?.workspace.displayName ?? "";
-  const joinView = Boolean(session && !expired) && p?.mode === "join";
+  const joinView = Boolean(session && !expired) && p?.mode === "join" && !signingIn;
   const back = p?.path ?? currentAddress();
   const leave = (to: string) => {
     leaveSignInGate();
@@ -260,7 +280,10 @@ export function SignInGateDialog() {
                     onLeave: leaveSignInGate,
                   }}
                   onIdChange={setTyped}
-                  onSignedIn={finish}
+                  onSignedIn={async () => {
+                    setSigningIn(true);
+                    await finish().finally(() => setSigningIn(false));
+                  }}
                 />
                 <p className="au-foot">
                   {m.auth.gate.newHere} <LinkButton onPress={signUp}>{m.auth.gate.createAccount}</LinkButton>

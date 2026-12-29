@@ -14,39 +14,48 @@ import { confirm } from "@/components/ui/Confirm";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { FileIcon } from "@/components/ui/FileIcon";
+import { SelectionToolbar } from "@/components/ui/SelectionToolbar";
 import { Tip } from "@/components/ui/Tip";
 import { toast } from "@/components/ui/Toast";
 import { chatText } from "@/i18n/messages/chat";
+import { sharesText } from "@/i18n/messages/shares";
 import { ApiError, errorMessage, resourceId } from "@/lib/api/client";
+import { useAppear } from "@/lib/appear";
 import { textOf, useMessages as useCatalogMessages } from "@/lib/i18n";
 import { useOpened } from "@/lib/lazy";
 import { useWorkspace } from "@/lib/workspace";
-import { confirmLeaveFileEdit, fileNameOf, fileViewOf, revisionNumber, showNewVersion, startRevising, useArtifact, useComposerFiles, useFileDrop, useRevising, type Artifact } from "@/modules/artifacts";
+import { confirmLeaveFileEdit, fileNameOf, fileViewOf, invalidateArtifact, revisionNumber, showNewVersion, startRevising, useArtifact, useComposerFiles, useFileDrop, useRevising, type Artifact } from "@/modules/artifacts";
 import { isSheetView } from "@/modules/artifacts/model";
 import { ConversationMenu, useConversationProject } from "@/modules/projects";
+import { useMyShare } from "@/modules/shares/queries";
 import { useMySpaces } from "@/modules/spaces";
+import { useStopWork } from "@/modules/work/useStopWork";
 
 import { chatKeys, submitFeedback, updateConversation, type ConversationScope, type Message } from "../api";
-import { useConversation, useMessages, useShareSummary } from "../queries";
+import { isDefaultMode } from "../newChat";
+import { useConversation, useMessages, useModes } from "../queries";
 import { openAnswerCitation, openFoundSource } from "../open";
-import { dismissTurn, sendTurn, sentFiles, stopTurn, useLiveShape, useStreamingConversation, type AnswerAttempt, type SentFile } from "../runtime";
+import { dismissTurn, sendTurn, sentFiles, stopTurn, useLiveArtifacts, useLiveShape, useStreamingConversation, type AnswerAttempt, type SentFile } from "../runtime";
 import { buildThread, RETRY_MODIFIER, type AnswerView, type ThreadRow } from "../thread";
 import type { AnswerMarker, FoundSource, Turn } from "../turn";
-import { Composer, setDraft } from "./Composer";
-import { SharedThread } from "./SharedThread";
+import { setDraft } from "../drafts";
+import { Composer } from "./Composer";
+import { quotePassage } from "./quotePassage";
 import { ThreadAnswer, UserMessage, type RetryMode } from "./ThreadMessages";
 
 /* The file panel and dialogs load on first open; the thread's first paint needs none of them. */
 const FilePanel = dynamic(() => import("@/modules/artifacts/components/FilePanel").then((m) => m.FilePanel), { ssr: false });
+const QuizPanel = dynamic(() => import("@/modules/work/components/QuizPanel").then((m) => m.QuizPanel), { ssr: false });
 const FeedbackDialog = dynamic(() => import("./FeedbackDialog").then((m) => m.FeedbackDialog), { ssr: false });
-const ShareConversationDialog = dynamic(() => import("./ShareConversationDialog").then((m) => m.ShareConversationDialog), { ssr: false });
+const ShareDialog = dynamic(() => import("@/modules/shares/components/ShareDialog").then((m) => m.ShareDialog), { ssr: false });
 const ProjectDialogs = dynamic(() => import("@/modules/projects/components/ProjectDialogs").then((m) => m.ProjectDialogs), { ssr: false });
 
 /**
- * The side panel is only ever a generated file: citations open the shared document preview. While it is open the
- * thread composer edits that file, unless its "Editing" chip was removed (`ctxOff`).
+ * The side panel shows what the conversation makes: a generated file — while it is open the thread composer edits it,
+ * unless its "Editing" chip was removed (`ctxOff`) — or the quiz an answer has just started, being written. Citations
+ * open the shared document preview.
  */
-type Panel = { kind: "file"; artifact: string; ctxOff?: boolean };
+type Panel = { kind: "file"; artifact: string; ctxOff?: boolean } | { kind: "quiz"; artifact: string };
 
 const RETRY_SUFFIX: Record<RetryMode, string> = { again: "", all: "", ...RETRY_MODIFIER };
 /** Space above a question brought to the top of the thread (`--pin-gap` in chat.css). */
@@ -76,17 +85,20 @@ function ThreadSkeleton() {
 
 /**
  * `/chat/[id]` (preview `P.chatThread`): the thread, the docked follow-up
- * composer, and the side panel (a generated file).
+ * composer, and the side panel (a generated file, or a quiz being written).
  */
 export function ChatThread({ id }: { id: string }) {
   const msg = useCatalogMessages();
   const t = useCatalogMessages(chatText);
-  const { id: ws, memberId } = useWorkspace();
+  const shareText = useCatalogMessages(sharesText).share;
+  const { id: ws } = useWorkspace();
   const router = useRouter();
   const queryClient = useQueryClient();
   const conversation = useConversation(id);
   const messages = useMessages(id);
   const live = useLiveShape(id);
+  const liveArtifacts = useLiveArtifacts(id);
+  const { modes } = useModes();
   const streamingIn = useStreamingConversation();
   const showSteps = useShowWorkSteps();
   const project = useConversationProject(conversation.data?.name);
@@ -100,6 +112,18 @@ export function ChatThread({ id }: { id: string }) {
   const sharingOpened = useOpened(sharing);
   const feedbackOpened = useOpened(commentFor != null);
   const scroller = useRef<HTMLDivElement>(null);
+  /* How tall the message box is (`--dock-h`): on a narrow screen the side panel stops above it, so asking and stopping
+     stay at hand, and toasts sit over it (chat.css). */
+  const dock = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    const page = document.documentElement;
+    const sizes = new ResizeObserver(() => page.style.setProperty("--dock-h", `${Math.ceil(el.getBoundingClientRect().height)}px`));
+    sizes.observe(el);
+    return () => {
+      sizes.disconnect();
+      page.style.removeProperty("--dock-h");
+    };
+  }, []);
   /* Scrolling (preview `fitTail`/`pinQuestion`): opening a conversation shows its latest turn; sending, retrying or
      editing brings the question to the top and the answer grows below it — the thread never scrolls by itself while
      the assistant works. `pinned`: a turn was sent in this view, so the last turn keeps room to sit at the top (pure
@@ -116,21 +140,37 @@ export function ChatThread({ id }: { id: string }) {
   const conv = conversation.data;
   const title = conv?.displayName || msg.nav.newChat;
   const scope = conv?.scope ?? NO_SCOPE;
-  const scoped = !!(scope.collections?.length || scope.spaces?.length);
+  const scoped = !!(scope.collections?.length || scope.spaces?.length || scope.documents?.length);
   const turns = useMemo(() => buildThread(messages.data ?? [], live), [messages.data, live]);
   const rows = useMemo(() => turns.flatMap((t) => t.rows), [turns]);
   const storedByName = useMemo(() => new Map((messages.data ?? []).map((m) => [m.name ?? "", m])), [messages.data]);
   const streamingHere = streamingIn === id;
+  /* Work this conversation changed after making it: linked by more than one answer (stored, or the one streaming now,
+     which names a work as `revise_artifact` starts changing it). Kept as one joined key so its Set keeps its identity
+     across renders and the memoized answers don't re-render for nothing. */
+  const revisedKey = useMemo(() => {
+    const links = new Map<string, number>();
+    const named = [...(messages.data ?? []).flatMap((m) => (m.role === "ASSISTANT" ? (m.artifacts ?? []) : [])), ...(liveArtifacts ? liveArtifacts.split("\n") : [])];
+    for (const a of named) links.set(a, (links.get(a) ?? 0) + 1);
+    return [...links].flatMap(([a, n]) => (n > 1 ? [a] : [])).sort().join("\n");
+  }, [messages.data, liveArtifacts]);
+  const revised = useMemo(() => new Set(revisedKey ? revisedKey.split("\n") : []), [revisedKey]);
+  /* A work a later message links again is being changed: read it again (its cached copy may say ready), so its cards
+     show the change running and poll until it lands. */
+  useEffect(() => {
+    for (const a of revised) void invalidateArtifact(queryClient, ws, a);
+  }, [revised, queryClient, ws]);
+  const modeTitle = conv?.mode && !isDefaultMode(modes, conv.mode) ? modes.find((m) => m.key === conv.mode)?.title : undefined;
   const busy = !!streamingIn;
   const error = conversation.error ?? messages.error;
   const loading = conversation.isPending || (messages.isPending && !live);
-  // Someone else's conversation opens here only through a live share that includes you: read-only (SharedThread).
-  // `me` = the membership hasn't resolved to an ID: never treat your own conversation as someone else's.
-  const readOnly = !!conv?.owner && memberId !== "me" && resourceId(conv.owner) !== memberId;
-  const shareSummary = useShareSummary(id, { enabled: !!conv && !readOnly });
+  /** A thread read after the first paint fades in over its skeleton's place (not one already cached or streaming in). */
+  const appear = useAppear(loading);
+  /** Your live link to it, if any (the Share button says so). */
+  const share = useMyShare(conv?.name ?? "").share;
 
   /* The file the composer edits: the open panel's file, unless its chip was removed (preview `editTarget`). */
-  const target = useArtifact(panel && !panel.ctxOff ? panel.artifact : null).data ?? null;
+  const target = useArtifact(panel?.kind === "file" && !panel.ctxOff ? panel.artifact : null).data ?? null;
   const revising = useRevising(target?.name ?? "");
   /* Asking for changes is a turn of this conversation that writes the file's next version (`editArtifact`). */
   const askChanges = (instructions: string, file: Artifact) => {
@@ -185,7 +225,18 @@ export function ChatThread({ id }: { id: string }) {
       dismissTurn(id);
       scrolling.current.pin = true;
       setPinned(true);
-      return sendTurn(queryClient, { workspace: ws, conversation: id, ...input });
+      return sendTurn(queryClient, {
+        workspace: ws,
+        conversation: id,
+        ...input,
+        /* The turn may have started a change of work it doesn't name (`revise_artifact` on work an earlier answer
+           made): every work of the conversation is read again, so its cards show the change and poll until it lands. */
+        onSettled: (turn) => {
+          input.onSettled?.(turn);
+          const stored = queryClient.getQueryData<Message[]>(chatKeys.messages(ws, id)) ?? [];
+          for (const a of new Set([...turn.artifacts, ...stored.flatMap((m) => m.artifacts ?? [])])) void invalidateArtifact(queryClient, ws, a);
+        },
+      });
     },
     [streamingIn, id, queryClient, ws, t],
   );
@@ -252,13 +303,32 @@ export function ChatThread({ id }: { id: string }) {
   /* ─── Panel ─── */
   const openFile = async (artifact: string) => {
     if (panel?.kind === "file" && panel.artifact !== artifact && !(await confirmLeaveFileEdit())) return;
-    setPanel({ kind: "file", artifact, ctxOff: panel?.artifact === artifact ? panel.ctxOff : false });
+    setPanel({ kind: "file", artifact, ctxOff: panel?.kind === "file" && panel.artifact === artifact ? panel.ctxOff : false });
   };
   const closePanel = useCallback(async () => {
-    if (panel?.kind === "file" && !(await confirmLeaveFileEdit())) return;
+    if (panel && !(await confirmLeaveFileEdit())) return;
     setPanel(null);
     document.querySelector<HTMLTextAreaElement>("#chat-input")?.focus();
   }, [panel]);
+
+  /* A quiz the streaming answer starts opens beside the thread as it is written — once, and never over a panel the
+     person has open. Later its card leads to its page. */
+  const made = useArtifact(liveArtifacts.split("\n").at(-1) || null).data;
+  const openedQuiz = useRef("");
+  useEffect(() => {
+    const quiz = made?.kind === "QUIZ" && made.state === "GENERATING" && !made.revision ? made.name : undefined;
+    if (!quiz || openedQuiz.current === quiz) return;
+    openedQuiz.current = quiz;
+    setPanel((open) => open ?? { kind: "quiz", artifact: quiz });
+  }, [made]);
+
+  /* The quiz being written here: the one beside the thread, else the last this conversation made. The message box stops
+     it, as it stops an answer (preview `composerHtml` `making`). */
+  const lastMade = useMemo(() => (messages.data ?? []).filter((m) => m.role === "ASSISTANT").at(-1)?.artifacts?.at(-1), [messages.data]);
+  const quiz = useArtifact(panel?.kind === "quiz" ? panel.artifact : liveArtifacts.split("\n").at(-1) || lastMade || null).data;
+  const { stop: stopQuiz } = useStopWork(quiz?.kind === "QUIZ" ? quiz : undefined);
+  /** Started by the answer still being written: stopping that answer stops the quiz too. */
+  const stopBoth = !!quiz?.name && liveArtifacts.split("\n").includes(quiz.name);
 
   /* Escape: edit → panel (preview `esc-page`). */
   useEffect(() => {
@@ -290,9 +360,9 @@ export function ChatThread({ id }: { id: string }) {
 
   /* Row and composer handlers keep one identity for the page's life, so memoized rows and the composer skip this
      page's renders; each call reaches the latest render's state through `latest`. */
-  const latest = useRef<{ rows: ThreadRow[]; stored: ReadonlyMap<string, Message>; openFile: typeof openFile; onRetry: typeof onRetry; onFeedback: typeof onFeedback; onEditSave: typeof onEditSave; sendDraft: typeof sendDraft; send: typeof send; onScopeChange: typeof onScopeChange } | null>(null);
+  const latest = useRef<{ rows: ThreadRow[]; stored: ReadonlyMap<string, Message>; openFile: typeof openFile; onRetry: typeof onRetry; onFeedback: typeof onFeedback; onEditSave: typeof onEditSave; sendDraft: typeof sendDraft; send: typeof send; onScopeChange: typeof onScopeChange; stopQuiz: typeof stopQuiz; stopBoth: boolean } | null>(null);
   useLayoutEffect(() => {
-    latest.current = { rows, stored: storedByName, openFile, onRetry, onFeedback, onEditSave, sendDraft, send, onScopeChange };
+    latest.current = { rows, stored: storedByName, openFile, onRetry, onFeedback, onEditSave, sendDraft, send, onScopeChange, stopQuiz, stopBoth };
   });
   const rowHandlers = useMemo(
     () => ({
@@ -314,7 +384,11 @@ export function ChatThread({ id }: { id: string }) {
       /* A stopped answer goes on in a new turn; the assistant reads what was written (conversation_loop.md "Stopping"). */
       continueAnswer: () => void latest.current?.send({ message: textOf(chatText).thread.continueMessage }),
       scope: (next: ConversationScope) => void latest.current?.onScopeChange(next),
-      stop: () => stopTurn(id),
+      stop: () => {
+        if (latest.current?.stopBoth) latest.current.stopQuiz?.();
+        stopTurn(id);
+      },
+      stopQuiz: () => latest.current?.stopQuiz?.(),
     }),
     [id],
   );
@@ -362,22 +436,11 @@ export function ChatThread({ id }: { id: string }) {
       </div>
     );
   }
-  if (conv && readOnly) {
-    return (
-      <SharedThread
-        conversation={conv}
-        messages={messages.data}
-        title={title}
-        loading={<ThreadSkeleton />}
-        error={messages.error ? <ErrorState error={messages.error} onRetry={() => void messages.refetch()} /> : null}
-      />
-    );
-  }
 
   const shareButton = (
     <Button variant="ghost" size="sm" onPress={() => setSharing(true)}>
-      {shareSummary ? <Users className="i" aria-hidden /> : <Share className="i" aria-hidden />}
-      {shareSummary ? t.thread.shared : t.thread.share}
+      {share ? <Users className="i" aria-hidden /> : <Share className="i" aria-hidden />}
+      {share ? t.thread.shared : t.thread.share}
     </Button>
   );
 
@@ -420,6 +483,7 @@ export function ChatThread({ id }: { id: string }) {
       scoped,
       activeCite: null,
       activeArtifact,
+      revised,
       onCite: rowHandlers.cite,
       onOpenArtifact: rowHandlers.openFile,
       onRetry: rowHandlers.retry,
@@ -438,14 +502,21 @@ export function ChatThread({ id }: { id: string }) {
     <div className="split chat-split">
       <PageChrome
         title={conv ? title : undefined}
+        extra={
+          modeTitle ? (
+            <span className="chat-mode-chip" translate="no">
+              {modeTitle}
+            </span>
+          ) : undefined
+        }
         crumbs={crumbs}
         actions={
           conv ? (
             <span className="chat-top-actions">
-              {shareSummary ? (
+              {share ? (
                 <Tooltip>
                   {shareButton}
-                  <Tooltip.Content>{shareSummary}</Tooltip.Content>
+                  <Tooltip.Content>{share.audience === "PUBLIC" ? shareText.openToAnyone : shareText.openToInvited}</Tooltip.Content>
                 </Tooltip>
               ) : (
                 shareButton
@@ -465,7 +536,7 @@ export function ChatThread({ id }: { id: string }) {
               <ErrorState error={error} onRetry={() => void Promise.all([conversation.refetch(), messages.refetch()])} />
             </div>
           ) : (
-            <div className="chat-thread">
+            <div className={clsx("chat-thread", appear)}>
               {turns.map((turn, i) => (
                 <div key={turn.key} className={clsx("chat-turn", pinned && i === turns.length - 1 && "is-pinned")}>
                   {turn.rows.map(renderRow)}
@@ -474,7 +545,7 @@ export function ChatThread({ id }: { id: string }) {
             </div>
           )}
         </div>
-        <div className="chat-dock">
+        <div className="chat-dock" ref={dock}>
           <div className="chat-dock__inner">
             {quick.length && target ? (
               <div className="wk-quick" role="group" aria-label={t.thread.quickLabel({ name: targetName })}>
@@ -494,23 +565,18 @@ export function ChatThread({ id }: { id: string }) {
               onSend={rowHandlers.send}
               streaming={streamingHere}
               onStop={rowHandlers.stop}
+              onStopWork={stopQuiz ? rowHandlers.stopQuiz : undefined}
               chips={editingChip}
               hideScope={!!target}
             />
           </div>
         </div>
       </div>
+      {/* A passage of the conversation is asked about in it. */}
+      <SelectionToolbar within=".chat-thread .chat-answer, .chat-thread .chat-bubble" onAsk={(passage) => quotePassage(id, passage)} />
       {panel?.kind === "file" ? <FilePanel key={panel.artifact} artifact={panel.artifact} onClose={() => setPanel(null)} /> : null}
-      {conv && sharingOpened ? (
-        <ShareConversationDialog
-          conversation={id}
-          title={title}
-          questions={rows.filter((r) => r.kind === "user").length}
-          updated={conv.lastMessageTime || conv.updateTime}
-          isOpen={sharing}
-          onClose={() => setSharing(false)}
-        />
-      ) : null}
+      {panel?.kind === "quiz" ? <QuizPanel key={panel.artifact} artifact={panel.artifact} onClose={() => void closePanel()} /> : null}
+      {conv?.name && sharingOpened ? <ShareDialog target={conv.name} title={title} isOpen={sharing} onClose={() => setSharing(false)} /> : null}
       <ProjectDialogs />
       {feedbackOpened ? (
         <FeedbackDialog

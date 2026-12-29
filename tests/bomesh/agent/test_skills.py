@@ -6,6 +6,7 @@ import importlib.util
 import logging
 import os
 import py_compile
+import re
 import shutil
 import subprocess
 import sys
@@ -19,6 +20,7 @@ sys.path.insert(0, str(_TESTS_ROOT.parent / "backend"))
 from bomesh.agent.skills import (
     BUILTIN_SKILLS_DIR,
     FilesystemSkillSource,
+    Skill,
     SkillMeta,
     SkillRegistry,
     SkillValidationError,
@@ -53,17 +55,21 @@ def _valid(name: str, description: str = "Use it for tests.") -> str:
         ("- a\n- b", "must be a YAML mapping"),
         ("description: Something.", "'name' is required"),
         ("name: Bad_Name\ndescription: x", "must be kebab-case"),
+        ("name: \"sample\\n\"\ndescription: x", "must be kebab-case"),
         ("name: other\ndescription: x", "must match its folder"),
         ("name: sample", "'description' is required"),
         ("name: sample\ndescription: 42", "'description' is required"),
         (f"name: sample\ndescription: {'x' * 1025}", "at most 1024"),
-        ("name: sample\ndescription: x\nversion: [1]", "'version' must be a string"),
-        ("name: sample\ndescription: x\ntags: office", "'tags' must be a list"),
+        ("name: sample\ndescription: x\nversion: 1.0.0", "unsupported frontmatter field(s) version"),
+        ("name: sample\ndescription: x\ntags: [office]", "unsupported frontmatter field(s) tags"),
+        ("name: sample\ndescription: x\nlicense: [MIT]", "'license' must be a non-empty string"),
+        (f"name: sample\ndescription: x\ncompatibility: {'y' * 501}", "at most 500"),
         ("name: sample\ndescription: x\nmetadata: [1]", "'metadata' must be a mapping"),
         (
-            "name: sample\ndescription: x\nmetadata:\n  file_extensions: .xlsx",
-            "file_extensions' must be a list",
+            "name: sample\ndescription: x\nmetadata:\n  file_extensions: [.xlsx]",
+            "'metadata.file_extensions' must be a string",
         ),
+        ("name: sample\ndescription: x\nmetadata:\n  file_extensions: .x y", "file extension '.x y' is invalid"),
         ("name: sample\ndescription: x\nmetadata:\n  verify: scripts/none.py", "does not exist"),
         ("name: sample\ndescription: x\nmetadata:\n  verify: ../escape.py", "inside the skill"),
     ],
@@ -101,9 +107,9 @@ def test_valid_frontmatter_is_normalized(tmp_path: Path) -> None:
     folder = _skill(
         tmp_path,
         "sheet-tools",
-        "name: sheet-tools\ndescription: |\n  Work with\n  sheets.\nversion: 1.0\n"
-        "tags: [office]\nlicense: MIT\nmetadata:\n  file_extensions: [XLSX, .csv]\n"
-        "  verify: scripts/verify.py",
+        "name: sheet-tools\ndescription: |\n  Work with\n  sheets.\n"
+        "license: MIT\ncompatibility: Needs the BoMesh sandbox.\nallowed-tools: read_resource\n"
+        "metadata:\n  file_extensions: \"XLSX, .csv,.xlsx\"\n  verify: scripts/verify.py\n  owner: data team",
         body="# Sheets\nSteps.\n",
     )
     (folder / "scripts").mkdir()
@@ -113,12 +119,18 @@ def test_valid_frontmatter_is_normalized(tmp_path: Path) -> None:
 
     assert meta.name == "sheet-tools"
     assert meta.description == "Work with sheets."
-    assert meta.version == "1.0"
-    assert meta.tags == ("office",)
+    assert meta.license == "MIT"
+    assert meta.compatibility == "Needs the BoMesh sandbox."
+    assert meta.allowed_tools == "read_resource"
     assert meta.source == "org"
     assert meta.root == folder
     assert meta.file_extensions == (".xlsx", ".csv")
     assert meta.verify == "scripts/verify.py"
+    assert dict(meta.metadata) == {
+        "file_extensions": ".xlsx,.csv",
+        "verify": "scripts/verify.py",
+        "owner": "data team",
+    }
     skill = SkillRegistry([FilesystemSkillSource(tmp_path)]).get("sheet-tools")
     assert skill is not None
     assert skill.body() == "# Sheets\nSteps.\n"
@@ -192,8 +204,8 @@ def test_bundle_has_every_file_but_hidden_and_caches(tmp_path: Path) -> None:
     folder = _skill(tmp_path, "tool", _valid("tool"))
     (folder / "scripts").mkdir()
     (folder / "scripts" / "run.py").write_bytes(b"print(1)\n")
-    (folder / "reference").mkdir()
-    (folder / "reference" / "deep.md").write_bytes(b"# deep\n")
+    (folder / "references").mkdir()
+    (folder / "references" / "deep.md").write_bytes(b"# deep\n")
     (folder / ".hidden").write_bytes(b"x")
     (folder / "scripts" / "__pycache__").mkdir()
     (folder / "scripts" / "__pycache__" / "run.cpython-312.pyc").write_bytes(b"x")
@@ -203,7 +215,7 @@ def test_bundle_has_every_file_but_hidden_and_caches(tmp_path: Path) -> None:
     registry = SkillRegistry([FilesystemSkillSource(tmp_path)])
     bundle = dict(registry.bundle())
 
-    assert sorted(bundle) == ["tool/SKILL.md", "tool/reference/deep.md", "tool/scripts/run.py"]
+    assert sorted(bundle) == ["tool/SKILL.md", "tool/references/deep.md", "tool/scripts/run.py"]
     assert bundle["tool/scripts/run.py"] == b"print(1)\n"
     assert registry.bundle() is registry.bundle()
 
@@ -257,7 +269,7 @@ def test_index_drops_whole_lines_over_budget_and_warns(
     [
         ("/skills/xlsx/SKILL.md", "xlsx"),
         ("/skills//data-analysis/./SKILL.md", "data-analysis"),
-        ("/skills/xlsx/reference/openpyxl.md", None),
+        ("/skills/xlsx/references/openpyxl.md", None),
         ("/skills/xlsx/skill.md", None),
         ("~/skills/xlsx/SKILL.md", None),
         ("/skills/Bad_Name/SKILL.md", None),
@@ -292,21 +304,107 @@ def test_skill_names_in_command(command: str, expected: tuple[str, ...]) -> None
 def test_every_builtin_skill_validates() -> None:
     skills = {meta.name: meta for meta in FilesystemSkillSource(BUILTIN_SKILLS_DIR).list(strict=True)}
 
-    assert sorted(skills) == ["data-analysis", "docx", "pdf", "pptx", "xlsx"]
+    assert sorted(skills) == ["data-analysis", "docx", "pdf", "pptx", "quiz-writing", "student-report", "xlsx"]
     for name in _FORMAT_SKILLS:
         meta = skills[name]
-        assert meta.version == "1.0.0"
-        assert meta.tags
         assert meta.verify == "scripts/verify.py"
         assert meta.file_extensions
         assert (meta.root / "scripts" / "render.sh").is_file()
         assert (meta.root / "scripts" / "inspect_file.py").is_file()
-        assert any((meta.root / "reference").iterdir())
+        assert any((meta.root / "references").iterdir())
+    assert skills["xlsx"].file_extensions == (".xlsx", ".xlsm")
     for meta in skills.values():
         body = (meta.root / "SKILL.md").read_text(encoding="utf-8")
         assert len(body.splitlines()) <= 150, meta.name
         assert "~/sources.json" in body
         assert "ref_N" in body
+
+
+_SKILL_PATH = re.compile(
+    r"(?:/skills/(?P<skill>[a-z0-9-]+)/)?(?P<path>(?:references|assets|scripts)/[A-Za-z0-9_.<>/-]*|SKILL\.md)"
+)
+
+
+def _linked(skill: str, text: str) -> list[tuple[str, str]]:
+    """(skill, path inside it) of every skill file a text names; a bare path is the skill's own."""
+
+    found = []
+    for match in _SKILL_PATH.finditer(text):
+        path = match["path"].rstrip(".")
+        if path == "SKILL.md" and not match["skill"]:
+            continue
+        found.append((match["skill"] or skill, path))
+    return found
+
+
+def test_every_builtin_skill_md_parses_and_links_existing_files_one_level_deep() -> None:
+    skills = FilesystemSkillSource(BUILTIN_SKILLS_DIR).list(strict=True)
+    assert skills
+    for meta in skills:
+        assert 1 <= len(meta.description) <= 1024, meta.name
+        body = Skill(meta).body()
+        assert len(body.splitlines()) < 500, meta.name
+        covered: list[Path] = []
+        for skill, path in _linked(meta.name, body):
+            target = BUILTIN_SKILLS_DIR / skill / path
+            if "<" in path:
+                matches = list(target.parent.glob(re.sub(r"<[^>]+>", "*", target.name)))
+                assert matches, f"{meta.name}: /skills/{skill}/{path} matches no file"
+                covered.extend(matches)
+            elif path.endswith("/"):
+                assert target.is_dir(), f"{meta.name}: /skills/{skill}/{path} is not a folder"
+                covered.extend(item for item in target.rglob("*") if item.is_file())
+            else:
+                assert target.is_file(), f"{meta.name}: /skills/{skill}/{path} does not exist"
+                covered.append(target)
+        extras = [
+            path
+            for folder in ("references", "assets")
+            for path in (meta.root / folder).rglob("*")
+            if path.is_file()
+        ]
+        for path in extras:
+            # Every extra file is named by SKILL.md itself, never only by another extra file.
+            assert path in covered, f"{meta.name}: SKILL.md does not link {path.relative_to(meta.root)}"
+            if path.suffix == ".md":
+                onward = _linked(meta.name, path.read_text(encoding="utf-8"))
+                assert not onward, f"{path.relative_to(meta.root)} links onward to {onward}"
+
+
+def test_quiz_writing_is_indexed_and_its_rules_are_a_reference_file() -> None:
+    registry = SkillRegistry([FilesystemSkillSource(BUILTIN_SKILLS_DIR)])
+    skill = registry.get("quiz-writing")
+
+    assert skill is not None
+    index = render_skill_index(registry.skills(), max_tokens=1200)
+    assert "- quiz-writing: " in index
+    assert "(/skills/quiz-writing/SKILL.md)" in index
+    rules = skill.meta.root / "references" / "question-rules.md"
+    assert rules in skill.files()
+    text = rules.read_text(encoding="utf-8")
+    for rule in ("all of the above", "Easy", "Balanced", "Hard", "one sentence", "language"):
+        assert rule in text
+    # The rules reach the quiz generator's prompt: no sandbox file instructions in them.
+    assert "~/" not in text and "export_sandbox_file" not in text
+
+
+def test_student_report_is_indexed_and_its_rules_and_types_are_reference_files() -> None:
+    registry = SkillRegistry([FilesystemSkillSource(BUILTIN_SKILLS_DIR)])
+    skill = registry.get("student-report")
+
+    assert skill is not None
+    index = render_skill_index(registry.skills(), max_tokens=1200)
+    assert "- student-report: " in index
+    assert "(/skills/student-report/SKILL.md)" in index
+    reference = skill.meta.root / "references"
+    rules = reference / "writing-rules.md"
+    types = [reference / "types" / f"{key}.md" for key in ("course", "project", "thesis", "internship")]
+    for path in (rules, *types):
+        assert path.is_file(), path
+        assert path in skill.files()
+        # These files reach the report writer's prompts: no sandbox file instructions in them.
+        text = path.read_text(encoding="utf-8")
+        assert "~/" not in text and "export_sandbox_file" not in text, path
 
 
 def test_builtin_scripts_compile_and_render_helpers_are_identical(tmp_path: Path) -> None:
@@ -431,30 +529,219 @@ def test_recalc_check_recalculates_with_libreoffice(tmp_path: Path) -> None:
     assert "B1: #DIV/0!" in result.stdout
 
 
-def test_docx_scripts(tmp_path: Path) -> None:
+def _vietnamese_report(path: Path, *, comment: bool = False) -> Path:
+    """A two-page report built the way the docx skill says: styles, lists, table, page numbers."""
+
     from docx import Document
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    from docx.shared import Cm, Pt
+
+    def add_field(paragraph, code: str) -> None:
+        run = paragraph.add_run()
+        for kind in ("begin", "instr", "separate", "end"):
+            if kind == "instr":
+                element = OxmlElement("w:instrText")
+                element.set(qn("xml:space"), "preserve")
+                element.text = f" {code} "
+            else:
+                element = OxmlElement("w:fldChar")
+                element.set(qn("w:fldCharType"), kind)
+            run._r.append(element)
 
     document = Document()
-    document.add_heading("Report", level=1)
-    document.add_paragraph("Body text.")
-    document.add_paragraph("Point", style="List Bullet")
-    table = document.add_table(rows=2, cols=2)
-    table.rows[0].cells[0].text = "Header"
-    path = tmp_path / "report.docx"
+    section = document.sections[0]
+    section.page_width, section.page_height = Cm(21), Cm(29.7)
+    section.top_margin = section.bottom_margin = Cm(2)
+    section.left_margin, section.right_margin = Cm(3), Cm(2)
+    document.styles["Normal"].font.name = "Times New Roman"
+    document.styles["Normal"].font.size = Pt(13)
+    document.add_paragraph("Báo cáo thực tập tốt nghiệp", style="Title")
+    document.add_heading("Chương 1. Tổng quan về đề tài", level=1)
+    document.add_heading("1.1. Mục tiêu nghiên cứu", level=2)
+    intro = document.add_paragraph("Đề tài xây dựng hệ thống quản lý điểm rèn luyện cho sinh viên.")
+    for text in ("Khảo sát nhu cầu người dùng.", "Thiết kế cơ sở dữ liệu."):
+        document.add_paragraph(text, style="List Bullet")
+    for text in ("Phân tích yêu cầu.", "Lập trình và kiểm thử."):
+        document.add_paragraph(text, style="List Number")
+    document.add_page_break()
+    document.add_heading("Chương 2. Kết quả đạt được", level=1)
+    table = document.add_table(rows=0, cols=3)
+    table.style = "Table Grid"
+    table.autofit = False
+    widths = (Cm(2), Cm(11), Cm(3))
+    for index, values in enumerate((("STT", "Nội dung", "Điểm"), ("1", "Báo cáo tiến độ", "8,5"), ("2", "Sản phẩm", "9,0"))):
+        cells = table.add_row().cells
+        for cell, value, width in zip(cells, values, widths):
+            cell.width = width
+            cell.text = value
+            cell.paragraphs[0].runs[0].font.bold = index == 0
+    for column, width in zip(table.columns, widths):
+        column.width = width
+    header = OxmlElement("w:tblHeader")
+    header.set(qn("w:val"), "true")
+    table.rows[0]._tr.get_or_add_trPr().append(header)
+    footer = section.footer.paragraphs[0]
+    footer.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    footer.add_run("Trang ")
+    add_field(footer, "PAGE")
+    footer.add_run(" / ")
+    add_field(footer, "NUMPAGES")
+    if comment:
+        document.add_comment(intro.runs, text="Nêu rõ phạm vi đề tài.", author="BoMesh", initials="BM")
     document.save(str(path))
+    return path
+
+
+def test_docx_scripts_on_a_vietnamese_report(tmp_path: Path) -> None:
+    from docx import Document
+
+    path = _vietnamese_report(tmp_path / "bao-cao.docx", comment=True)
 
     verified = _run("docx", "verify.py", str(path))
     assert verified.returncode == 0, verified.stderr
+    assert verified.stdout.startswith("ok: bao-cao.docx: ")
+    assert "4 headings, 1 tables" in verified.stdout
     inspected = _run("docx", "inspect_file.py", str(path))
     assert inspected.returncode == 0, inspected.stderr
-    assert "Heading 1: Report" in inspected.stdout
-    assert "table 1: 2×2" in inspected.stdout
+    for expected in (
+        "page 21.0×29.7 cm, margins T2.0 B2.0 L3.0 R2.0 cm",
+        "footer 'Trang /' fields ['PAGE', 'NUMPAGES']",
+        "list items 4",
+        "  Heading 1: Chương 1. Tổng quan về đề tài",
+        "    Heading 2: 1.1. Mục tiêu nghiên cứu",
+        "table 1: 3×3, style Table Grid, header ['STT', 'Nội dung', 'Điểm'] (repeats on each page)",
+        "comments 1",
+        "warnings: none",
+    ):
+        assert expected in inspected.stdout, inspected.stdout
+
+    reopened = Document(str(path))
+    headings = [p.text for p in reopened.paragraphs if p.style.name.startswith("Heading")]
+    assert headings == ["Chương 1. Tổng quan về đề tài", "1.1. Mục tiêu nghiên cứu", "Chương 2. Kết quả đạt được"]
+    bullets = [p.text for p in reopened.paragraphs if p.style.name == "List Bullet"]
+    assert bullets == ["Khảo sát nhu cầu người dùng.", "Thiết kế cơ sở dữ liệu."]
+    assert reopened.tables[0].cell(1, 1).text == "Báo cáo tiến độ"
+    assert round(reopened.sections[0].page_width.cm, 1) == 21.0   # A4, stored in twips
+    # Diacritics survive the round trip as the same precomposed characters.
+    assert "Đề tài xây dựng hệ thống quản lý điểm rèn luyện cho sinh viên." in [p.text for p in reopened.paragraphs]
+
+
+def test_docx_inspect_warns_about_typed_structure(tmp_path: Path) -> None:
+    from docx import Document
+
+    document = Document()
+    document.add_heading("Chương 1", level=1)
+    document.add_heading("Chi tiết", level=3)
+    document.add_paragraph("• Ý thứ nhất")
+    document.add_paragraph("1. Bước đầu tiên")
+    document.add_paragraph().add_run("Kết luận").bold = True
+    path = tmp_path / "typed.docx"
+    document.save(str(path))
+
+    inspected = _run("docx", "inspect_file.py", str(path))
+
+    assert inspected.returncode == 0, inspected.stderr
+    assert "2 paragraphs start with a typed list marker, e.g. '• Ý thứ nhất'" in inspected.stdout
+    assert "1 bold Normal paragraphs look like headings, e.g. 'Kết luận'" in inspected.stdout
+    assert "heading level skipped: Heading 3 after Heading 1 at 'Chi tiết'" in inspected.stdout
+    assert "footer none" in inspected.stdout
+
+
+def test_docx_verify_fails_on_an_empty_or_broken_file(tmp_path: Path) -> None:
+    from docx import Document
 
     empty = tmp_path / "empty.docx"
     Document().save(str(empty))
     failed = _run("docx", "verify.py", str(empty))
     assert failed.returncode == 1
     assert "no text and no tables" in failed.stderr
+
+    broken = tmp_path / "broken.docx"
+    broken.write_bytes(b"not a zip")
+    failed = _run("docx", "verify.py", str(broken))
+    assert failed.returncode == 1
+    assert "python-docx cannot open" in failed.stderr
+    assert len(failed.stderr.strip().splitlines()) == 1
+    assert _run("docx", "verify.py", str(tmp_path / "missing.docx")).returncode == 2
+
+
+def _sandbox_image() -> str | None:
+    """The sandbox image name when Docker runs and the image exists locally, else ``None``."""
+
+    try:
+        import docker
+
+        from config import SandboxConfig
+
+        image = SandboxConfig().image
+        client = docker.from_env()
+        try:
+            client.images.get(image)
+        finally:
+            client.close()
+    except Exception:  # noqa: BLE001 - no daemon or no image: skip
+        return None
+    return image
+
+
+@pytest.mark.skipif(_sandbox_image() is None, reason="Docker and the sandbox image are required")
+def test_docx_render_in_the_sandbox_gives_one_png_per_page(tmp_path: Path) -> None:
+    import io
+    import tarfile
+
+    import docker
+
+    report = _vietnamese_report(tmp_path / "bao-cao.docx")
+    archive = io.BytesIO()
+    with tarfile.open(fileobj=archive, mode="w") as tar:
+        skill = BUILTIN_SKILLS_DIR / "docx"
+        for file in sorted(skill.rglob("*")):
+            if file.is_file() and "__pycache__" not in file.parts:
+                tar.add(str(file), arcname=f"skills/docx/{file.relative_to(skill)}")
+        info = tar.gettarinfo(str(report), arcname="home/sandbox/inputs/bao-cao.docx")
+        info.uid = info.gid = 1000
+        with report.open("rb") as handle:
+            tar.addfile(info, handle)
+    client = docker.from_env()
+    container = client.containers.run(
+        _sandbox_image(),
+        ["sleep", "300"],
+        detach=True,
+        network_mode="none",
+        user="sandbox",
+        cap_drop=["ALL"],
+        security_opt=["no-new-privileges"],
+        mem_limit="1g",
+    )
+    try:
+        assert container.put_archive("/", archive.getvalue())
+
+        def run(command: str) -> str:
+            code, output = container.exec_run(["bash", "-c", command], user="sandbox", environment={"HOME": "/home/sandbox"})
+            text = output.decode("utf-8")
+            assert code == 0, text
+            return text
+
+        rendered = run("bash /skills/docx/scripts/render.sh ~/inputs/bao-cao.docx")
+        pdf = "~/work/render/bao-cao/bao-cao.pdf"
+        pages = int(next(line.split()[1] for line in run(f"pdfinfo {pdf}").splitlines() if line.startswith("Pages:")))
+        pngs = [line for line in rendered.splitlines() if line.endswith(".png")]
+        text = run(f"pdftotext {pdf} -")
+        fonts = run(f"pdffonts {pdf}")
+        sizes = run("stat -c %s " + " ".join(pngs))
+    finally:
+        container.remove(force=True)
+        client.close()
+
+    assert pages == 2
+    assert pngs == [f"/home/sandbox/work/render/bao-cao/page-{page}.png" for page in range(1, pages + 1)]
+    assert all(int(size) > 1_000 for size in sizes.split())
+    for expected in ("Chương 1. Tổng quan về đề tài", "Khảo sát nhu cầu người dùng.", "Báo cáo tiến độ", "Trang 1 / 2", "Trang 2 / 2"):
+        assert expected in text, text
+    # Times New Roman is not in the sandbox: LibreOffice draws it with Noto Serif.
+    assert "NotoSerif" in fonts
 
 
 def test_pptx_scripts(tmp_path: Path) -> None:

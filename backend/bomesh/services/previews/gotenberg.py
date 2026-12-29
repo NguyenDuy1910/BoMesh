@@ -22,7 +22,7 @@ import asyncio
 import email
 import email.policy
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from email.message import EmailMessage
 from html import escape
 from html.parser import HTMLParser
@@ -31,6 +31,7 @@ from typing import Any
 
 import httpx
 
+from bomesh.db.engine import release_held_connection
 from bomesh.services.previews.results import (
     CONVERSION_ERROR,
     EMPTY,
@@ -51,6 +52,8 @@ _FILE_REJECTED = frozenset({400, 413, 422})
 _E_MAIL_HEADERS = ("Subject", "From", "To", "Cc", "Date")
 #: The multipart ``files`` of one request, built afresh for each attempt.
 Parts = Callable[[], dict[str, tuple[str, Any, str]]]
+#: Form fields of the LibreOffice route that print a document as it stands (see ``office_to_pdf``).
+_AS_WRITTEN: Mapping[str, str] = {"updateIndexes": "false", "skipEmptyPages": "true"}
 
 
 class GotenbergClient:
@@ -76,15 +79,22 @@ class GotenbergClient:
             timeout=httpx.Timeout(timeout_seconds + 30.0, connect=5.0),
         )
 
-    async def office_to_pdf(self, source: Path, extension: str) -> Output:
-        """A LibreOffice-readable document (``docx``, ``pptx``, ``odt`` …) as PDF."""
+    async def office_to_pdf(self, source: Path, extension: str, *, as_written: bool = False) -> Output:
+        """A LibreOffice-readable document (``docx``, ``pptx``, ``odt`` …) as PDF.
+
+        ``as_written`` prints a document this server made exactly as it
+        stands: LibreOffice neither rebuilds its contents and lists (it would
+        replace the entries and page numbers the file carries, and empty a
+        list it cannot rebuild) nor inserts a blank page where a section
+        starts its page numbers again.
+        """
 
         def files() -> dict[str, tuple[str, Any, str]]:
             return {
                 "files": (f"document.{extension}", source.open("rb"), "application/octet-stream")
             }
 
-        return await self._convert(LIBREOFFICE_ROUTE, files)
+        return await self._convert(LIBREOFFICE_ROUTE, files, _AS_WRITTEN if as_written else None)
 
     async def html_to_pdf(self, html: bytes) -> Output:
         """One HTML page (no other resources) as PDF."""
@@ -97,19 +107,21 @@ class GotenbergClient:
     async def aclose(self) -> None:
         await self._http.aclose()
 
-    async def _convert(self, route: str, files: Parts) -> Output:
+    async def _convert(self, route: str, files: Parts, fields: Mapping[str, str] | None = None) -> Output:
+        # The queue for a slot can be long: a request never holds a database connection in it.
+        await release_held_connection()
         async with self._slots:
             try:
                 async with asyncio.timeout(self._timeout_seconds):
-                    return await self._attempts(route, files)
+                    return await self._attempts(route, files, fields)
             except TimeoutError as exc:
                 raise ConversionFailed(TIMEOUT, "the conversion ran out of time") from exc
 
-    async def _attempts(self, route: str, files: Parts) -> Output:
+    async def _attempts(self, route: str, files: Parts, fields: Mapping[str, str] | None) -> Output:
         for attempt in (1, 2):
             parts = files()
             try:
-                response = await self._http.post(route, files=parts)
+                response = await self._http.post(route, files=parts, data=fields)
             except httpx.TransportError as exc:
                 raise ConverterUnavailable(f"Gotenberg is unreachable: {exc}") from exc
             finally:

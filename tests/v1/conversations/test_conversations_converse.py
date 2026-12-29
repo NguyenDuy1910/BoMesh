@@ -18,9 +18,10 @@ from bomesh.services.conversations.conversations import ConversationResourceServ
 from bomesh.services.conversations.turn_store import ConversationService
 from bomesh.services.kernel.context import RequestContext
 from bomesh.db.engine import transaction_scope
-from bomesh.db.models import Conversation, Message, MessageItem, SpaceMaterial
+from bomesh.db.models import Conversation, Item, Message, MessageItem, SpaceMaterial
 from bomesh.document_structure import Highlight
 from bomesh.iam.authorizer import Authorizer, Principal, WorkspaceAccess
+from bomesh.services.knowledge_items.item_store import ensure_personal_collection
 from conftest import Chat
 from conversations_support import (
     STRUCTURE_VERSION,
@@ -227,6 +228,65 @@ async def test_scope_limits_retrieval_and_is_rechecked_every_turn(chat: Chat) ->
     await chat.world.revoke(chat.member, on=chat.handbook)
     revoked = await _converse(chat, code, message="And now?")
     assert revoked.status_code == 403
+
+
+async def test_scope_documents_search_only_those_documents(chat: Chat) -> None:
+    neighbour = await chat.world.make_document(chat.handbook, item_name="Neighbour")
+    await chat.index(chat.policy, "travel allowance is 50 euros per day")
+    await chat.index(neighbour, "travel allowance needs a receipt")
+    script_model(
+        chat.runtime, chat.fakes, search("travel allowance"), answer("Fifty euros [[cite:ref_1]].")
+    )
+    code = _code(await chat.conversation(scope={"documents": [item_name(chat.policy)]}))
+
+    response = await _converse(chat, code, message="What is the travel allowance?")
+
+    assert "50 euros per day" in response.text
+    assert "needs a receipt" not in response.text
+
+    await chat.world.revoke(chat.member, on=chat.handbook)
+    revoked = await _converse(chat, code, message="And now?")
+    assert revoked.status_code == 403
+
+
+def _listing(collection_id: UUID) -> list[Any]:
+    """One sampling request that lists a collection with ``read_resource``."""
+    arguments = {"resource_id": str(collection_id), "offset": None, "limit": None, "pages": None}
+    return [
+        *created("resp_list"),
+        *function_call(
+            item_id="fc_list",
+            output_index=0,
+            call_id="call_list",
+            name="read_resource",
+            argument_deltas=[json.dumps(arguments)],
+        ),
+        *completed("resp_list"),
+    ]
+
+
+async def test_the_agent_lists_uploaded_files_no_index_holds(chat: Chat) -> None:
+    async with transaction_scope(chat.sessions) as session:
+        own_id = await ensure_personal_collection(session, chat.workspace.id, chat.member.id)
+        own = await session.get_one(Item, own_id)
+    upload = await chat.world.make_document(own, item_name="Routing.pptx", creator=chat.member)
+
+    # The files are the conversation's scope; one without scope names them too.
+    for body in ({"scope": {"collections": [item_name(own)]}}, {}):
+        transport = script_model(chat.runtime, chat.fakes, _listing(own_id), answer("One file."))
+        code = _code(await chat.conversation(**body))
+        response = await _converse(chat, code, message="Which files did I upload?")
+        assert response.status_code == 200, response.text
+        context = str(transport.requests[0]["input"])
+        assert "<scope>" in context and str(own_id) in context
+        assert f"- Routing.pptx (id {upload.id}) | " in str(transport.requests[1]["input"])
+
+    # A conversation limited to another folder is told of that folder, not of the user's files.
+    transport = script_model(chat.runtime, chat.fakes, answer("Nothing."))
+    code = _code(await chat.conversation(scope={"collections": [item_name(chat.handbook)]}))
+    await _converse(chat, code, message="Which files are here?")
+    context = str(transport.requests[0]["input"])
+    assert str(chat.handbook.id) in context and str(own_id) not in context
 
 
 async def test_attachments_must_be_readable_documents(chat: Chat) -> None:

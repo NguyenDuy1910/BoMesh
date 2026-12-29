@@ -1,0 +1,211 @@
+/* Samples (modules/samples; preview features/samples.js): finished examples shown before a person has work of their own — on New
+   chat, in the empty screens of the member area, on /samples and on a sample's own page (the result beside the document it was
+   made from). Quiet flat cards on the page's own surface; on /samples a picture of the result in its kind's colour. Prefix: smp-. */
+
+/* ───── New chat: "See it work with a sample document" ───── */
+.smp-home { display: flex; flex-direction: column; gap: 12px; min-width: 0; margin-top: 8px; }
+.smp-home__head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 32px; }
+.smp-home__title { flex: 1 1 auto; margin: 0; font-size: var(--text-lg); line-height: var(--leading-lg); font-weight: var(--weight-semibold); }
+.smp-home__acts { display: flex; align-items: center; gap: 4px; margin-right: -10px; }
+.smp-grid { display: grid; grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr); gap: 12px; }
+.smp-grid--even { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.smp-grid--three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.smp-grid > .smp-card--try { grid-row: span 2; }
+
+.smp-card { position: relative; display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 16px; border-radius: var(--radius-2xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--card-border); color: var(--foreground); }
+.smp-card__head { display: flex; align-items: center; gap: 8px; min-height: 22px; font-size: var(--text-md); line-height: var(--leading-md); font-weight: var(--weight-semibold); }
+.smp-card__head > .chip { margin-left: auto; }
+.smp-card__title { margin: 0; font-size: 15px; line-height: 22px; font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
+.smp-card--try .smp-card__title { font-size: var(--text-xl); line-height: var(--leading-xl); }
+.smp-card__text { margin: 0; font-size: var(--text-md); line-height: 22px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.smp-card__text--muted { color: var(--muted); -webkit-line-clamp: 2; }
+.smp-card__foot { display: flex; align-items: center; gap: 12px; margin-top: auto; padding-top: 2px; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--muted); }
+.smp-card__foot > :first-child { flex: 1 1 auto; min-width: 0; }
+/* The card's link: its name is what is read, the whole card is what is pressed. */
+.smp-open { flex: none; border: 0; padding: 0; background: none; font: inherit; font-size: var(--text-md); line-height: var(--leading-md); font-weight: var(--weight-semibold); color: var(--foreground); text-decoration: none; cursor: pointer; }
+.smp-open::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.smp-card:not(.smp-card--try):has(.smp-open):hover { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 22%, transparent); }
+.smp-card:has(.smp-open:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.smp-open:focus-visible { outline: none; }
+/* The question answered right on the card: the link covers nothing there, the options are the presses. */
+.smp-card--try .smp-open::after { content: none; }
+.smp-card--try .smp-open { padding: 6px 0; }
+.smp-card--try .smp-open:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+.smp-skel { min-height: 170px; box-shadow: none; border-radius: var(--radius-2xl); }
+
+.smp-opts { display: flex; flex-direction: column; gap: 8px; }
+.smp-opt { display: flex; align-items: flex-start; gap: 12px; width: 100%; min-height: 40px; padding: 9px 12px; border: 0; border-radius: var(--radius-lg); background: var(--surface-secondary); font: inherit; font-size: var(--text-md); line-height: 22px; text-align: left; color: var(--foreground); cursor: pointer; transition: background-color var(--dur-fast); }
+.smp-opt:hover:not([aria-disabled="true"]) { background: var(--default); }
+.smp-opt:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.smp-opt[aria-disabled="true"] { cursor: default; }
+.smp-opt__key { display: grid; place-items: center; flex: none; width: 14px; height: 22px; font-weight: var(--weight-semibold); color: var(--muted); }
+.smp-opt__text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.smp-opt.is-right { background: var(--success-soft); }
+.smp-opt.is-right .smp-opt__key { color: var(--success-soft-foreground); }
+.smp-opt.is-wrong { background: var(--danger-soft); }
+.smp-opt.is-wrong .smp-opt__key { color: var(--danger-soft-foreground); }
+.smp-why { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: var(--radius-lg); background: var(--surface-secondary); font-size: var(--text-md); line-height: 22px; }
+.smp-why p { margin: 0; }
+.smp-why__title { font-weight: var(--weight-semibold); color: var(--danger-soft-foreground); }
+.smp-why.is-right .smp-why__title { color: var(--success-soft-foreground); }
+.smp-why__at { font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--muted); }
+
+.smp-report { display: flex; gap: 14px; min-width: 0; }
+.smp-report__body { display: flex; flex-direction: column; gap: 6px; flex: 1 1 auto; min-width: 0; }
+/* The report's first page, small: its title and its chapters as they are named in it. */
+.smp-sheet { flex: none; width: 82px; height: 106px; padding: 9px 8px; overflow: hidden; border-radius: 3px; background: var(--paper); color: var(--paper-ink); box-shadow: 0 0 0 1px var(--paper-rule), var(--surface-shadow); font-size: 5px; line-height: 7.5px; }
+.smp-sheet b { display: block; margin-bottom: 5px; font-size: 5.5px; line-height: 7.5px; text-align: center; text-transform: uppercase; }
+.smp-sheet span { display: block; }
+
+/* Only samples tried so far: their own file comes next, with what the sample was set to. */
+.smp-next { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 8px; padding: 20px 22px; border-radius: var(--radius-2xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--card-border); }
+.smp-next__text { flex: 1 1 320px; min-width: 0; }
+.smp-next__title { margin: 0; font-size: 17px; line-height: 26px; font-weight: var(--weight-semibold); }
+.smp-next__desc { margin: 2px 0 0; font-size: var(--text-md); line-height: 22px; color: var(--muted); }
+.smp-next__acts { display: flex; flex-wrap: wrap; gap: 12px; }
+/* The way back to samples for someone who has their own work, or who hid them. */
+.smp-entry { display: flex; justify-content: center; margin: 0; }
+.smp-entry .button, .smp-entry a { color: var(--muted); font-weight: var(--weight-medium); }
+
+/* ───── An empty screen: what the feature gives, a real result, then the two ways on ───── */
+.smp-empty { display: flex; flex-direction: column; gap: 20px; padding: 28px; border-radius: var(--radius-2xl); background: var(--surface); box-shadow: var(--surface-shadow), inset 0 0 0 1px var(--card-border); }
+.smp-empty .empty-state { padding: 8px 0 0; }
+.smp-empty .empty-state__description { max-width: 480px; }
+.smp-empty__samples { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 12px; width: 100%; max-width: 760px; margin: 0 auto; }
+.smp-empty__samples > :only-child { max-width: 440px; width: 100%; justify-self: center; }
+.smp-empty .smp-card { background: var(--background); }
+
+/* ───── /samples: a picture of each result, in the colour of its kind ───── */
+.smp-kinds { display: flex; flex-direction: column; gap: 36px; }
+.smp-kinds .section { margin: 0; }
+.smp-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.smp-tiles--wide { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.smp-tile { position: relative; display: flex; flex-direction: column; gap: 12px; min-width: 0; border-radius: var(--radius-2xl); }
+.smp-tile__body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.smp-tile__title { margin: 0; font-size: 15px; line-height: 22px; font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
+.smp-tile__title a { color: var(--foreground); text-decoration: none; }
+.smp-tile__title a::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.smp-tile__title a:focus-visible { outline: none; }
+.smp-tile:has(a:focus-visible) { outline: 2px solid var(--focus); outline-offset: 4px; }
+.smp-tile__facts { margin: 0; font-size: var(--text-md); line-height: 22px; color: var(--muted); }
+
+/* The picture is the result itself, cropped by the cover's foot: a quiz's first question, an answer over the page it comes
+   from, a report's first pages. Hover raises the sheet. */
+.smp-cover { position: relative; height: 180px; overflow: hidden; border-radius: var(--radius-2xl); background: color-mix(in oklab, var(--tone) 28%, var(--surface)); color: var(--tone-fg); }
+.smp-slip, .smp-leaf { position: absolute; background: var(--surface); box-shadow: 0 1px 2px color-mix(in oklab, var(--tone-fg) 14%, transparent), 0 10px 24px -8px color-mix(in oklab, var(--tone-fg) 26%, transparent); transition: transform 220ms var(--ease-out); }
+.smp-slip { color: var(--foreground); border-radius: 12px 12px 0 0; }
+.smp-slip--quiz { inset: 24px 28px -8px; display: flex; flex-direction: column; gap: 8px; padding: 14px 16px 0; }
+.smp-slip__top { display: flex; align-items: center; gap: 10px; height: 16px; flex: none; }
+.smp-slip__steps { display: flex; flex: 1 1 auto; gap: 3px; }
+.smp-slip__steps i { flex: 1 1 0; height: 4px; border-radius: 2px; background: var(--tone-bg); }
+.smp-slip__steps i:first-child { background: var(--tone); }
+.smp-slip__time { flex: none; font-size: 12px; line-height: 16px; font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; color: var(--tone-fg); }
+.smp-slip__q { margin: 0; font-size: 13px; line-height: 19px; font-weight: var(--weight-semibold); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; flex: none; height: 38px; }
+.smp-slip__opt { display: flex; align-items: center; gap: 8px; flex: none; min-width: 0; height: 28px; padding: 0 8px; border-radius: 7px; background: color-mix(in oklab, var(--tone-bg) 55%, var(--surface)); font-size: 12px; line-height: 16px; }
+.smp-slip__opt b { flex: none; font-weight: var(--weight-semibold); color: var(--tone-fg); }
+.smp-slip__opt span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.smp-slip--answer { left: 28px; right: 26%; top: 50px; bottom: -8px; padding: 14px 16px 0; font-size: 13px; line-height: 20px; }
+.smp-slip--answer p { margin: 0; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+.smp-leaf { border-radius: 4px 4px 0 0; background: var(--paper); color: var(--paper-ink); overflow: hidden; }
+.smp-leaf i { display: block; height: 4px; border-radius: 2px; background: var(--paper-rule); }
+/* The page the answer comes from: its number, and the passage marked as the document pane marks it. */
+.smp-leaf--source { top: 22px; right: 28px; bottom: 0; width: 46%; padding: 12px 14px 0; display: flex; flex-direction: column; align-items: flex-end; gap: 7px; font-size: 11px; line-height: 14px; color: var(--paper-muted); }
+.smp-leaf--source i { width: 100%; }
+.smp-leaf--source i.is-cited { height: 8px; margin: -1px 0; background: var(--evidence-strong); }
+.smp-pages { position: absolute; inset: 0; display: flex; justify-content: center; gap: 16px; padding: 0 24px; }
+.smp-pages .smp-leaf { position: relative; flex: 0 1 164px; min-width: 0; height: 200px; margin-top: 44px; padding: 16px 14px; display: flex; flex-direction: column; gap: 8px; }
+.smp-pages .smp-leaf--cover { margin-top: 22px; align-items: center; justify-content: flex-start; padding: 24px 16px; text-align: center; font-size: 12px; line-height: 17px; }
+.smp-leaf--cover::before { content: ""; position: absolute; inset: 9px; border: 1.5px solid var(--tone); border-radius: 2px; opacity: 0.55; }
+.smp-leaf--cover b { margin: 12px 0 6px; font-weight: var(--weight-semibold); text-wrap: balance; }
+.smp-leaf__line { display: flex; gap: 6px; font-size: 10.5px; line-height: 15px; }
+.smp-leaf__line b { flex: none; color: var(--tone-fg); font-weight: var(--weight-semibold); }
+.smp-leaf__table { display: grid; grid-template-columns: 1.6fr 1fr 1fr; gap: 3px; }
+.smp-leaf__table i { height: 12px; }
+.smp-leaf__table i:nth-child(-n + 3) { background: color-mix(in oklab, var(--tone) 38%, var(--paper)); }
+@media (hover: hover) {
+  .smp-tile:hover .smp-slip, .smp-tile:hover .smp-leaf--cover { transform: translateY(-6px); }
+}
+.smp-tile__skel { height: 180px; border-radius: var(--radius-2xl); }
+.smp-tile__skel + .skeleton { height: 14px; width: 62%; border-radius: var(--radius-sm); }
+
+/* ───── /samples/:sample: the result, and the document it was made from ───── */
+.smp-page { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.smp-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; flex: none; padding: 4px var(--space-6) 14px; }
+.smp-back { display: inline-flex; align-items: center; gap: 2px; flex: none; margin-left: -4px; padding: 4px; border-radius: var(--radius-md); font-size: var(--text-md); line-height: var(--leading-md); font-weight: var(--weight-medium); color: var(--foreground); text-decoration: none; }
+.smp-back:hover { text-decoration: underline; text-underline-offset: 3px; }
+.smp-head__title { display: flex; align-items: center; gap: 10px; flex: 1 1 280px; min-width: 0; }
+.smp-head__title h1 { margin: 0; min-width: 0; font-size: 20px; line-height: 28px; font-weight: var(--weight-semibold); letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.smp-head__title .chip { flex: none; }
+.smp-head__acts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.smp-panes { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 16px; flex: 1 1 auto; min-height: 0; padding: 0 var(--space-6) var(--space-6); }
+.smp-result { position: relative; min-width: 0; min-height: 0; overflow-y: auto; border-radius: var(--radius-2xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--card-border); }
+.smp-result__in { min-height: 100%; padding: 20px 26px 24px; --page-px: 26px; }
+/* The paper is the pane: no card inside the card; the questions list stays in its bar's sheet, off the pane. */
+.smp-result .quiz-paper { grid-template-columns: minmax(0, 1fr); margin: 0; }
+.smp-result .quiz-paper > .quiz-sheet { display: none; }
+.smp-result .paper { padding: 0; background: none; box-shadow: none; border-radius: 0; }
+.smp-result .paper--one { min-height: calc(100cqb - 44px); }
+.smp-result .paper--one .pq { padding: 14px 0 24px; }
+.smp-result .paper--one .paper__foot { position: static; margin: 0; padding: 14px 0 0; border: 0; background: none; }
+.smp-result .quiz-score { padding: 0 0 20px; background: none; box-shadow: none; border-radius: 0; }
+.smp-result .chat-thread { max-width: none; padding: 0; }
+.smp-result--quiz { container-type: size; }
+
+.smp-source { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; border-radius: var(--radius-2xl); background: var(--surface-tertiary, var(--default)); }
+.smp-source__head { display: flex; align-items: center; gap: 10px; flex: none; min-height: 52px; padding: 8px 16px 8px 20px; }
+.smp-source__name { flex: 1 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-md); line-height: var(--leading-md); font-weight: var(--weight-semibold); }
+.smp-source__at { flex: none; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--muted); }
+.smp-source__steps { display: flex; align-items: center; gap: 2px; flex: none; }
+.smp-source__steps span { padding: 0 4px; font-size: var(--text-sm); color: var(--muted); }
+.smp-source__hint { margin: 0; padding: 0 20px 12px; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--muted); }
+.smp-source__scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 20px 20px; }
+.smp-source__scroll .doc-page { max-width: none; margin-bottom: 14px; }
+.smp-show-source, .smp-narrow { display: none; }
+/* A citation that points into the document beside it: the marker and its line under the answer act. */
+.cite.cite--go { border: 0; font: inherit; font-size: 11px; cursor: pointer; }
+button.chat-source { border: 0; font: inherit; font-size: var(--text-sm); cursor: pointer; }
+button.quiz-src { border: 0; padding: 2px 0; background: none; font: inherit; font-size: var(--text-sm); color: inherit; cursor: pointer; text-align: left; }
+button.quiz-src:hover .truncate { text-decoration: underline; text-underline-offset: 3px; }
+button.quiz-src:focus-visible, button.chat-source:focus-visible, .cite--go:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+
+/* ───── The monthly AI allowance, at the composer ───── */
+.quota { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 0 4px; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--muted); }
+.quota .i { flex: none; margin-top: 2px; }
+.quota--stop { padding: 10px 14px; border-radius: var(--radius-xl); background: var(--warning-soft); color: var(--warning-soft-foreground); }
+
+@container app (max-width: 1023px) {
+  .smp-panes { grid-template-columns: minmax(0, 1fr); }
+  .smp-panes > .smp-source { display: none; }
+  .smp-show-source { display: inline-flex; }
+}
+/* In the bottom sheet the document fills what the sheet gives it. */
+.smp-source-sheet .smp-source { height: 72dvh; border-radius: 0; background: none; }
+.smp-source-sheet .smp-source__head { padding-right: 48px; }
+
+@container app (max-width: 679px) {
+  .smp-home { gap: 10px; }
+  .smp-home__head { flex-direction: column; align-items: flex-start; }
+  .smp-home__acts { margin: 0 0 0 -10px; }
+  .smp-grid, .smp-grid--even, .smp-grid--three { grid-template-columns: minmax(0, 1fr); }
+  .smp-tiles, .smp-tiles--wide { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .smp-pages { gap: 12px; padding: 0 20px; }
+  .smp-next { padding: 16px; }
+  .smp-next__acts, .smp-next__acts .button { width: 100%; }
+  .smp-empty { padding: 20px 14px 14px; }
+  .smp-wide { display: none; }
+  .smp-narrow { display: inline-flex; }
+  .smp-head { padding: 0 var(--space-4) 12px; }
+  .smp-head__title { flex-basis: 100%; order: 1; }
+  .smp-head__title h1 { font-size: 18px; line-height: 25px; }
+  .smp-head__acts { flex: 1 1 100%; order: 2; flex-wrap: nowrap; gap: 8px; }
+  .smp-head__acts > .button { padding-inline: 12px; }
+  .smp-head__acts > .button--icon-only { padding-inline: 0; }
+  .smp-head__acts > .button--primary { flex: 1 1 auto; min-width: 0; }
+  .smp-panes { padding: 0 var(--space-4) var(--space-4); }
+  .smp-result--quiz { container-type: normal; }
+  .smp-result__in { --page-px: 16px; padding: 16px; }
+  .smp-result .paper--one { min-height: 0; }
+  .smp-result .quiz-mbar { margin: 16px -16px -16px; border-radius: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .smp-opt, .smp-slip, .smp-leaf { transition: none; } .smp-tile:hover :is(.smp-slip, .smp-leaf--cover) { transform: none; } }

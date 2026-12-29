@@ -3,7 +3,7 @@
 import { Button, Checkbox } from "@heroui/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { BookOpen, ChevronDown, CircleAlert, Files, Library, Link2, Plus, Sparkles, Upload, X } from "lucide-react";
+import { BookOpen, ChevronDown, CircleAlert, Files, Library, Link2, MessageSquare, Plus, Sparkles, Upload, X } from "lucide-react";
 import NextLink from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
@@ -24,11 +24,12 @@ import { ResourceList, ResourceRow } from "@/modules/knowledge/components/Resour
 import { useKnowledgeModel } from "@/modules/knowledge/queries";
 import { catalogHref } from "@/modules/knowledge/model";
 import { originParam, readerHref } from "@/modules/knowledge/reader/links";
-import { newWorkHref, workflowsFor } from "@/modules/work";
+import { askDocsHref } from "@/modules/work";
 
 import { invalidateSpaces, useSpaceBases, useSpaceLinkedAmong, useSpaceMaterialPages } from "../queries";
 import { TOOLS_MIN, type SpaceView } from "./context";
 import { Menu, type MenuNode } from "./Menu";
+import { useSpaceModes } from "./spaceModes";
 
 const isEditor = (b: Item) => b.access === "EDITOR" || b.access === "OWNER";
 /** Documents per collection group and per page of linked documents. */
@@ -42,7 +43,7 @@ const titleFilter = (q: string) => (q ? `displayName = ${quote(`*${q}*`)}` : "")
 export function MaterialsTab({ view }: { view: SpaceView }) {
   const t = useMessages(spacesText);
   const { space, sid, manage, can } = view;
-  const { id: ws, settings, hasModule } = useWorkspace();
+  const { id: ws, hasModule } = useWorkspace();
   const router = useRouter();
   const qc = useQueryClient();
   const bases = useSpaceBases(space);
@@ -59,8 +60,9 @@ export function MaterialsTab({ view }: { view: SpaceView }) {
   const linked = (materials.rows ?? []).filter((m) => m.item.itemKind === "DOCUMENT" && !m.item.ancestors?.some((a) => own.has(a.name)) && !own.has(m.item.parentItem));
   // A lower bound while the server sends no total: enough for the search threshold, not shown as a count.
   const linkedTotal = materials.total ?? (materials.page - 1) * PAGE + linked.length + (materials.hasNext ? 1 : 0);
-  const workflows = hasModule("work") && !view.visitor ? workflowsFor(settings, space) : [];
-  const pick = workflows.length > 0;
+  /* Selected documents start New chat: Ask in this space, or a mode that makes work (`useSpaceModes`). */
+  const pick = hasModule("work") && !view.visitor;
+  const spaceModes = useSpaceModes(space);
   const total = readable.reduce((n, b) => n + (b.collection?.documentCount ?? 0), 0) + linkedTotal;
   const openDoc = (item: string) => router.push(readerHref({ item, from: originParam({ kind: "space", id: sid }) }));
 
@@ -186,19 +188,20 @@ export function MaterialsTab({ view }: { view: SpaceView }) {
       {pick ? (
         <BulkBar count={selected.size} onClear={() => setSelected(new Set())}>
           <Menu
-            label={t.materials.useInWorkflow}
+            label={t.materials.useInNewChat}
             placement="bottom start"
             nodes={[
               {
                 section: t.materials.startWithSelected,
-                items: workflows.map((w) => ({
-                  id: w.id,
-                  label: w.label,
-                  icon: w.icon,
+                items: [
+                  { id: "ask", label: t.materials.askAboutThese, icon: MessageSquare, href: (docs: string[]) => askDocsHref(docs, { space: sid }) },
+                  ...spaceModes.map((m) => ({ id: m.key, label: m.label, icon: m.icon, href: m.href })),
+                ].map(({ href, ...item }) => ({
+                  ...item,
                   run: () => {
                     const docs = [...selected];
                     setSelected(new Set());
-                    router.push(newWorkHref({ workflow: w.id, space: sid, docs }));
+                    router.push(href(docs));
                   },
                 })),
               },
@@ -206,7 +209,7 @@ export function MaterialsTab({ view }: { view: SpaceView }) {
           >
             <Button variant="primary" size="sm">
               <Sparkles aria-hidden />
-              {t.materials.useInWorkflow}
+              {t.materials.useInNewChat}
               <ChevronDown aria-hidden />
             </Button>
           </Menu>

@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
+from bomesh.services.artifacts.quiz_draft import QuizDraft
 from bomesh.services.conversations.records import CitationRecord
 
 Kind = Literal["FILE", "DRAFT", "EVIDENCE_REVIEW", "STUDY_GUIDE", "QUIZ"]
@@ -47,6 +48,17 @@ class EvidenceReviewRecord:
 
 
 @dataclass(frozen=True, slots=True)
+class OutlineRecord:
+    """What a list says about a quiz or a student report (``Artifact.outline``)."""
+
+    question_count: int | None = None
+    topics: tuple[str, ...] = ()
+    title: str | None = None
+    type_label: str | None = None
+    chapter_count: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class ArtifactRecord:
     workspace_id: UUID
     artifact_id: UUID
@@ -67,6 +79,12 @@ class ArtifactRecord:
     update_time: datetime
     delete_time: datetime | None
     purge_time: datetime | None
+    #: The live My-files copy (owner's view only; ``item_model.md`` §4.5).
+    library_item: UUID | None
+    #: ``None`` for other work, and while a source is hidden from the reader.
+    outline: OutlineRecord | None = None
+    #: The owner's view only, while the quiz is written or still lacks questions.
+    quiz_draft: QuizDraft | None = None
 
 
 @dataclass(frozen=True, slots=True)

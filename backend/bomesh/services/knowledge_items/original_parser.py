@@ -267,27 +267,36 @@ class OriginalParser:
         return f"data:{mime_type};base64,{base64.b64encode(data).decode('ascii')}"
 
     @asynccontextmanager
-    async def shown_pdf(self, document: Item, revision: ItemRevision) -> AsyncIterator[Path | None]:
+    async def shown_pdf(
+        self, document: Item, revision: ItemRevision, *, convert: bool = True
+    ) -> AsyncIterator[Path | None]:
         """A local copy of the PDF the Original preview shows for ``revision``.
 
         The original PDF, or the revision's PDF representation (made now when
-        missing). ``None`` when the file has no PDF representation (its
-        conversion failed, or it is shown otherwise) or the PDF is larger than
-        the processing limit: its citations then carry no boxes.
+        missing, unless ``convert`` is ``False``: then only a stored one is
+        read). ``None`` when the file has no PDF representation (its conversion
+        failed, it is not made yet and may not be, or it is shown otherwise) or
+        the PDF is larger than the processing limit: its citations then carry no
+        boxes.
         """
 
         if self._pdfs is None:
             yield None
             return
         try:
-            key = await self._pdfs.pdf_key(document.id, revision.revision_number)
-            fits = _downloaded(key) or (
-                (await self._object_storage.head(key)).size_bytes <= self._max_processing_bytes
+            key = (
+                await self._pdfs.pdf_key(document.id, revision.revision_number)
+                if convert
+                else self._pdfs.stored_pdf_key(document, revision)
+            )
+            fits = key is not None and (
+                _downloaded(key)
+                or (await self._object_storage.head(key)).size_bytes <= self._max_processing_bytes
             )
         except (ConversionFailed, ObjectNotFoundError):
             yield None
             return
-        if not fits:
+        if key is None or not fits:
             yield None
             return
         async with self._local(key, suffix=".pdf") as (path, _):

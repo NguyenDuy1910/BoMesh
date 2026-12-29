@@ -13,6 +13,7 @@ import { literal } from "@/modules/people/model";
 
 import { ACTIONABLE_FILTER, CLOSED_FILTER, OPEN_FILTER } from "../model";
 import { useCatalog, useRequestCount, useRequestPages } from "../queries";
+import { NoRequestDesk } from "./NoRequestDesk";
 import { ButtonLink } from "./parts";
 import { QueueView } from "./RequestQueue";
 import { RequestRow } from "./RequestRow";
@@ -55,6 +56,7 @@ export function RequestsPage() {
   const hasQueue = !visitor && ((queue.data ?? 0) > 0 || catalog.staffSpaces.length > 0);
   const asked = params.get("tab");
   const tab = hasQueue ? (asked === "mine" || asked === "queue" ? asked : mine.data || mine.isPending ? "mine" : "queue") : "mine";
+  const noDesk = !catalog.isPending && !catalog.isError && !catalog.groups.length;
   // No requests yet: the empty state's New request is the page's one primary action (no second copy in the header).
   const firstRequest = visitor || (tab === "mine" && mine.isSuccess && !mine.data);
   // The queue's filters: the spaces whose requests the caller decides and their request types.
@@ -81,22 +83,27 @@ export function RequestsPage() {
         ) : null}
       </PageHeader>
       {visitor ? (
-        <MineView me={me} empty />
+        catalog.isPending ? (
+          <SkeletonRows rows={4} />
+        ) : (
+          <MineView me={me} empty noDesk={noDesk} />
+        )
       ) : mine.isError && mine.data === undefined ? (
         <ErrorState error={mine.error} onRetry={() => void mine.refetch()} />
-      ) : mine.isPending ? (
+      ) : mine.isPending || (!mine.data && catalog.isPending) ? (
         <SkeletonRows rows={4} />
       ) : tab === "queue" ? (
         <QueueView spaces={spaceOptions} typeOptions={typeOptions} />
       ) : (
-        <MineView me={me} empty={!mine.data} />
+        <MineView me={me} empty={!mine.data} noDesk={noDesk} />
       )}
     </Page>
   );
 }
 
-function MineView({ me, empty }: { me: string; empty: boolean }) {
+function MineView({ me, empty, noDesk }: { me: string; empty: boolean; noDesk: boolean }) {
   const t = useMessages(requestsText);
+  if (empty && noDesk) return <NoRequestDesk />;
   if (empty)
     return (
       <EmptyState

@@ -375,6 +375,24 @@ class StarterPromptMessage(ProtoMessage):
     roles: list[str] = Field(default_factory=list)
 
 
+class ModeExampleMessage(ProtoMessage):
+    title: str
+    prompt: str
+    icon: str | None = None
+    tone: str | None = None
+
+
+class AssistantModeMessage(ProtoMessage):
+    """An entry of ``WorkspaceAssistant.modes`` (output only)."""
+
+    key: str
+    title: str
+    description: str
+    placeholder: str
+    template_kind: Literal["DRAFT", "QUIZ"] | None = None
+    examples: list[ModeExampleMessage] | None = None
+
+
 class WorkspaceAssistantMessage(ProtoMessage):
     name: str | None = None
     instructions: str | None = None
@@ -382,6 +400,7 @@ class WorkspaceAssistantMessage(ProtoMessage):
     capabilities: CapabilitiesMessage | None = None
     welcome_message: str | None = None
     starter_prompts: list[StarterPromptMessage] | None = None
+    modes: list[AssistantModeMessage] | None = None
     etag: str | None = None
 
 
@@ -418,11 +437,27 @@ def assistant_message(assistant: AssistantSettings) -> WorkspaceAssistantMessage
         StarterPromptMessage(title=p.title, prompt=p.prompt, roles=list(p.roles))
         for p in assistant.starter_prompts
     ]
+    modes = [
+        AssistantModeMessage(
+            key=mode.name,
+            title=mode.title,
+            description=mode.description,
+            placeholder=mode.placeholder,
+            template_kind=mode.templates,
+            examples=[
+                ModeExampleMessage(title=e.title, prompt=e.prompt, icon=e.icon, tone=e.tone)
+                for e in mode.examples
+            ]
+            or None,
+        )
+        for mode in assistant.modes
+    ]
     if assistant.visitor:
         return WorkspaceAssistantMessage(
             name=assistant.name,
-            welcome_message=assistant.welcome_message,
+            welcome_message=assistant.welcome_message or None,
             starter_prompts=starters,
+            modes=modes,
         )
     return WorkspaceAssistantMessage(
         name=assistant.name,
@@ -433,8 +468,9 @@ def assistant_message(assistant: AssistantSettings) -> WorkspaceAssistantMessage
             file_work=assistant.file_work,
             charts=assistant.charts,
         ),
-        welcome_message=assistant.welcome_message,
+        welcome_message=assistant.welcome_message or None,
         starter_prompts=starters,
+        modes=modes,
         etag=assistant.etag,
     )
 

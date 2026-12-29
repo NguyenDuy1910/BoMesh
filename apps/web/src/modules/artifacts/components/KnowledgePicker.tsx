@@ -21,7 +21,8 @@ import { knowledgeKeys, useKnowledgeBases } from "@/modules/knowledge/queries";
 const PICK_FEW = 5;
 /** Documents read per collection at a time (one ListItems page). */
 const GROUP_PAGE = 25;
-const PICKABLE = "itemKind = DOCUMENT AND document.purpose = KNOWLEDGE AND document.contentState = AVAILABLE";
+/** Attachments live only in their owner's My files, so the member's own chat uploads are pickable there like any upload. */
+const PICKABLE = "itemKind = DOCUMENT AND document.contentState = AVAILABLE";
 
 export interface KnowledgePickerProps {
   isOpen: boolean;

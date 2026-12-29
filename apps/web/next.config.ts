@@ -37,17 +37,28 @@ const nextConfig: NextConfig = {
       destination,
       permanent: true,
     });
+    /** The retired Work wizard (`/work/new?workflow=&space=&docs=`): making something happens in New chat. A quiz opens
+     *  Practice, a draft Report, anything else Ask; `docs` becomes `doc`. `space` passes through unchanged (New chat
+     *  takes the same key); the leftover `workflow` and `docs` keys are ignored by New chat and dropped when it takes
+     *  the address. First match wins, so each workflow's rule with documents comes before the one without. */
+    const oldWorkWizard = (workflow: string | null, docs: boolean, destination: string) => {
+      const has = [
+        ...(workflow ? [{ type: "query" as const, key: "workflow", value: workflow }] : []),
+        ...(docs ? [{ type: "query" as const, key: "docs", value: "(?<docs>.+)" }] : []),
+      ];
+      return { source: "/work/new", ...(has.length ? { has } : {}), destination, permanent: true };
+    };
     return [
       // Clients that ask for /favicon.ico regardless of the page's <link rel="icon"> get the app icon (app/icon.svg),
       // instead of the catch-all rendering the whole workspace shell as a not-found page.
       { source: "/favicon.ico", destination: "/icon.svg", permanent: true },
-      // `/` is where BoMesh opens, never a sign-in page: the landing (Knowledge, `LANDING_PATH`), which the workspace
+      // `/` is where BoMesh opens, never a sign-in page: the landing (New chat, `LANDING_PATH`), which the workspace
       // shell opens in the caller's workspace, else as a visitor of a public one, else on the welcome page. Answered
       // here, so no page has to load and hydrate only to navigate away.
-      { source: "/", destination: "/knowledge", permanent: false },
-      // Home was retired: its old address, like the Inbox page's, opens the landing (Knowledge, `LANDING_PATH`).
-      { source: "/home", destination: "/knowledge", permanent: true },
-      { source: "/inbox", destination: "/knowledge", permanent: true },
+      { source: "/", destination: "/chat", permanent: false },
+      // Home was retired: its old address, like the Inbox page's, opens the landing (New chat, `LANDING_PATH`).
+      { source: "/home", destination: "/chat", permanent: true },
+      { source: "/inbox", destination: "/chat", permanent: true },
       // All conversations and the Recent page became the sidebar's Recent list.
       { source: "/chats", destination: "/chat", permanent: true },
       { source: "/recent", destination: "/chat", permanent: true },
@@ -63,6 +74,12 @@ const nextConfig: NextConfig = {
       libraryTab("recent", "/chat"),
       { source: "/access", destination: "/people", permanent: true },
       { source: "/p/models", destination: "/p/health", permanent: true },
+      oldWorkWizard("QUIZ", true, "/chat?mode=practice&doc=:docs"),
+      oldWorkWizard("QUIZ", false, "/chat?mode=practice"),
+      oldWorkWizard("DRAFT", true, "/chat?mode=report&doc=:docs"),
+      oldWorkWizard("DRAFT", false, "/chat?mode=report"),
+      oldWorkWizard(null, true, "/chat?doc=:docs"),
+      oldWorkWizard(null, false, "/chat"),
     ];
   },
 };

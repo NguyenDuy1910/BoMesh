@@ -31,6 +31,7 @@ import {
 } from "../model";
 import { useCatalog, useCreateRequest, useRequestType } from "../queries";
 import { AskSpaceDialog } from "./AskSpaceDialog";
+import { NoRequestDesk } from "./NoRequestDesk";
 import { ButtonLink, RqCard } from "./parts";
 import { RuleChecks } from "./RuleChecks";
 
@@ -80,15 +81,7 @@ function Catalog({ spaceId }: { spaceId: string }) {
     if (onlyType) router.replace(`/requests/new?space=${spaceId}&type=${resourceId(onlyType.name)}`);
   }, [onlyType, router, spaceId]);
 
-  const empty = (
-    <EmptyState
-      icon={ClipboardList}
-      boxed
-      title={tx.create.emptyTitle}
-      description={can("spaces.create") ? tx.create.emptyAdminDesc : tx.create.emptyDesc}
-      actions={<ButtonLink href="/requests">{tx.create.back}</ButtonLink>}
-    />
-  );
+  const empty = <NoRequestDesk />;
   return (
     <Page width="narrow" className="rq-page">
       <PageHeader

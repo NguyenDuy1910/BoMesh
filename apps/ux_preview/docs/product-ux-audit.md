@@ -142,7 +142,7 @@ Columns: current EN/VI are observed (`vi.ts` value or "(no entry)"); recommendat
 | L-06 ✓ | `backend/bomesh/services/knowledge_items/file_content.py:171-173` | "…process it with Read text in images" | UI label inside a backend message | Reason + client wording (LS §4 #10) | P2 |
 | L-07 ◇ | `modules/inbox/model.ts:23` | Notification title/body are server-authored English | Inbox can't be Vietnamese | Open decision: notification `type` + params (LS §7) | P1 |
 | L-08 ◇ | `assistant-settings/model.ts:91` `toLocaleString("en-US")`; `activity/components/ActivityPage.tsx:52` own locale logic | Formatting bypasses `format.ts` | "1,000" in Vietnamese | Use `fmtNum`/`fmtDate` (LS §8) | P2 |
-| L-09 ◇ | `chat/components/ShareConversationDialog.tsx:174`, `artifacts/components/ArtifactMenus.tsx:117`, `auth/components/WorkspaceChooserPage.tsx:24-25` | `.toLowerCase()` / capitalization regex on localized output | Breaks VI casing | Remove transforms (LS §4 #4) | P2 |
+| L-09 ◇ | `artifacts/components/ArtifactMenus.tsx:117`, `auth/components/WorkspaceChooserPage.tsx:24-25` | `.toLowerCase()` / capitalization regex on localized output | Breaks VI casing | Remove transforms (LS §4 #4) | P2 |
 | L-10 ✓ | `vi.ts` | 5,917 entries; 1,908 (32 %) without a literal match in source/backend | Stale keys mask real gaps; ~runtime-composed share unknown | Stale-key report (LS §3.2) | P2 |
 | L-11 ✓ | `vi.ts` failure strings | "Không … được" vs "Không thể" for failures; "thất bại" in 21 values; "Vui lòng" in 7 | Inconsistent voice | LS §9 #2–3; one normalization pass | P2 |
 | L-12 ✓ | `vi.ts` "Shown behind the knowledge map for everyone in {0}. It's softened…" | Straight apostrophe in a key | Won't match source written with ’ | Curly quotes in keys (LS §4 #7) | P3 |

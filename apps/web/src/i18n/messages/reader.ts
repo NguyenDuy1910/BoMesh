@@ -101,13 +101,6 @@ const vi = {
     title: "Tài liệu liên quan",
     none: "Chưa có nội dung liên quan.",
   },
-  selection: {
-    label: "Thao tác với vùng chọn",
-    askPassage: "Hỏi về đoạn này",
-    copy: "Sao chép",
-    copied: "Đã sao chép",
-    copyFailed: "Không sao chép được",
-  },
 
   /** A document that isn't knowledge yet, as its contributor and reviewers see it. */
   submission: {
@@ -279,13 +272,6 @@ export const readerText = defineMessages(vi, {
   related: {
     title: "Related resources",
     none: "Nothing related yet.",
-  },
-  selection: {
-    label: "Selection actions",
-    askPassage: "Ask about this passage",
-    copy: "Copy",
-    copied: "Copied",
-    copyFailed: "Couldn’t copy",
   },
 
   submission: {

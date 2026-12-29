@@ -52,7 +52,11 @@
 .cat-topic__more { color: var(--muted); }
 .cat-topic__chev { display: inline-flex; align-self: center; color: var(--muted); opacity: .55; transition: opacity var(--dur-fast), transform var(--dur-fast) var(--ease-out); }
 .cat-topic:hover .cat-topic__chev, .cat-topic:focus-visible .cat-topic__chev { opacity: 1; transform: translateX(2px); }
-.cat-skel-topic { display: flex; flex-direction: column; gap: 6px; padding: 16px 0; }
+/* A topic row while the counts load: the row's own grid and line boxes, each line a bar, so the topics take its place exactly. */
+.cat-topic--skel, .cat-topic--skel:hover { background: none; }
+.cat-skel-ic { display: block; width: 18px; height: 18px; }
+.cat-skel-tabs { display: block; width: 400px; max-width: 100%; height: 34px; border-radius: var(--radius-full); }
+.cat-skel-tag { display: block; width: 96px; height: 22px; }
 @media (prefers-reduced-motion: reduce) { .cat-topic, .cat-topic__chev { transition: none; } .cat-topic:hover .cat-topic__chev { transform: none; } }
 
 /* ───── A concept's page: a plain section header — where it sits, what it means, where to go next ───── */
@@ -115,6 +119,9 @@
 .cat-chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; max-width: 300px; padding: 0 8px 0 12px; border-radius: var(--radius-full); background: var(--accent-soft); color: var(--accent-soft-foreground); font-size: 12px; font-weight: 500; transition: background-color var(--dur-fast); }
 .cat-chip:hover { background: var(--accent-soft-hover); }
 .cat-chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+/* A slow search's status in the head row: it takes the free space (basis 0, so it never wraps the row) and truncates. */
+.cat-head .search-progress { flex: 1 1 0; min-width: 0; margin: 0; }
+.cat-head .search-progress > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .cat-chip__k { font-weight: 400; opacity: .75; flex: none; }
 /* The words that named a concept by another of its names ("cbvc"): quieter, after the concept. */
 .cat-chip__via { flex: none; font-weight: 400; opacity: .7; }
@@ -148,7 +155,7 @@
 .cat-qgroup--compact .cat-qgroup__title { font-size: 13px; color: var(--muted); }
 
 /* Skeletons */
-.cat-skel-media { display: block; aspect-ratio: 16 / 10; border-radius: 0; }
+.cat-skel-media { display: block; box-sizing: content-box; aspect-ratio: 16 / 10; border-radius: 0; border-bottom: 1px solid var(--separator); }
 
 /* ───── Filter popovers (rendered in the overlay layer, so not scoped to .cat) ───── */
 /* Web (HeroUI Popover): the preview's popover anatomy — header, scrolling body, footer — on `.cat-popover`. */

@@ -72,7 +72,7 @@ The top-row title is the section name with the *Demo data* chip and the section'
 
 ## Documents
 
-`/studio?tab=documents&view=all|processing|review`. Three views as page tabs, in the order work flows; the default is Review if it has entries, else Processing if something there waits on the caller (submissions, failures, changes at the source), else All. Processing counts what isn't processed (a quiet number), Review counts what waits for a decision (accent), All carries no count.
+`/studio?tab=documents&view=all|processing|review`. Three views as page tabs, in the order work flows; the default is Review if it has entries, else Processing if something there waits on the caller (submissions, failures, changes at the source), else All. Only Review carries a number: what waits for a decision (accent). How much is in Processing is said by its list and by Overview's Knowledge health.
 
 | View (`view=`) | What's in it | Decision |
 | --- | --- | --- |
@@ -245,7 +245,7 @@ The full four-step *Set up knowledge* checklist (`X.setupGuide()`, workspace adm
 
 ## Configuring a source
 
-The Add source wizard: **App → Account → Content → Destination**. Accounts are created here; Sources → Accounts lists them (Connect account; an account's ⋯ Test connection · *Add source with this account* · Disconnect) and an expired one carries **Reconnect** on its own row there, on the rows of the sources that use it, and in the Overview item. The views control counts only what needs someone: "Accounts · n expired" (no count on All or a healthy Accounts).
+The Add source wizard: **App → Account → Content → Destination**. Accounts are created here; Sources → Accounts lists them (Connect account; an account's ⋯ Test connection · *Add source with this account* · Disconnect) and an expired one carries **Reconnect** on its own row there, on the rows of the sources that use it, and in the Overview item. The view tabs count only what needs someone: a badge on Accounts for expired ones (none on All or a healthy Accounts).
 
 **Add source** is the one verb everywhere (Sources header, "No sources yet" empty states, a collection's Sources section, ⌘K). Once accounts are connected it is a menu: *Use a connected account* (each account → the wizard opens at Content with that account, and from a collection that collection, preselected) · *Connect another account…* (the wizard from the app). A collection never picks an existing source: a source is one connection + folders + **one** target collection, fixed at creation (`Source.targetCollection` is immutable, `backend/docs_design/api_design.md`), so it can't feed a second collection; what is reused is the account. In Content, folders or spaces another source already syncs are disabled with "In {collection}" (tooltip "{source} already syncs it"): their documents are already in that collection; to show a document elsewhere, link it rather than adding a second source.
 
@@ -345,7 +345,7 @@ Scheduled syncs read only changes and process what they bring in. A changed file
 | Classification never blocks publishing | A wrong concept misfiles a document; it doesn't expose it. Access comes from the collection, so filing can be fixed afterwards, in bulk |
 | One source → one collection; the AI never places documents | Placement is access. Mixing audiences in one source would make the assistant an access-control system |
 | **Documents** (All · Processing · Review) and **Classification** (scheme tabs · Suggestions) instead of a pipeline page with modes and a stage bar | Names follow domain resources. A stage bar mixed two axes (publication and processing); two independent states, each with its own column and filter, say where a document is without implying an order |
-| Processing and Review count; the Quality filter and Suggestions don't block | Review and what waits in Processing (submissions, failures, changes at the source) keep documents from people; quality checks and Suggestions never hold anything back, so quality is a filter in All, not a view of its own. Batches sit with submissions in Review because both are publish decisions |
+| Processing and Review are views; the Quality filter and Suggestions don't block | Review and what waits in Processing (submissions, failures, changes at the source) keep documents from people; quality checks and Suggestions never hold anything back, so quality is a filter in All, not a view of its own. Batches sit with submissions in Review because both are publish decisions |
 | Processing is explicit (the Process dialog, a row's fix, a sync) | Nothing is processed on upload (`item_model.md`). With 1,000+ documents an admin chooses what to spend processing on, sees the estimate first and can stop |
 | Classify once per document, at processing time (`document_profile.md`) | One model call per document, not per chunk; its summary gives every chunk context (`<document_profile>` in `contextual_rag.md`) |
 | Concept assignments live in the index's metadata, never in chunk text | Re-classifying after a scheme publish is a metadata update, not a re-index: the rules can improve every week at no indexing cost |

@@ -82,7 +82,7 @@ export interface WorkActions {
   refresh: (next?: Artifact) => void;
   rename: (title: string) => Promise<void>;
   setAudience: (audience: "SPACE" | "PRIVATE", message: string, options?: { undo?: boolean }) => Promise<boolean>;
-  remove: () => Promise<void>;
+  remove: (options?: { leave?: boolean }) => Promise<void>;
   discard: () => Promise<void>;
   download: (format: DownloadFormat) => Promise<void>;
   revise: (body: ReviseArtifactRequest, options?: { failure?: string }) => Promise<boolean>;
@@ -143,8 +143,9 @@ export function useWorkActions(artifact: Artifact): WorkActions {
     [artifact.audience, patch],
   );
 
-  /** Unpublished work goes at once (Undo brings it back); a published quiz takes students' results with it, so that asks first. */
-  const remove = useCallback(async () => {
+  /** Unpublished work goes at once (Undo brings it back); a published quiz takes students' results with it, so that asks
+   *  first. From its page it goes back to Work; from a card (`leave: false`) the list stays where it is. */
+  const remove = useCallback(async ({ leave = true }: { leave?: boolean } = {}) => {
     const published = artifact.kind === "QUIZ" && artifact.audience === "SPACE";
     const t = textOf(workText).actions;
     if (
@@ -160,7 +161,7 @@ export function useWorkActions(artifact: Artifact): WorkActions {
     try {
       await deleteArtifact(id, key);
       refresh();
-      router.push("/work");
+      if (leave) router.push("/work");
       toast(t.deleted({ title: artifact.displayName }), {
         undo: () =>
           void undeleteArtifact(id, key)

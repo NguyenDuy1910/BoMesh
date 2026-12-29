@@ -8,19 +8,24 @@ services share (object storage, vector index, model transports, the agent).
 from __future__ import annotations
 
 from functools import partial
+from pathlib import Path
 from typing import Any
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bomesh.agent import Agent, SessionConfiguration, TurnLimits
+from bomesh.agent.modes import BUILTIN_MODES_DIR, FilesystemModeSource, ModeRegistry
 from bomesh.agent.skills import BUILTIN_SKILLS_DIR, FilesystemSkillSource, SkillRegistry
 from bomesh.agent.tools import ToolRegistry
+from bomesh.agent.tools.create_quiz import CreateQuiz
+from bomesh.agent.tools.create_report import CreateReport
 from bomesh.agent.tools.export_sandbox_file import ExportSandboxFile
 from bomesh.agent.tools.inspect_resource import InspectResource
 from bomesh.agent.tools.knowledge_search import KnowledgeSearch
 from bomesh.agent.tools.materialize_sandbox_resource import MaterializeSandboxResource
 from bomesh.agent.tools.read_resource import ReadResource
+from bomesh.agent.tools.revise_artifact import ReviseArtifact
 from bomesh.agent.tools.run_shell import RunShell
 from bomesh.agent.transports.openai import OpenAITransport
 from bomesh.agent.transports.opencode import OpenCodeTransport
@@ -39,10 +44,20 @@ from bomesh.knowledge import ItemKnowledgeRetriever, ItemReadAccess, SemanticRer
 from bomesh.observability import create_tracer
 from bomesh.provider_gate import configure_provider_gates
 from bomesh.services import current_processing_version
+from bomesh.services.ai_usage.ledger import AiUsageLedger
+from bomesh.services.ai_usage.providers import (
+    AiProviderReader,
+    configured_providers,
+    model_uses,
+)
 from bomesh.services.agent_runtime.docker_sandbox import DockerSandbox
 from bomesh.services.agent_runtime.item_resource_resolver import ItemResourceResolver
 from bomesh.services.agent_runtime.sandbox_workspace import SandboxWorkspace
+from bomesh.services.agent_runtime.work_creator import ArtifactWorkCreator
+from bomesh.services.artifacts.artifacts import ArtifactResourceService
 from bomesh.services.artifacts.artifact_store import ArtifactService
+from bomesh.services.artifacts.report import layout_schema
+from bomesh.services.artifacts.templates import ArtifactTemplate, TemplateKind, read_templates
 from bomesh.services.conversations.chat import ChatService
 from bomesh.services.conversations.sandbox_session import SandboxSessionService
 from bomesh.services.conversations.turn_store import ConversationService
@@ -90,6 +105,8 @@ class AppRuntime:
         self._artifacts: ArtifactService | None = None
         self._agent: Agent | None = None
         self._skills: SkillRegistry | None = None
+        self._modes: ModeRegistry | None = None
+        self._templates: tuple[ArtifactTemplate, ...] | None = None
         self._original_parser: OriginalParser | None = None
         self._parse_pool: ParsePool | None = None
         self._structures: StructureStore | None = None
@@ -102,6 +119,8 @@ class AppRuntime:
         self._jwt_tokens: JwtTokenService | None = None
         self._google_identity: GoogleIdentityVerifier | None = None
         self._connection_providers: ConnectionProviderRegistry | None = None
+        self._ai_usage_ledger: AiUsageLedger | None = None
+        self._ai_provider_reader: AiProviderReader | None = None
 
     @property
     def config(self) -> AppConfig:
@@ -122,6 +141,14 @@ class AppRuntime:
                 max_read_characters=self._config.agent.max_resource_read_characters,
             ),
             sandbox_runtime=self._sandbox_workspace,
+            work_creator=lambda ctx, workspace_id, conversation_id, conversation, space: ArtifactWorkCreator(
+                ArtifactResourceService.from_runtime(self),
+                ctx=ctx,
+                workspace_id=workspace_id,
+                conversation_id=conversation_id,
+                conversation=conversation,
+                space=space,
+            ),
         )
 
     def ingestion_run_service(self) -> IngestionRunService:
@@ -202,8 +229,24 @@ class AppRuntime:
                 langfuse_base_url=observability.langfuse_base_url,
                 langfuse_public_key=observability.langfuse_public_key,
                 langfuse_secret_key=observability.langfuse_secret_key,
-            )
+            ),
+            providers=self.ai_provider_reader(),
+            models=model_uses(self._config),
         )
+
+    def ai_usage_ledger(self) -> AiUsageLedger:
+        """The writer of what this process's model calls used (``ai_usage_days``)."""
+
+        if self._ai_usage_ledger is None:
+            self._ai_usage_ledger = AiUsageLedger(self.sessions())
+        return self._ai_usage_ledger
+
+    def ai_provider_reader(self) -> AiProviderReader:
+        """Spend, limits and credit of the AI providers in use, from their own APIs."""
+
+        if self._ai_provider_reader is None:
+            self._ai_provider_reader = AiProviderReader(configured_providers(self._config))
+        return self._ai_provider_reader
 
     def authentication_service(self, session: AsyncSession) -> AuthenticationService:
         """Sign-in credential verification inside the caller's transaction."""
@@ -535,6 +578,13 @@ class AppRuntime:
             registry.register(
                 ReadResource(max_characters=agent.max_resource_read_characters)
             )
+            # Offered per turn by the conversation's mode, only while the workspace's
+            # Work module is on (ChatService).
+            registry.register(CreateQuiz(templates=self._template_choices("QUIZ")))
+            registry.register(
+                CreateReport(templates=self._template_choices("DRAFT"), layout_schema=layout_schema())
+            )
+            registry.register(ReviseArtifact())
             configuration = SessionConfiguration(
                 max_model_turns=agent.max_model_turns,
                 max_tool_rounds=agent.max_tool_rounds,
@@ -554,16 +604,26 @@ class AppRuntime:
                 reasoning_effort=agent.reasoning_effort,
                 tool_timeout_seconds=agent.tool_timeout_seconds,
             )
+            sandbox_tools = (
+                RunShell(
+                    max_timeout_seconds=self._config.sandbox.command_timeout_seconds,
+                    max_result_characters=configuration.max_tool_result_characters,
+                ),
+                MaterializeSandboxResource(),
+                ExportSandboxFile(),
+            )
             if self._config.sandbox.enabled:
                 # Offered per request only while the Docker sandbox is up.
-                registry.register(
-                    RunShell(
-                        max_timeout_seconds=self._config.sandbox.command_timeout_seconds,
-                        max_result_characters=configuration.max_tool_result_characters,
-                    )
-                )
-                registry.register(MaterializeSandboxResource())
-                registry.register(ExportSandboxFile())
+                for tool in sandbox_tools:
+                    registry.register(tool)
+            # A mode naming a tool this runtime never has, or a missing skill, fails here.
+            self.modes().validate(
+                tools={
+                    *(name for name, _ in registry.executors()),
+                    *(tool.spec().name for tool in sandbox_tools),
+                },
+                skills={skill.name for skill in self.skills().skills()},
+            )
             self._agent = Agent(
                 model=self.agent_transport(),
                 tools=registry,
@@ -580,6 +640,39 @@ class AppRuntime:
             self._skills = SkillRegistry([FilesystemSkillSource(BUILTIN_SKILLS_DIR)])
         return self._skills
 
+    def modes(self) -> ModeRegistry:
+        """The assistant modes a conversation can have: the built-in ones."""
+
+        if self._modes is None:
+            self._modes = ModeRegistry([FilesystemModeSource(BUILTIN_MODES_DIR)])
+        return self._modes
+
+    def artifact_templates(self) -> tuple[ArtifactTemplate, ...]:
+        """The report and quiz templates the skills ship, read once per process."""
+
+        if self._templates is None:
+
+            def skill_root(name: str) -> Path:
+                skill = self.skills().get(name)
+                if skill is None:
+                    raise RuntimeError(f"the built-in {name} skill is missing")
+                return skill.meta.root
+
+            self._templates = read_templates(skill_root)
+        return self._templates
+
+    def _template_choices(self, kind: TemplateKind) -> dict[str, str]:
+        """The templates of ``kind`` as an agent tool lists them: key → title and description."""
+
+        return {
+            template.key: (
+                f"{' / '.join(dict.fromkeys(template.title.values()))} — "
+                f"{template.description.get('en') or next(iter(template.description.values()))}"
+            )
+            for template in self.artifact_templates()
+            if template.kind == kind
+        }
+
     def sandbox(self) -> DockerSandbox:
         if self._sandbox is None:
             self._sandbox = DockerSandbox(
@@ -590,6 +683,7 @@ class AppRuntime:
     async def start(self) -> None:
         """Start background resources that must be ready before the first request."""
 
+        self.artifact_templates()
         await self.sandbox().start()
 
     def _sandbox_workspace(
@@ -631,8 +725,12 @@ class AppRuntime:
             close = getattr(transport, "aclose", None)
             if close is not None:
                 await close()
+        if self._ai_provider_reader is not None:
+            await self._ai_provider_reader.aclose()
         if self._parse_pool is not None:
             await self._parse_pool.aclose()
+        # Every model call has ended: write what they used.
+        await self.ai_usage_ledger().flush()
         if self._gotenberg is not None:
             await self._gotenberg.aclose()
         if self._storage is not None:

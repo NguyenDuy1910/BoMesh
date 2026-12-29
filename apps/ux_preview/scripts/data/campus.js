@@ -292,7 +292,7 @@ seedWorkspace('ws-campus', () => {
     ['ute-csdl-c3', 'Chương 3 — Đại số quan hệ.pdf', 'baigiang db', 'Phép chọn, chiếu, kết nối, hợp, hiệu và phép chia, với ví dụ trên cơ sở dữ liệu quản lý sinh viên.', { contexts: ['sp-ute-csdl'], upd: 42 }],
     ['ute-csdl-c5', 'Chương 5 — Chuẩn hóa lược đồ quan hệ (1NF–BCNF).pdf', 'baigiang db', 'Phụ thuộc hàm, các dạng chuẩn 1NF, 2NF, 3NF, BCNF và phép tách lược đồ.', { contexts: ['sp-ute-csdl'], upd: 14, pages: 24 }],
     ['ute-csdl-lab3', 'Lab 3 — Truy vấn SQL nâng cao.md', 'thuchanh db', 'Truy vấn lồng, GROUP BY … HAVING, CTE và hàm cửa sổ trên cơ sở dữ liệu đăng ký học phần.', { contexts: ['sp-ute-csdl'], upd: 6 }],
-    ['ute-csdl-de2025', 'Đề thi giữa kỳ Cơ sở dữ liệu 2025 (có đáp án).pdf', 'dethi db', 'Đề thi giữa kỳ năm 2025 gồm 5 câu về đại số quan hệ, SQL và chuẩn hóa, kèm đáp án.', { contexts: ['sp-ute-csdl'], due: null }],
+    ['ute-csdl-de2025', 'Đề thi giữa kỳ Cơ sở dữ liệu 2025 (có đáp án).pdf', 'dethi db', 'Đề thi giữa kỳ năm 2025 gồm 5 câu về đại số quan hệ, SQL và chuẩn hóa, kèm đáp án.', { contexts: ['sp-ute-csdl'], due: null, pages: 5 }],
     ['ute-pttk-syl', 'Đề cương học phần IT3170 — Phân tích thiết kế hệ thống thông tin.pdf', 'decuong db', 'Mục tiêu, nội dung và cách đánh giá học phần Phân tích thiết kế hệ thống thông tin.'],
     ['ute-pttk-c2', 'Chương 2 — Mô hình hóa nghiệp vụ với UML.pptx', 'baigiang db', 'Biểu đồ use case, hoạt động và lớp cho một hệ thống quản lý thư viện.'],
     ['ute-kl-ktx', 'Khóa luận — Hệ thống quản lý ký túc xá trên nền tảng web (2025).pdf', 'khoaluan db', 'Khóa luận tốt nghiệp 2025: phân tích, thiết kế và xây dựng hệ thống quản lý ký túc xá.', { upload: true, by: 'Lê Văn Hùng', due: null }],
@@ -897,18 +897,10 @@ seedWorkspace('ws-campus', () => {
     instructions: 'Bạn là trợ lý của Trường Đại học UTE. Trả lời dựa trên quy chế, quy định, học liệu và biểu mẫu mà người hỏi được xem, và trích dẫn nguồn cho mọi thông tin. Với hạn chót, học phí và điều kiện, trích đúng quy định. Việc cần khoa hoặc phòng ban quyết định thì nói rõ ai xử lý và đề nghị gửi yêu cầu. Trả lời bằng ngôn ngữ người hỏi dùng.',
     style: 'balanced', citations: true, caps: { search: true, analyze: true, files: true },
     welcome: 'Hôm nay bạn cần tìm gì cho việc học, giảng dạy hay thủ tục?',
-    starters: [
-      { title: 'Tra quy chế', prompt: 'Hạn rút học phần học kỳ này là khi nào, có được hoàn học phí không?' },
-      { title: 'Tìm mẫu đơn', prompt: 'Mẫu đơn phúc khảo bài thi ở đâu, nộp trong bao lâu?' },
-      { title: 'Học bổng', prompt: 'Điều kiện xét học bổng khuyến khích học tập là gì?' },
-    ],
-    /* Starters for one role (keyed by its id); everyone else sees `starters`. */
+    /* None for everyone, so members see the mode's built-in example questions (data/modes.js). */
+    starters: [],
+    /* Starters for one role or group (keyed by its id); everyone else sees `starters`. */
     audienceStarters: {
-      'r-member': [
-        { title: 'Tra quy chế', prompt: 'Hạn rút học phần học kỳ này là khi nào, có được hoàn học phí không?' },
-        { title: 'Ôn tập', prompt: 'Giải thích sự khác nhau giữa 3NF và BCNF kèm ví dụ trong Chương 5.' },
-        { title: 'Tìm mẫu đơn', prompt: 'Mẫu đơn phúc khảo bài thi ở đâu, nộp trong bao lâu?' },
-      ],
       // First-year students: their group's own starters (a group's list wins over its role's).
       'g-ute-k25': [
         { title: 'Năm học mới', prompt: 'Năm học 2026–2027 bắt đầu khi nào và tuần đầu tân sinh viên cần làm gì?' },
@@ -935,7 +927,7 @@ seedWorkspace('ws-campus', () => {
       desc: 'Mô hình quan hệ, SQL, chuẩn hóa và giao tác.', schedule: 'Thứ Hai 09:30–12:00 · A4-105', memberCount: 96, visibility: 'members', kbs: [],
       members: [{ user: 'u-ute-hung', role: 'lecturer' }, { user: 'u-ute-anh', role: 'student' }, { user: 'u-ute-vy', role: 'student' }, { user: 'u-ute-huy', role: 'student' }, { user: 'u-ute-khoa', role: 'student' }],
       announcements: [
-        { id: 'an-ute-csdl-1', by: 'u-ute-hung', at: P(0, 5), title: 'Bài kiểm tra Chương 5 đã mở', text: 'Bài kiểm tra gồm 5 câu về chuẩn hóa lược đồ, làm trong 15 phút, đóng tối thứ Năm. Mỗi bạn làm một lần.', pinned: true },
+        { id: 'an-ute-csdl-1', by: 'u-ute-hung', at: P(0, 5), title: 'Bài kiểm tra Chương 5 đã mở', text: 'Bài kiểm tra gồm 5 câu về chuẩn hóa lược đồ, đóng tối thứ Năm. Mỗi bạn làm một lần.', pinned: true },
         { id: 'an-ute-csdl-2', by: 'u-ute-hung', at: P(3), title: 'Lab 3 được dùng CTE', text: 'Các em được dùng mệnh đề WITH (CTE) trong Lab 3. Hạn nộp vẫn là tối mai.' },
       ],
       joinRequests: [], created: P(70),
@@ -990,7 +982,7 @@ seedWorkspace('ws-campus', () => {
       id: 'w-ute-quiz-c5', kind: 'quiz', workflow: 'quiz', title: 'Kiểm tra Chương 5 — Chuẩn hóa lược đồ', space: 'sp-ute-csdl', owner: 'u-ute-hung', status: 'published', visibility: 'space',
       created: P(2, 6), updated: P(0, 5), published: P(0, 5), due: T(4, 14), sources: [C5, 'ute-csdl-c3'],
       data: {
-        timeLimit: 15, attemptsAllowed: 1,
+        attemptsAllowed: 1,
         questions: [
           { id: 'q1', q: 'Dạng chuẩn 1NF yêu cầu điều gì?', options: ['Mọi thuộc tính chỉ chứa giá trị nguyên tố', 'Không có phụ thuộc bắc cầu', 'Mọi định thức là siêu khóa', 'Không có phụ thuộc đa trị'], answer: 0, difficulty: 'easy', explain: '1NF chỉ đòi hỏi giá trị nguyên tố; các dạng chuẩn cao hơn mới xét phụ thuộc hàm.', cite: cite(C5, 3, Q.nf1) },
           { id: 'q2', q: 'Khóa chính là (MaSV, MaHP) và TenSV chỉ phụ thuộc vào MaSV. Lược đồ vi phạm dạng chuẩn nào?', options: ['1NF', '2NF', 'Chỉ BCNF', 'Không vi phạm'], answer: 1, difficulty: 'medium', explain: 'TenSV phụ thuộc vào một phần của khóa chính nên không phụ thuộc đầy đủ — vi phạm 2NF.', cite: cite(C5, 6, Q.nf2) },
@@ -1067,7 +1059,7 @@ seedWorkspace('ws-campus', () => {
       checks: [{ id: 'free', rule: 'info', label: 'Miễn phí, nhận vào ngày làm việc tiếp theo', cite: cite('ute-ctsv-intro', 2, Q.xacnhan) }],
     },
     {
-      id: 'rt-ute-miengiam', space: 'sp-ute-ctsv', name: 'Miễn, giảm học phí', icon: 'sparkles', sla: 10, fee: null,
+      id: 'rt-ute-miengiam', space: 'sp-ute-ctsv', name: 'Miễn, giảm học phí', icon: 'banknote', sla: 10, fee: null,
       desc: 'Đề nghị miễn hoặc giảm học phí cho sinh viên thuộc đối tượng chính sách.',
       fields: [{ id: 'doituong', label: 'Đối tượng', type: 'select', options: ['Hộ nghèo', 'Hộ cận nghèo', 'Con của người có công', 'Khác'], required: true }, { id: 'note', label: 'Giấy tờ kèm theo', type: 'textarea', required: true }],
       checks: [{ id: 'who', rule: 'info', label: 'Miễn hoặc giảm 50–100% theo đối tượng', cite: cite('ute-ctsv-miengiam', 2, Q.miengiam) }],
@@ -1120,7 +1112,7 @@ seedWorkspace('ws-campus', () => {
           { n: 2, item: C5, highlights: [{ pageNumber: 14 }], quote: Q.bcnf },
           { n: 3, item: C5, highlights: [{ pageNumber: 18 }], quote: Q.tach },
         ],
-        next: [{ label: 'Tạo bộ câu hỏi luyện tập', act: 'work-start', data: { workflow: 'practice-quiz', space: 'sp-ute-csdl', docs: C5 } }] },
+        next: [{ label: 'Tạo bộ câu hỏi luyện tập', act: 'job-start', data: { mode: 'practice', space: 'sp-ute-csdl', docs: C5 } }] },
     ] },
     { id: 'ute-c3', owner: 'u-ute-hung', title: 'Ôn tập dạng chuẩn đầu giờ', at: P(0, 7), scope: [], space: 'sp-ute-csdl', messages: [
       { id: 'ute-m5', role: 'user', text: 'Tóm tắt điều kiện của 2NF, 3NF và BCNF để ôn tập đầu giờ.' },
@@ -1162,7 +1154,8 @@ seedWorkspace('ws-campus', () => {
     'u-ute-phuong': ['ute-pdt-quyche', 'ute-pdt-ngoaingu'],
   };
   D.recent = {
-    'u-ute-anh': [{ doc: C5, at: P(0, 1) }, { doc: 'ute-pdt-quyche', at: P(0, 3) }, { doc: 'ute-ml-w04', at: P(1) }, { doc: 'ute-ctsv-hbkk', at: P(4) }],
+    // Minh Anh is revising for the Databases midterm: last night's exam paper is the first thing she read.
+    'u-ute-anh': [{ doc: 'ute-csdl-de2025', at: P(0, 0.5) }, { doc: C5, at: P(0, 1) }, { doc: 'ute-pdt-quyche', at: P(0, 3) }, { doc: 'ute-ml-w04', at: P(1) }, { doc: 'ute-ctsv-hbkk', at: P(4) }],
     'u-ute-hung': [{ doc: 'ute-csdl-de2025', at: P(0, 2) }, { doc: C5, at: P(0, 6) }, { doc: 'ute-httt-detai', at: P(2) }],
     'u-ute-phuong': [{ doc: 'ute-pdt-quyche', at: P(0, 2) }, { doc: 'ute-pdt-lichthi', at: P(0, 4) }, { doc: 'ute-ns-ketqua', at: P(1) }],
   };
@@ -1182,3 +1175,179 @@ const CAMPUS_ANSWERS = [
       { item: 'ute-ts-thongbao', highlights: [{ pageNumber: 9 }], quote: 'Thí sinh đăng ký nguyện vọng trên Hệ thống của Bộ Giáo dục và Đào tạo từ ngày 16/7 đến 17 giờ ngày 28/7/2026.' },
     ] },
 ];
+
+/* What the assistant writes from UTE's sample documents in New chat's jobs (features/chat-modes.js) and Work: quiz
+   questions, study guides, comparison findings and draft sentences. Every item cites the exact passage it comes from;
+   work-learning.js and work-research.js register those passages as part of the documents' text (X.quotedSources), so a
+   citation opens on the page it names. Documents outside this bank fall back to what the engines can say from the
+   document itself — fewer questions, never invented ones. Demo data: fictional, like the rest of the UTE workspace. */
+const STUDY_BANK = (() => {
+  const C = (item, pageNumber, quote) => ({ item, highlights: [{ pageNumber }], quote });
+  const DE = 'ute-csdl-de2025', C5 = 'ute-csdl-c5', SYL = 'ute-csdl-syl';
+  const de = {
+    head: C(DE, 1, 'Đề thi gồm 5 câu, mỗi câu 2 điểm, thời gian làm bài 60 phút; nội dung gồm đại số quan hệ, SQL và chuẩn hóa lược đồ.'),
+    c1: C(DE, 1, 'Đáp án Câu 1: π HoTen (σ MaHP = \'IT3090\' (SinhVien ⋈ DangKy)); phép chọn lọc các bộ đăng ký IT3090, phép chiếu giữ lại cột HoTen.'),
+    c2: C(DE, 2, 'Đáp án Câu 2: DangKy[MaSV, MaHP] ÷ HocPhan[MaHP] trả về những MaSV xuất hiện cùng mọi MaHP của khoa.'),
+    c3: C(DE, 3, 'Đáp án Câu 3: SELECT MaHP, COUNT(MaSV) FROM DangKy GROUP BY MaHP HAVING COUNT(MaSV) >= 40; điều kiện trên nhóm phải đặt trong HAVING, không đặt trong WHERE.'),
+    join: C(DE, 3, 'Lưu ý: LEFT JOIN giữ lại mọi sinh viên kể cả khi không có bộ tương ứng trong DangKy; các cột của DangKy khi đó nhận giá trị NULL.'),
+    c4: C(DE, 4, 'Đáp án Câu 4: R đạt 1NF nhưng không đạt 2NF vì TenSV phụ thuộc vào một phần của khóa chính; tách thành SinhVien(MaSV, TenSV) và Diem(MaSV, MaHP, Diem).'),
+    c5: C(DE, 5, 'Đáp án Câu 5: A⁺ = {A, B, C} nên A là khóa; R vi phạm 3NF do phụ thuộc bắc cầu A → B → C.'),
+  };
+  const nf = {
+    nf1: C(C5, 3, 'Lược đồ ở dạng chuẩn 1NF khi mọi thuộc tính chỉ chứa giá trị nguyên tố.'),
+    nf2: C(C5, 6, 'Lược đồ ở dạng chuẩn 2NF khi ở 1NF và mọi thuộc tính không khóa phụ thuộc đầy đủ vào khóa chính.'),
+    nf3: C(C5, 9, 'Lược đồ ở dạng chuẩn 3NF khi không có thuộc tính không khóa nào phụ thuộc bắc cầu vào khóa chính.'),
+    bcnf: C(C5, 14, 'Lược đồ ở dạng chuẩn BCNF khi với mọi phụ thuộc hàm X → Y không tầm thường, X là siêu khóa.'),
+    tach: C(C5, 18, 'Phép tách về BCNF luôn bảo toàn thông tin (kết nối không mất mát) nhưng có thể không bảo toàn phụ thuộc hàm.'),
+  };
+  const syl = C(SYL, 2, 'Điểm học phần gồm điểm quá trình 30%, điểm thi giữa kỳ 20% và điểm thi cuối kỳ 50%.');
+  const AQ = 'Đại số quan hệ', SQL = 'SQL', NF = 'Chuẩn hóa';
+  /* Every question is single choice: four options, the right one's index, a topic (the paper's parts) and its source. */
+  const q = (topic, difficulty, text, options, answer, explain, cite) => ({ q: text, options, answer, difficulty, topic, explain, cite });
+  return {
+    /* In the order a balanced quiz takes them (topics interleaved). */
+    quiz: {
+      [DE]: [
+        q(AQ, 'easy', 'Trong đáp án Câu 1, phép toán nào giữ lại cột HoTen?', ['Phép chiếu π', 'Phép chọn σ', 'Phép kết nối ⋈', 'Phép hợp ∪'], 0, 'Phép chiếu giữ lại các cột cần lấy; phép chọn chỉ lọc các bộ thỏa điều kiện.', de.c1),
+        q(SQL, 'medium', 'Muốn lấy các học phần có từ 40 sinh viên đăng ký trở lên, điều kiện COUNT(MaSV) >= 40 phải đặt ở đâu?', ['Trong WHERE', 'Trong HAVING', 'Trong ORDER BY', 'Trong FROM'], 1, 'WHERE lọc từng bộ trước khi gom nhóm; điều kiện trên nhóm chỉ kiểm tra được trong HAVING, sau GROUP BY.', de.c3),
+        q(NF, 'easy', 'Theo đáp án Câu 4, lược đồ R(MaSV, MaHP, TenSV, Diem) đạt dạng chuẩn cao nhất nào?', ['1NF', '2NF', '3NF', 'BCNF'], 0, 'R đạt 1NF nhưng chưa đạt 2NF, vì TenSV chỉ phụ thuộc vào MaSV — một phần của khóa chính.', de.c4),
+        q(AQ, 'medium', 'Trong đáp án Câu 1, phép chọn σ làm gì?', ['Giữ lại cột HoTen', 'Lọc các bộ có MaHP = \'IT3090\'', 'Kết nối SinhVien với DangKy', 'Sắp xếp kết quả theo HoTen'], 1, 'Phép chọn σ chỉ lọc các bộ có MaHP = \'IT3090\'; cột HoTen được giữ lại nhờ phép chiếu π.', de.c1),
+        q(SQL, 'easy', 'Trong đáp án Câu 3, mệnh đề nào gom các bộ của DangKy theo từng học phần?', ['GROUP BY MaHP', 'ORDER BY MaHP', 'SELECT DISTINCT MaHP', 'PARTITION BY MaHP'], 0, 'GROUP BY MaHP tạo một nhóm cho mỗi học phần để COUNT(MaSV) đếm số sinh viên của nhóm đó.', de.c3),
+        q(NF, 'medium', 'Vì sao lược đồ R(MaSV, MaHP, TenSV, Diem) trong Câu 4 chưa đạt 2NF?', ['Diem chứa giá trị không nguyên tố', 'R không có khóa chính', 'MaHP phụ thuộc bắc cầu vào MaSV', 'TenSV chỉ phụ thuộc vào MaSV, một phần của khóa'], 3, 'R có khóa (MaSV, MaHP) nhưng TenSV chỉ phụ thuộc vào MaSV, nên R chưa đạt 2NF và được tách thành hai bảng.', de.c4),
+        q(AQ, 'hard', 'Để tìm các sinh viên đã đăng ký tất cả học phần của khoa, Câu 2 dùng phép toán nào?', ['Phép kết nối tự nhiên ⋈', 'Phép chia ÷', 'Phép hiệu −', 'Phép hợp ∪'], 1, 'Phép chia trả về các MaSV xuất hiện cùng mọi MaHP của quan hệ chia — đúng nghĩa “tất cả”.', de.c2),
+        q(NF, 'medium', 'Cho F = {A → B, B → C}. Bao đóng A⁺ là gì?', ['{A}', '{A, B}', '{A, B, C}', '{B, C}'], 2, 'Từ A suy ra B, từ B suy ra C, nên A⁺ = {A, B, C}.', de.c5),
+        q(SQL, 'hard', 'Khi LEFT JOIN SinhVien với DangKy, sinh viên chưa đăng ký học phần nào sẽ thế nào?', ['Bị loại khỏi kết quả', 'Vẫn có trong kết quả, các cột của DangKy là NULL', 'Xuất hiện hai lần trong kết quả', 'Làm truy vấn báo lỗi'], 1, 'LEFT JOIN giữ mọi bộ của bảng bên trái; khi không có bộ tương ứng, các cột của DangKy nhận NULL.', de.join),
+        q(NF, 'hard', 'Theo đáp án Câu 5, R(A, B, C) với F = {A → B, B → C} vi phạm dạng chuẩn nào?', ['1NF', '2NF', '3NF', 'Không vi phạm'], 2, 'A là khóa, nhưng C phụ thuộc bắc cầu vào A qua B — 3NF không cho phép điều này.', de.c5),
+      ],
+      [C5]: [
+        q(NF, 'easy', 'Dạng chuẩn 1NF yêu cầu điều gì?', ['Mọi thuộc tính chỉ chứa giá trị nguyên tố', 'Không có phụ thuộc bắc cầu', 'Mọi định thức là siêu khóa', 'Không có phụ thuộc đa trị'], 0, '1NF chỉ đòi hỏi giá trị nguyên tố; các dạng chuẩn cao hơn mới xét phụ thuộc hàm.', nf.nf1),
+        q(NF, 'medium', 'Khóa chính là (MaSV, MaHP) và TenSV chỉ phụ thuộc vào MaSV. Lược đồ vi phạm dạng chuẩn nào?', ['1NF', '2NF', 'Chỉ BCNF', 'Không vi phạm'], 1, 'TenSV phụ thuộc vào một phần của khóa chính nên không phụ thuộc đầy đủ — vi phạm 2NF.', nf.nf2),
+        q(NF, 'easy', 'Dạng chuẩn 3NF không cho phép điều gì?', ['Thuộc tính không khóa phụ thuộc bắc cầu vào khóa chính', 'Khóa chính gồm nhiều thuộc tính', 'Giá trị NULL', 'Khóa ngoại'], 0, '3NF loại bỏ phụ thuộc bắc cầu của thuộc tính không khóa vào khóa chính.', nf.nf3),
+        q(NF, 'hard', 'Khi nào một lược đồ ở 3NF nhưng chưa ở BCNF?', ['Khi có thuộc tính đa trị', 'Khi có phụ thuộc hàm X → Y với X không phải siêu khóa và Y là thuộc tính khóa', 'Khi khóa chính chỉ có một thuộc tính', 'Không bao giờ xảy ra'], 1, 'BCNF đòi hỏi mọi định thức là siêu khóa; 3NF vẫn cho phép X → Y khi Y là thuộc tính khóa.', nf.bcnf),
+        q(NF, 'medium', 'Phép tách về BCNF luôn đảm bảo điều gì?', ['Bảo toàn phụ thuộc hàm', 'Kết nối không mất mát', 'Giảm số bảng', 'Tăng tốc truy vấn'], 1, 'Tách về BCNF luôn không mất mát thông tin nhưng có thể làm mất phụ thuộc hàm.', nf.tach),
+      ],
+    },
+    /* Study guides: summary paragraphs ([n] = cites), key terms [term, definition, cite], a worked example and self-check
+       questions [question, answer, cite]. */
+    guide: {
+      [DE]: {
+        summary: ['<p>Đề thi giữa kỳ 2025 có 5 câu, mỗi câu 2 điểm, làm trong 60 phút: đại số quan hệ, SQL và chuẩn hóa lược đồ [1]. Phần dễ mất điểm nhất là phép chia — “đăng ký <i>tất cả</i> học phần” — và điều kiện trên nhóm trong SQL, phải đặt trong HAVING [2][3].</p>',
+          '<p>Đề kiểm tra ba khối kiến thức với trọng số bằng nhau [1]: viết biểu thức đại số quan hệ (kể cả phép chia [2]), viết truy vấn gom nhóm [3] và xác định dạng chuẩn từ phụ thuộc hàm.</p>'],
+        simple: '<p>Đề có 5 câu về đại số quan hệ, SQL và chuẩn hóa, mỗi câu 2 điểm [1].</p>',
+        cites: [de.head, de.c2, de.c3],
+        terms: [['Phép chiếu π', 'giữ lại các cột cần lấy', de.c1], ['Phép chọn σ', 'lọc các bộ thỏa một điều kiện', de.c1], ['Phép chia ÷', 'trả về các bộ đi cùng mọi giá trị của quan hệ chia — dùng cho câu hỏi “tất cả”', de.c2], ['HAVING', 'điều kiện trên nhóm, kiểm tra sau GROUP BY', de.c3], ['2NF', 'mọi thuộc tính không khóa phụ thuộc đầy đủ vào khóa chính', de.c4], ['Bao đóng X⁺', 'tập thuộc tính suy ra được từ X theo các phụ thuộc hàm', de.c5]],
+        example: { html: '<p><b>Câu 3.</b> Liệt kê các học phần có từ 40 sinh viên đăng ký: gom DangKy theo MaHP rồi lọc nhóm — <code>SELECT MaHP, COUNT(MaSV) FROM DangKy GROUP BY MaHP HAVING COUNT(MaSV) &gt;= 40</code> [1].</p>', cite: de.c3 },
+        check: [['Vì sao điều kiện COUNT(MaSV) >= 40 phải đặt trong HAVING?', 'WHERE lọc từng bộ trước khi gom nhóm; điều kiện trên nhóm chỉ kiểm tra được sau GROUP BY, trong HAVING.', de.c3],
+          ['R(MaSV, MaHP, TenSV, Diem) vi phạm dạng chuẩn nào, và tách thế nào?', 'Vi phạm 2NF; tách thành SinhVien(MaSV, TenSV) và Diem(MaSV, MaHP, Diem).', de.c4],
+          ['Khi nào A là khóa của R?', 'Khi bao đóng A⁺ chứa mọi thuộc tính của R.', de.c5]],
+      },
+      [C5]: {
+        summary: ['<p>Chương 5 đi từ dạng chuẩn thấp đến cao. 1NF chỉ cần giá trị nguyên tố [1]; 2NF thêm điều kiện phụ thuộc đầy đủ vào khóa chính [2]; 3NF bỏ phụ thuộc bắc cầu [3]; BCNF đòi mọi định thức là siêu khóa [4].</p>',
+          '<p>Mỗi dạng chuẩn loại bỏ một kiểu dư thừa: phụ thuộc bộ phận (2NF) [2], phụ thuộc bắc cầu (3NF) [3] và định thức không phải siêu khóa (BCNF) [4]. Tách về BCNF không mất thông tin nhưng có thể mất phụ thuộc hàm [5].</p>'],
+        simple: '<p>Chương này dạy cách chia bảng để không lặp dữ liệu, qua các dạng chuẩn 1NF đến BCNF [1].</p>',
+        cites: [nf.nf1, nf.nf2, nf.nf3, nf.bcnf, nf.tach],
+        terms: [['1NF', 'mọi thuộc tính chỉ chứa giá trị nguyên tố', nf.nf1], ['2NF', 'ở 1NF và mọi thuộc tính không khóa phụ thuộc đầy đủ vào khóa chính', nf.nf2], ['3NF', 'không có thuộc tính không khóa phụ thuộc bắc cầu vào khóa chính', nf.nf3], ['BCNF', 'với mọi phụ thuộc hàm X → Y không tầm thường, X là siêu khóa', nf.bcnf], ['Tách không mất mát', 'kết nối các bảng đã tách cho lại đúng bảng ban đầu', nf.tach]],
+        example: null,
+        check: [['Lược đồ có khóa (MaSV, MaHP) và MaSV → TenSV vi phạm dạng chuẩn nào?', '2NF, vì TenSV phụ thuộc vào một phần của khóa chính.', nf.nf2],
+          ['3NF và BCNF khác nhau ở đâu?', '3NF vẫn cho phép X → Y khi Y là thuộc tính khóa; BCNF thì không, X luôn phải là siêu khóa.', nf.bcnf],
+          ['Tách về BCNF có thể làm mất gì?', 'Có thể mất phụ thuộc hàm, dù thông tin luôn được bảo toàn.', nf.tach]],
+      },
+    },
+    /* Comparison findings per criterion key (features/work-research.js critKey): [finding, page, quote]. */
+    compare: {
+      'ute-ctsv-hbkk': {
+        elig: ['ĐTB học kỳ từ 3,2, rèn luyện từ loại Tốt, không có điểm F.', 3, 'Học bổng khuyến khích học tập xét cho sinh viên có điểm trung bình học kỳ từ 3,2 trở lên, điểm rèn luyện từ loại Tốt và không có học phần bị điểm F.'],
+        amount: ['100% đến 150% học phí học kỳ, theo xếp loại.', 4, 'Mức học bổng loại Khá bằng 100% học phí của học kỳ; loại Giỏi bằng 120% và loại Xuất sắc bằng 150% học phí.'],
+        deadline: ['Xét tự động vào tuần thứ 4 của mỗi học kỳ.', 5, 'Học bổng được xét vào tuần thứ 4 của mỗi học kỳ dựa trên kết quả học kỳ liền trước; sinh viên không cần nộp đơn.'],
+        apply: ['Không cần nộp hồ sơ; xem danh sách dự kiến trên cổng thông tin.', 5, 'Danh sách dự kiến được công bố trên cổng thông tin sinh viên trong 5 ngày để sinh viên phản hồi.'],
+      },
+      'ute-ctsv-miengiam': {
+        elig: ['Hộ nghèo, hộ cận nghèo hoặc con của người có công.', 2, 'Sinh viên thuộc hộ nghèo, hộ cận nghèo hoặc con của người có công được miễn hoặc giảm từ 50% đến 100% học phí.'],
+        amount: ['Miễn hoặc giảm 50% đến 100% học phí.', 2, 'Sinh viên thuộc hộ nghèo, hộ cận nghèo hoặc con của người có công được miễn hoặc giảm từ 50% đến 100% học phí.'],
+        deadline: ['Trong 30 ngày đầu của học kỳ; nộp muộn xét vào học kỳ sau.', 3, 'Hồ sơ miễn, giảm học phí nộp trong 30 ngày đầu của học kỳ; hồ sơ nộp muộn được xét vào học kỳ sau.'],
+        apply: ['Đơn theo mẫu và giấy xác nhận của địa phương, nộp tại Phòng CTSV hoặc qua mục Yêu cầu.', 3, 'Hồ sơ gồm đơn đề nghị theo mẫu và giấy xác nhận của địa phương, nộp tại Phòng Công tác Sinh viên hoặc qua mục Yêu cầu.'],
+      },
+    },
+    /* One cited sentence per document for drafts (features/work-research.js paperSentence): text parts and citations. */
+    draft: {
+      [DE]: ['Đề thi giữa kỳ năm 2025 có 5 câu, mỗi câu 2 điểm, về đại số quan hệ, SQL và chuẩn hóa lược đồ', de.head, '.'],
+      [SYL]: ['Theo đề cương, điểm thi giữa kỳ chiếm 20% điểm học phần', syl, '.'],
+      [C5]: ['Chương 5 trình bày các dạng chuẩn từ 1NF đến BCNF, trong đó 2NF đòi mọi thuộc tính không khóa phụ thuộc đầy đủ vào khóa chính', nf.nf2, '.'],
+      'ute-ctsv-hbkk': ['Học bổng khuyến khích xét cho sinh viên có điểm trung bình học kỳ từ 3,2, rèn luyện từ loại Tốt và không có điểm F', C('ute-ctsv-hbkk', 3, 'Học bổng khuyến khích học tập xét cho sinh viên có điểm trung bình học kỳ từ 3,2 trở lên, điểm rèn luyện từ loại Tốt và không có học phần bị điểm F.'), '.'],
+      'ute-ctsv-miengiam': ['Sinh viên hộ nghèo, hộ cận nghèo hoặc con của người có công được miễn hoặc giảm 50% đến 100% học phí', C('ute-ctsv-miengiam', 2, 'Sinh viên thuộc hộ nghèo, hộ cận nghèo hoặc con của người có công được miễn hoặc giảm từ 50% đến 100% học phí.'), '.'],
+    },
+  };
+})();
+
+/* Minh Anh's own practice, made in New chat › Practice (after STUDY_BANK: its questions are the bank's), so Work and New
+   chat have her results to read: a mock exam taken twice (5/10, then 7/10), a practice round on Chapter 5 (3/5) and a mock
+   exam she made but hasn't taken. Her misses fall mostly on Chuẩn hóa. */
+seedWorkspace('ws-campus', () => {
+  const P = (d, h = 0) => NOW - d * DAY - h * HOUR;
+  const DE = 'ute-csdl-de2025', C5 = 'ute-csdl-c5', bank = STUDY_BANK.quiz;
+  const qs = list => list.map((q, i) => ({ id: 'q' + (i + 1), ...clone(q) }));
+  /** A finished attempt: every answer right except the questions at `wrong` (those chose the next option). */
+  const attempt = (questions, at, wrong, format) => {
+    const answers = questions.map((q, i) => (wrong.includes(i) ? (q.answer + 1) % 4 : q.answer));
+    return { id: uid('at'), user: 'u-ute-anh', at, answers, qids: questions.map(q => q.id), score: questions.length - wrong.length, total: questions.length, format };
+  };
+  const quiz = (id, title, sources, options, questions, created, attempts) => ({
+    id, kind: 'quiz', workflow: 'practice-quiz', title, space: null, owner: 'u-ute-anh', status: 'ready', visibility: 'private',
+    created, updated: attempts.length ? attempts.at(-1).at : created, sources, options,
+    data: { timeLimit: options.format === 'exam' ? options.minutes : null, attemptsAllowed: 0, requested: Number.isInteger(options.count) ? options.count : null, questions, solved: true, stats: { attempts: 0, avg: 0, byQuestion: [] }, attempts },
+  });
+  const exam = qs(bank[DE]), c5 = qs(bank[C5]), mixed = qs([...bank[C5], ...bank[DE].slice(0, 7)]);
+  D.works.push(
+    quiz('w-ute-pr-exam', 'Thi thử — Đề thi giữa kỳ Cơ sở dữ liệu 2025', [DE], { count: 10, mix: 'balanced', format: 'exam', minutes: 30 }, exam, P(4, 2),
+      [attempt(exam, P(4, 1), [1, 4, 6, 7, 9], 'exam'), attempt(exam, P(1, 3), [6, 7, 9], 'exam')]),
+    quiz('w-ute-pr-c5', 'Luyện tập — Chương 5 — Chuẩn hóa lược đồ', [C5], { count: 'auto', mix: 'balanced', format: 'practice' }, c5, P(2, 5),
+      [attempt(c5, P(2, 4), [3, 4], 'practice')]),
+    quiz('w-ute-pr-mix', 'Thi thử — Chuẩn hóa và đề giữa kỳ', [C5, DE], { count: 'auto', mix: 'hard', format: 'exam', minutes: 15 }, mixed, P(0, 3), []),
+  );
+});
+
+/* Minh Anh's course report, written in New chat › Report from Chapter 5 and the midterm paper (features/work-report.js
+   holds the model): what the assistant wrote cites those two documents and restates only what they say; the opening,
+   the requirements and the table of relations are her own words; results, the supervisor, the class and the references'
+   authors are gaps — nothing is made up. One figure has no picture yet, so Check has something of every kind to show. */
+seedWorkspace('ws-campus', () => {
+  const C5 = 'ute-csdl-c5', DE = 'ute-csdl-de2025', at = NOW - 2 * DAY - 3 * HOUR, title = 'Thiết kế cơ sở dữ liệu quản lý đăng ký học phần';
+  let n = 0;
+  const block = (kind, o) => ({ id: 'rb-' + (++n), kind, ...o }), p = text => block('p', { text });
+  const sec = (id, level, name, blocks = [], numbered = true) => ({ id, level, title: name, numbered, blocks });
+  const gap = what => `[CẦN BỔ SUNG: ${what}]`;
+  const sections = [
+    sec('rs-intro', 1, 'Mở đầu', [
+      p('Đăng ký học phần là nghiệp vụ lặp lại mỗi học kỳ và liên quan tới sinh viên, giảng viên và phòng đào tạo. Khi dữ liệu được lưu trong một bảng tính chung, cùng một thông tin về học phần hoặc giảng viên bị ghi lại nhiều lần và dễ lệch nhau sau mỗi lần sửa.'),
+      p('Báo cáo này thiết kế một cơ sở dữ liệu quan hệ cho nghiệp vụ đăng ký học phần, dùng phụ thuộc hàm và các dạng chuẩn để loại bỏ dư thừa. Phạm vi gồm phân tích yêu cầu, thiết kế lược đồ và cài đặt truy vấn chính.'),
+    ], false),
+    sec('rs-c1', 1, 'Cơ sở lý thuyết'),
+    sec('rs-c11', 2, 'Các dạng chuẩn', [
+      p(`Chương 5 trình bày các dạng chuẩn từ 1NF đến BCNF, trong đó 2NF đòi mọi thuộc tính không khóa phụ thuộc đầy đủ vào khóa chính [@${C5}]. [#dang-chuan] tóm tắt điều kiện của từng dạng chuẩn dùng trong báo cáo.`),
+      block('table', { caption: 'Điều kiện của các dạng chuẩn', name: 'dang-chuan', rows: [['Dạng chuẩn', 'Điều kiện'], ['1NF', 'Mọi thuộc tính chỉ chứa giá trị nguyên tố'], ['2NF', 'Ở 1NF và mọi thuộc tính không khóa phụ thuộc đầy đủ vào khóa chính'], ['3NF', 'Không có thuộc tính không khóa nào phụ thuộc bắc cầu vào khóa chính'], ['BCNF', 'Với mọi phụ thuộc hàm X → Y không tầm thường, X là siêu khóa']] }),
+    ]),
+    sec('rs-c12', 2, 'Phép tách lược đồ', [p(`Phép tách về BCNF luôn bảo toàn thông tin (kết nối không mất mát) nhưng có thể không bảo toàn phụ thuộc hàm [@${C5}].`)]),
+    sec('rs-c2', 1, 'Phân tích và thiết kế'),
+    sec('rs-c21', 2, 'Yêu cầu nghiệp vụ', [block('list', { ordered: false, text: 'Sinh viên đăng ký, hủy và xem các học phần đã đăng ký trong học kỳ.\nPhòng đào tạo mở lớp học phần và đặt sĩ số tối đa.\nGiảng viên xem danh sách sinh viên của lớp mình dạy.' })]),
+    sec('rs-c22', 2, 'Lược đồ quan hệ', [
+      p(`Đề thi giữa kỳ dùng lược đồ R(MaSV, MaHP, TenSV, Diem): R đạt 1NF nhưng không đạt 2NF vì TenSV phụ thuộc vào một phần của khóa chính; R được tách thành SinhVien(MaSV, TenSV) và Diem(MaSV, MaHP, Diem) [@${DE}].`),
+      block('figure', { caption: 'Sơ đồ thực thể – kết hợp của hệ thống đăng ký học phần', name: 'erd', file: '' }),
+    ]),
+    sec('rs-c3', 1, 'Cài đặt và đánh giá'),
+    sec('rs-c31', 2, 'Truy vấn kiểm tra sĩ số', [
+      p(`Điều kiện trên nhóm phải đặt trong HAVING, không đặt trong WHERE [@${DE}]. Truy vấn sau liệt kê các học phần có từ 40 sinh viên đăng ký trở lên:`),
+      block('code', { text: 'SELECT MaHP, COUNT(MaSV)\nFROM DangKy\nGROUP BY MaHP\nHAVING COUNT(MaSV) >= 40;' }),
+    ]),
+    sec('rs-c32', 2, 'Kết quả thử nghiệm', [p(gap('số bản ghi thử nghiệm, thời gian chạy và ảnh kết quả do nhóm thực hiện'))]),
+    sec('rs-end', 1, 'Kết luận', [p('Báo cáo đã trình bày các nội dung: Cơ sở lý thuyết; Phân tích và thiết kế; Cài đặt và đánh giá.'), p(gap('kết quả đạt được, hạn chế và hướng phát triển'))], false),
+  ];
+  const ref = (id, name) => ({ key: id, text: `${gap('tác giả')}. “${name}”. ${gap('năm, nơi công bố')}.`, source: id });
+  const report = {
+    type: 'course', lang: 'vi',
+    cover: { school: 'TRƯỜNG ĐẠI HỌC UTE', faculty: 'KHOA CÔNG NGHỆ THÔNG TIN', kind_label: 'Báo cáo môn học', course: 'Cơ sở dữ liệu', title, supervisor: '', class_code: '', students: [{ name: 'Nguyễn Minh Anh', student_id: '22110101', work: '', share: '' }, { name: 'Trần Quốc Bảo', student_id: '22110102', work: '', share: '' }], place_date: 'TP. Hồ Chí Minh, tháng 12 năm 2026' },
+    layout: { font: 'Times New Roman', size: 13, line: 1.5, top: 2.5, bottom: 2.5, left: 3, right: 2, page_number: 'bottom-center', header: 'chapter' },
+    front: ['assignments', 'contents', 'figures', 'tables', 'abbreviations'], text: { declaration: '', acknowledgements: '', summary: '' }, abbr: 'CSDL: Cơ sở dữ liệu\nBCNF: Dạng chuẩn Boyce–Codd',
+    sections, refs: [ref(C5, 'Chương 5 — Chuẩn hóa lược đồ quan hệ (1NF–BCNF)'), ref(DE, 'Đề thi giữa kỳ Cơ sở dữ liệu 2025 (có đáp án)')], evidence: [C5, DE], used: [], ai: { on: false, text: '' }, versions: [],
+  };
+  D.works.push({ id: 'w-ute-report', kind: 'draft', workflow: 'draft', title, autoTitle: false, space: null, owner: 'u-ute-anh', status: 'draft', visibility: 'private', created: at, updated: at, sources: [C5, DE], options: { focus: title, report: { type: 'auto', layout: null, draft: null } }, data: { report } });
+});

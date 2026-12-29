@@ -41,7 +41,7 @@ from bomesh.iam.authorizer import WorkspaceRef, not_found
 from bomesh.iam.policy import role_name
 from bomesh.services.kernel.audit import Audit
 from bomesh.services.kernel.context import RequestContext
-from bomesh.services.kernel.workspaces import WorkspaceResolver, workspace_name
+from bomesh.services.kernel.workspaces import WorkspaceResolver, available_modes, workspace_name
 from bomesh.services.knowledge_items.records import UploadedFile
 from bomesh.services.workspaces.records import (
     AssistantSettings,
@@ -57,6 +57,7 @@ from bomesh.storage import DocumentStorage, ObjectStorageError
 from bomesh.storage.keys import IMMUTABLE_CACHE_CONTROL, LOGO, MAP_BACKGROUND, asset_key
 
 if TYPE_CHECKING:
+    from bomesh.agent.modes import ModeRegistry
     from bomesh.runtime import AppRuntime
 
 log = logging.getLogger(__name__)
@@ -72,7 +73,8 @@ MAX_WELCOME = 60
 MAX_PROMPT_TITLE = 40
 MAX_PROMPT_TEXT = 160
 MAX_PROMPTS_PER_ROLE = 3
-DEFAULT_WELCOME = "How can I help you today?"
+#: Never set: the client greets in the reader's language.
+DEFAULT_WELCOME = ""
 _DEFAULT_CAPABILITIES = {"web_search": False, "file_work": True, "charts": True}
 _CAPABILITY_PATHS = {
     "capabilities.webSearch": "web_search",
@@ -137,12 +139,14 @@ class SettingsService:
         storage: Callable[[], DocumentStorage],
         *,
         url_seconds: int,
+        modes: Callable[[], ModeRegistry],
     ) -> None:
         self._sessions = sessions
         self._resolver = WorkspaceResolver()
         # Built on first use: most settings reads have no map background to sign.
         self._storage = storage
         self._url_seconds = url_seconds
+        self._modes = modes
 
     @classmethod
     def from_runtime(cls, runtime: AppRuntime) -> SettingsService:
@@ -150,6 +154,7 @@ class SettingsService:
             runtime.sessions(),
             runtime.object_storage,
             url_seconds=runtime.config.preview.url_seconds,
+            modes=runtime.modes,
         )
 
     async def get_settings(self, ctx: RequestContext, workspace_id: UUID) -> WorkspaceSettings:
@@ -346,14 +351,15 @@ class SettingsService:
             log.warning("could not delete %s object %s", kind, key, exc_info=True)
 
     async def get_assistant(self, ctx: RequestContext, workspace_id: UUID) -> AssistantSettings:
-        """GetWorkspaceAssistant; a visitor reads the welcome message and the
-        every-role starter prompts only."""
+        """GetWorkspaceAssistant; a visitor reads the welcome message, the
+        every-role starter prompts and the modes only."""
         workspace, visitor = await self._resolver.preview(
             ctx, workspace_id, "workspaces.getAssistant"
         )
         async with transaction_scope(self._sessions) as session:
             row = await session.get(WorkspaceAssistantSettings, workspace_id)
             assistant = await _assistant(session, workspace, row)
+        assistant = replace(assistant, modes=available_modes(self._modes().modes(), workspace))
         if not visitor:
             return assistant
         return replace(
@@ -400,7 +406,8 @@ class SettingsService:
                 target=f"{workspace_name(workspace_id)}/assistant",
                 details={"fields": sorted(changes)},
             )
-            return await _assistant(session, workspace, row)
+            updated = await _assistant(session, workspace, row)
+        return replace(updated, modes=available_modes(self._modes().modes(), workspace))
 
 
 # -- Settings document ----------------------------------------------------------

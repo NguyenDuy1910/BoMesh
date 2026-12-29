@@ -11,7 +11,8 @@ FAILED_PRECONDITION ``MODULE_DISABLED``; a module not mentioned is on.
 
 from __future__ import annotations
 
-from typing import Literal
+from collections.abc import Iterable
+from typing import TYPE_CHECKING, Literal
 from uuid import UUID
 
 from sqlalchemy import select
@@ -27,6 +28,9 @@ from bomesh.iam.authorizer import (
     permission_denied,
 )
 from bomesh.services.kernel.context import RequestContext
+
+if TYPE_CHECKING:
+    from bomesh.agent.modes import AssistantMode
 
 Module = Literal["spaces", "work", "requests"]
 
@@ -143,13 +147,38 @@ def require_module(workspace: Tenant, module: Module) -> None:
         )
 
 
+def workflow_enabled(workspace: Tenant, workflow: str) -> bool:
+    """Whether ``WorkspaceSettings.workflows`` has ``workflow`` on; a workspace that
+    lists no workflow has every one on."""
+    listed = workspace.settings.get("workflows") or []
+    if not listed:
+        return True
+    return any(
+        entry.get("key") == workflow and entry.get("enabled", True) is not False for entry in listed
+    )
+
+
+def available_modes(modes: Iterable[AssistantMode], workspace: Tenant) -> tuple[AssistantMode, ...]:
+    """The assistant modes the workspace offers now, in their order: every module a mode
+    requires is on and, for a mode with templates, the workflow of their kind
+    (``quiz``, ``draft``) is on."""
+    return tuple(
+        mode
+        for mode in modes
+        if all(module_enabled(workspace, module) for module in mode.requires)  # type: ignore[arg-type]
+        and (mode.templates is None or workflow_enabled(workspace, mode.templates.lower()))
+    )
+
+
 __all__ = [
     "Module",
     "WorkspaceResolver",
+    "available_modes",
     "module_enabled",
     "parse_workspace_name",
     "require_module",
     "require_usable",
+    "workflow_enabled",
     "workspace_code",
     "workspace_name",
 ]

@@ -57,7 +57,8 @@ async def test_components_filter_order_and_page(
 
     models = (await api.get("/api/v1/components", params={"filter": 'kind = "AI_MODEL"'})).json()
     assert {c["name"] for c in models["components"]} == {
-        "components/chat-model", "components/embedding-model"
+        "components/chat-model", "components/embedding-model",
+        "components/document-context-model", "components/document-vision-model",
     }
     healthy = (
         await api.get(

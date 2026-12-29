@@ -148,6 +148,81 @@ async def test_concept_facet_rolls_concepts_up_like_the_filter(
     }
 
 
+async def test_concept_facets_of_one_request_count_as_each_alone(
+    client, world: World, knowledge: Knowledge
+) -> None:
+    """Concept facets over the request's filter share their counts, and with the collection
+    facet one statement over the request's documents materialized once; each keeps its
+    schemes, limit and filter."""
+    workspace, viewer, _, handbook, secret = await _world(world)
+    hiring_doc = await world.make_document(handbook, item_name="Hiring guide")
+    leave_doc = await world.make_document(handbook, item_name="Leave policy")
+    both = await world.make_document(handbook, item_name="People handbook")
+    hidden = await world.make_document(secret, item_name="Payroll")
+    subject = await publish_scheme(
+        knowledge.sessions,
+        workspace.id,
+        viewer.id,
+        "subject",
+        [
+            C("people", "People"),
+            C("hiring", "Hiring", broader=("people",)),
+            C("leave", "Leave", broader=("people",)),
+        ],
+    )
+    audience = await publish_scheme(
+        knowledge.sessions,
+        workspace.id,
+        viewer.id,
+        "audience",
+        [C("staff", "Staff"), C("students", "Students")],
+    )
+    for document, scheme, notations in (
+        (hiring_doc, subject, ("hiring",)),
+        (leave_doc, subject, ("leave",)),
+        (both, subject, ("people",)),
+        (hiring_doc, audience, ("staff",)),
+        (leave_doc, audience, ("staff", "students")),
+        (both, audience, ("students",)),
+        (hidden, audience, ("staff",)),
+    ):
+        await label(knowledge.sessions, document.id, scheme, *notations)
+    api = await client.as_(viewer)
+    schemes = f"workspaces/{workspace.id}/conceptSchemes"
+    specs = [
+        # Ignores its own scheme's clause: counts every readable document.
+        {"field": "document.concepts", "prefixes": [f"{schemes}/subject"], "limit": 100},
+        # Over the request's filter, like the next two.
+        {"field": "document.concepts", "prefixes": [f"{schemes}/audience"], "limit": 1},
+        {"field": "document.concepts", "limit": 100, "excludedFromFilter": False},
+        {"field": "ancestors"},
+    ]
+    hiring = f'document.concepts:"{schemes}/subject/concepts/hiring"'
+
+    together = await _search(api, workspace, filter=hiring, facetSpecs=specs)
+
+    assert together["totalSize"] == 1
+    for position, spec in enumerate(specs):
+        alone = await _search(api, workspace, filter=hiring, facetSpecs=[spec])
+        assert together["facets"][position] == alone["facets"][0], spec
+    counts = [
+        [(value["value"], value["documentCount"]) for value in facet["values"]]
+        for facet in together["facets"]
+    ]
+    assert counts[0] == [
+        (f"{schemes}/subject/concepts/people", 3),
+        (f"{schemes}/subject/concepts/hiring", 1),
+        (f"{schemes}/subject/concepts/leave", 1),
+    ]
+    assert counts[1] == [(f"{schemes}/audience/concepts/staff", 1)]
+    assert counts[2] == [
+        (f"{schemes}/audience/concepts/staff", 1),
+        (f"{schemes}/subject/concepts/hiring", 1),
+        (f"{schemes}/subject/concepts/people", 1),
+    ]
+    assert counts[3] == [(item_name(handbook), 1)]
+
+
 async def test_owner_facet_carries_member_display_names(client, world: World, knowledge: Knowledge) -> None:
     workspace, viewer, _, handbook, _secret = await _world(world)
     ana = await world.add_member(workspace, await world.make_user(display_name="Ana Tran"))

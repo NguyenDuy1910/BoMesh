@@ -38,6 +38,7 @@ from bomesh.services import (
     DocumentUnavailableError,
     InvalidDocumentStateError,
 )
+from bomesh.services.ai_usage.metering import ai_usage_scope
 from bomesh.services.ingestion.run_engine import (
     ACTIVE_RUN_STATUSES,
     CONTENT_UNAVAILABLE,
@@ -604,7 +605,12 @@ class RunExecutor:
         self._progress.track(item_id, recorder)
         try:
             async with deadline:
-                with excluding_parse_waits(deadline):
+                with (
+                    excluding_parse_waits(deadline),
+                    ai_usage_scope(
+                        tenant_id=tenant_id, user_id=None, purpose="document_processing"
+                    ),
+                ):
                     chunk_count, outcome = await self._process(tenant_id, item_id, recorder, plan)
         except asyncio.CancelledError:
             self._progress.untrack(item_id)

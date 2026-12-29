@@ -541,7 +541,7 @@ seedWorkspace('ws-finx', () => {
           { n: 2, item: 'fx-eng-adr031', highlights: [{ pageNumber: 2 }], quote: Q.idemReplay },
           { n: 3, item: 'fx-eng-adr027', highlights: [{ pageNumber: 1 }], quote: Q.ledger },
         ],
-        next: [{ label: 'Draft a decision record from these', act: 'work-start', data: { workflow: 'draft', space: 'sp-cbm', docs: 'fx-eng-adr031,fx-eng-adr027' } }] },
+        next: [{ label: 'Write a report from these', act: 'job-start', data: { mode: 'report', docs: 'fx-eng-adr031,fx-eng-adr027' } }] },
     ] },
     { id: 'fx-c6', owner: 'u-fx-khoa', title: 'Interbank transfer cut-off', at: P(4), scope: [], messages: [
       { id: 'fx-m11', role: 'user', text: 'What is the cut-off for interbank transfers?' },

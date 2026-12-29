@@ -85,6 +85,20 @@ IMPORT_CONCEPTS: dict[str, Any] = {
     "validateOnly": True,
 }
 
+#: Browse's facets (``useCatalog``): one concept facet per scheme over the request's own
+#: filter (here all four on the seeded scheme, no prefix = every classification scheme),
+#: collections, spaces and the grouped value facets.
+BROWSE_FACETS: dict[str, Any] = {
+    "facetSpecs": [
+        *({"field": "document.concepts", "limit": limit, "excludedFromFilter": True}
+          for limit in (100, 50, 20, 5)),
+        {"field": "ancestors", "limit": 30, "excludedFromFilter": True},
+        {"field": "spaces", "limit": 50, "excludedFromFilter": True},
+        {"field": "document.owner", "limit": 30, "excludedFromFilter": True},
+        {"field": "itemType", "limit": 30, "excludedFromFilter": True},
+    ]
+}
+
 BUDGETS = [
     # Flat in page size; 7 of these are authentication and workspace authorization,
     # 3 the collection sets (items.get, items.update, hidden), 2 the visibility query,
@@ -92,6 +106,10 @@ BUDGETS = [
     Budget("ListItems", lambda d: f"{ws(d)}/items", ceiling=18),
     Budget("ListItems FULL", lambda d: f"{ws(d)}/items", params={"view": "FULL"}, ceiling=19),
     Budget("SearchItems browse", lambda d: f"{ws(d)}/items:search", method="POST", ceiling=18),
+    # The browse search plus 2: every concept, collection and space facet in one
+    # statement (the request's documents materialized once), the grouped value facets.
+    Budget("SearchItems browse facets", lambda d: f"{ws(d)}/items:search", method="POST",
+           params=BROWSE_FACETS, ceiling=19),
     Budget("ListContributions", lambda d: f"{ws(d)}/contributions"),
     Budget("ListMembers", lambda d: f"{ws(d)}/members"),
     Budget("ListGroups", lambda d: f"{ws(d)}/groups"),
@@ -99,8 +117,9 @@ BUDGETS = [
     # Flat; 1 the page (template codes joined), then each working-copy table once for
     # the page's unpublishedChanges and 1 its published versions (cached once read).
     Budget("ListConceptSchemes", lambda d: f"{ws(d)}/conceptSchemes"),
-    # Flat; 1 the visibility query, 5 the page's concept facts, 1 the document counts.
-    Budget("ListConcepts", lambda d: f"{concepts(d)}/concepts", ceiling=17),
+    # Flat; 1 the visibility query, 5 the page's concept facts; the page itself carries
+    # documentCount and inReviewCount (one pass over the visible documents).
+    Budget("ListConcepts", lambda d: f"{concepts(d)}/concepts", ceiling=15),
     Budget("ListConceptProposals", lambda d: f"{ws(d)}/conceptProposals"),
     Budget("ListIngestionRuns", lambda d: f"{ws(d)}/ingestionRuns"),
     Budget("ListIngestionTasks", lambda d: f"{ws(d)}/ingestionRuns/{d.big_run}/tasks"),

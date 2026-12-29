@@ -5,17 +5,21 @@
    (core/workspace.js) and the caller has the permission. */
 
 /** WORKSPACE: where the organisation's knowledge and work live, filtered by workspace modules. Inbox is the topbar bell (a popover).
-    Knowledge comes first: it is where everyone lands; New chat is second. Conversations are the sidebar's last group, Recent (as
+    New chat comes first: it is where everyone lands; Knowledge is second. Conversations are the sidebar's last group, Recent (as
     ChatGPT lists chats); projects have their own page, never listed inline. Knowledge opens its personal sections (Saved · My
     files) as sub-rows while you're in it. */
+/** Requests shows once someone takes requests here (or the caller sent one), Spaces once there is a space they could see;
+    until then only the people who can set them up get the row. Their addresses keep working and say what they are for. */
+const takesRequests = () => hasModule('requests') && (isAdmin() || (D.requestTypes || []).length > 0 || (D.svcRequests || []).some(r => r.requester === me().id));
+const showsSpaces = () => hasModule('spaces') && (isAdmin() || visibleSpaces().length > 0);
 function memberNav() {
   return [
-    { id: 'knowledge', label: 'Knowledge', icon: 'book', to: '/knowledge', home: 'Browse', children: () => X.res?.libraryNav?.() || [] },
     // Starting a conversation is a place of its own; the conversations themselves are listed under Recent, at the sidebar's end.
     { id: 'chat', label: 'New chat', icon: 'message-plus', to: '/chat' },
+    { id: 'knowledge', label: 'Knowledge', icon: 'book', to: '/knowledge', home: 'Browse', children: () => X.res?.libraryNav?.() || [] },
     // Work is held back for a later phase: its row stays as "Coming soon" so people know it's on the way.
-    (hasModule('work') || LATER_PHASE_MODULES.has('work')) && { id: 'work', label: 'Work', icon: 'sparkles', to: '/work', soon: LATER_PHASE_MODULES.has('work') },
-    hasModule('requests') && { id: 'requests', label: 'Requests', icon: 'clipboard', to: '/requests', count: () => X.requestsBadge?.() || 0 },
+    (hasModule('work') || LATER_PHASE_MODULES.has('work')) && { id: 'work', label: 'Work', icon: 'work', to: '/work', soon: LATER_PHASE_MODULES.has('work') },
+    takesRequests() && { id: 'requests', label: 'Requests', icon: 'clipboard', to: '/requests', count: () => X.requestsBadge?.() || 0 },
   ].filter(Boolean);
 }
 /** YOUR WORK: your project folders, your spaces, your submissions. My contributions counts only what waits on you (changes
@@ -23,8 +27,8 @@ function memberNav() {
 function yourWorkNav() {
   return [
     { id: 'projects', label: 'Projects', icon: 'folder', to: '/projects' },
-    hasModule('spaces') && { id: 'spaces', label: 'Spaces', icon: 'layers', to: '/spaces' },
-    (canContribute() || myContributions().length > 0) && { id: 'contributions', label: 'My contributions', icon: 'upload', to: '/contributions', count: () => myContributions().filter(d => stageOf(d) === 'changes').length, tone: 'accent' },
+    showsSpaces() && { id: 'spaces', label: 'Spaces', icon: 'spaces', to: '/spaces' },
+    (canContribute() || myContributions().length > 0) && { id: 'contributions', label: 'My contributions', icon: 'contributions', to: '/contributions', count: () => myContributions().filter(d => stageOf(d) === 'changes').length, tone: 'accent' },
   ].filter(Boolean);
 }
 /** Manage = run the workspace. Everything about knowledge — where it comes from (sources and their accounts), where it
@@ -38,17 +42,19 @@ const MANAGE_NAV = [
   { id: 'studio', label: 'Knowledge Studio', icon: 'library', to: '/studio', show: () => X.studioTabs?.().length > 0, count: () => X.studioBadge?.().n || 0, tone: () => X.studioBadge?.().tone || 'accent', children: () => X.studioNav?.() || [] },
   { id: 'people', label: 'People', icon: 'users', to: '/people', perm: 'user.manage', count: () => pendingRequests().length, tone: 'accent', children: () => X.sections?.people?.() || [] },
   { id: 'assistant', label: 'Assistant', icon: 'bot', to: '/assistant', perm: 'tenant.manage' },
+  { id: 'ai-usage', label: 'AI usage', icon: 'chart', to: '/ai-usage', perm: 'tenant.manage' },
   { id: 'activity', label: 'Activity', icon: 'activity', to: '/activity', perm: 'audit.read', children: () => X.sections?.activity?.() || [] },
   { id: 'settings', label: 'Settings', icon: 'settings', to: '/settings', perm: 'tenant.manage', children: () => X.sections?.settings?.() || [] },
 ];
 /** MANAGE rows the caller may use (an editor who owns a base sees Knowledge Studio only). */
 const manageNav = () => MANAGE_NAV.filter(n => (n.show ? n.show() : can(n.perm)));
 const PLATFORM_NAV = [
+  { id: 'p-overview', label: 'Overview', icon: 'dashboard', to: '/p/overview' },
   { id: 'p-workspaces', label: 'Workspaces', icon: 'building', to: '/p/workspaces', count: () => X.pWsAttention?.() || 0, tone: 'accent' },
   { id: 'p-users', label: 'Users', icon: 'users', to: '/p/users' },
   { id: 'p-connectors', label: 'Connectors', icon: 'plug', to: '/p/connectors' },
   { id: 'p-indexing', label: 'Indexing', icon: 'database', to: '/p/indexing', count: () => X.pIndexAlerts?.() || 0, tone: 'danger', children: () => X.sections?.indexing?.() || [] },
-  { id: 'p-usage', label: 'Usage', icon: 'chart', to: '/p/usage' },
+  { id: 'p-usage', label: 'AI usage', icon: 'chart', to: '/p/usage' },
   { id: 'p-audit', label: 'Audit log', icon: 'activity', to: '/p/audit' },
   { id: 'p-health', label: 'System health', icon: 'server', to: '/p/health', count: () => D.pServices.filter(s => s.status !== 'operational').length, tone: 'danger' },
 ];
@@ -67,13 +73,13 @@ const navKids = n => { const k = n.children?.() || []; return k.length > 1 ? k :
 function navItem(n, active, rail = false) {
   const c = n.count ? n.count() : 0;
   // In the rail a row with sections opens them as a menu (the parent's own page first, when it has one of its own).
-  if (rail && navKids(n).length) return `<button type="button" class="nav-item" id="nav-${esc(n.id)}" data-menu="nav-sub" data-menu-side="right" data-id="${esc(n.id)}" aria-haspopup="menu" aria-expanded="false" ${active ? 'aria-current="page"' : ''} data-tip="${esc(n.label)}" data-tip-side="right">${ic(n.icon)}<span class="nav-item__label">${esc(n.label)}</span>${badge(c, { tone: toneOf(n) })}</button>`;
+  if (rail && navKids(n).length) return `<button type="button" class="nav-item" id="nav-${esc(n.id)}" data-menu="nav-sub" data-menu-side="right" data-id="${esc(n.id)}" aria-haspopup="menu" aria-expanded="false" ${active ? 'aria-current="page"' : ''} data-tip="${esc(n.label)}" data-tip-side="right">${navIcon(n.icon, active)}<span class="nav-item__label">${esc(n.label)}</span>${badge(c, { tone: toneOf(n) })}</button>`;
   const soon = n.soon ? '<span class="nav-item__soon">Coming soon</span>' : '';
   // Sections show as sub-rows while you're in the row's area and the sidebar is expanded; they carry the counts then, and on a
   // sub-row the parent stays marked as its area. A new section is one more row, so the page itself never needs a tab bar.
   const kids = active && !rail ? navKids(n) : [], inKid = kids.some(k => k.current);
   // In the rail the label stays in the DOM (it names the link) and shows as a tooltip.
-  const row = `<a class="${cx('nav-item', inKid && 'is-ancestor', n.soon && 'nav-item--soon')}" id="nav-${esc(n.id)}" href="#${n.to}" ${active && !inKid ? 'aria-current="page"' : ''} ${rail ? `data-tip="${esc(n.soon ? `${n.label} · Coming soon` : n.label)}" data-tip-side="right"` : ''}>${ic(n.icon)}<span class="nav-item__label">${esc(n.label)}</span>${soon}${kids.length ? '' : badge(c, { tone: toneOf(n) })}</a>`;
+  const row = `<a class="${cx('nav-item', inKid && 'is-ancestor', n.soon && 'nav-item--soon')}" id="nav-${esc(n.id)}" href="#${n.to}" ${active && !inKid ? 'aria-current="page"' : ''} ${rail ? `data-tip="${esc(n.soon ? `${n.label} · Coming soon` : n.label)}" data-tip-side="right"` : ''}>${navIcon(n.icon, active)}<span class="nav-item__label">${esc(n.label)}</span>${soon}${kids.length ? '' : badge(c, { tone: toneOf(n) })}</a>`;
   const sub = kids.length ? `<div class="nav-sub" role="group" aria-label="${esc(n.label)}">${kids.map(k => `<a class="${cx('nav-item', 'nav-item--sub', k.gap && 'nav-item--gap')}" id="nav-${esc(n.id)}-${esc(k.id)}" href="#${k.to}" ${k.current ? 'aria-current="page"' : ''}><span class="nav-item__label">${esc(k.label)}</span>${badge(k.count || 0, { tone: k.tone || 'accent' })}</a>`).join('')}</div>` : '';
   return row + sub;
 }
@@ -165,7 +171,7 @@ function topbar() {
   const search = iconBtn('search', 'Search anything', { act: 'palette', id: 'topbar-search', size: 'sm', cls: 'topbar-search', aria: 'aria-keyshortcuts="Meta+K"' });
   // Inbox is a popover on the bell (features/inbox.js PO.inbox): reading notifications never leaves the page you're on. It is
   // personal, so a visitor gets it once they've signed in and joined.
-  const bell = inApp && member ? `<button type="button" class="button button--ghost button--icon-only button--sm button--muted topbar-bell" id="topbar-inbox" data-popover="inbox" aria-haspopup="dialog" aria-expanded="false" data-tip="Inbox" aria-label="${unread ? `Inbox, ${unread} unread` : 'Inbox'}">${ic('bell')}${unread ? `<span class="topbar-bell__badge" aria-hidden="true">${unread > 9 ? '9+' : unread}</span>` : ''}</button>` : '';
+  const bell = inApp && member ? `<button type="button" class="button button--ghost button--icon-only button--sm button--muted topbar-bell" id="topbar-inbox" data-popover="inbox" aria-haspopup="dialog" aria-expanded="false" data-tip="Inbox" aria-label="${unread ? `Inbox, ${unread} unread` : 'Inbox'}">${ic('bell')}${unread ? '<span class="topbar-bell__dot" aria-hidden="true"></span>' : ''}</button>` : '';
   const center = own && h.center ? `<div class="topbar__center">${h.center}</div>` : '';
   return `<header class="topbar"><div class="${cx('topbar__inner', center && 'has-center')}">${menu}${context}${center}<div class="topbar__end" id="topbar-end">${actions ? `<div class="topbar__actions">${actions}</div>` : ''}<div class="topbar__global">${search}${bell}</div></div></div></header>`;
 }
@@ -226,10 +232,11 @@ function confirmLeave() {
     },
   });
 }
-/** Help: shortcuts only where there is a keyboard; the product tour inside a workspace. */
+/** Help: shortcuts only where there is a keyboard; the samples and the product tour inside a workspace. */
 MENUS.help = () => [
   { section: 'Help' },
   !matchMedia('(hover: none), (pointer: coarse)').matches && { label: 'Keyboard shortcuts', icon: 'command', run: () => openModal('shortcuts') },
+  X.samples && S.cur.r.mode !== 'platform' && { label: inLang('See samples', 'Xem mẫu'), icon: 'file-text', run: () => X.samples.show() },
   X.startTour && S.cur.r.mode !== 'platform' && { label: 'Product tour', icon: 'route', run: () => X.startTour() },
 ].filter(Boolean);
 
@@ -286,14 +293,14 @@ M.shortcuts = () => ({
 });
 
 function noAccessPage() {
-  return `<div class="page">${emptyState({ icon: 'lock', title: 'You don’t have access to this page', desc: 'Ask a workspace admin if you need it. Everything you can use is in the sidebar.', actions: btn('Browse knowledge', { v: 'primary', href: landingRoute() }) + btn('New chat', { href: '/chat' }) })}</div>`;
+  return `<div class="page">${emptyState({ icon: 'lock', title: 'You don’t have access to this page', desc: 'Ask a workspace admin if you need it. Everything you can use is in the sidebar.', actions: btn('Browse knowledge', { v: 'primary', href: '/knowledge' }) + btn('New chat', { href: '/chat' }) })}</div>`;
 }
 /** A route whose module this workspace hasn't turned on. */
 function moduleOffPage(m) {
-  return `<div class="page">${emptyState({ icon: 'layers', title: `${MODULES[m]?.label || 'This feature'} isn’t on in ${esc(curWs().name)}`, desc: esc(MODULES[m]?.desc || '') + (isAdmin() ? ' You can turn it on in Settings → Workspace setup.' : ' Ask a workspace admin if your team needs it.'), actions: (isAdmin() ? btn('Open workspace setup', { v: 'primary', href: '/settings?tab=setup' }) : '') + btn('Browse knowledge', { href: landingRoute() }) })}</div>`;
+  return `<div class="page">${emptyState({ icon: 'layers', title: `${MODULES[m]?.label || 'This feature'} isn’t on in ${esc(curWs().name)}`, desc: esc(MODULES[m]?.desc || '') + (isAdmin() ? ' You can turn it on in Settings → Workspace setup.' : ' Ask a workspace admin if your team needs it.'), actions: (isAdmin() ? btn('Open workspace setup', { v: 'primary', href: '/settings?tab=setup' }) : '') + btn('Browse knowledge', { href: '/knowledge' }) })}</div>`;
 }
 /** A module held back for a later phase (LATER_PHASE_MODULES): what it will do, and that it's on the way. */
 function comingSoonPage(m) {
-  return `<div class="page">${emptyState({ icon: 'sparkles', title: `${MODULES[m]?.label || 'This feature'} is coming soon`, desc: `${MODULES[m]?.desc || ''} It arrives in an upcoming update.`, actions: btn('Browse knowledge', { v: 'primary', href: landingRoute() }) })}</div>`;
+  return `<div class="page">${emptyState({ icon: 'clock', title: `${MODULES[m]?.label || 'This feature'} is coming soon`, desc: `${MODULES[m]?.desc || ''} It arrives in an upcoming update.`, actions: btn('Browse knowledge', { v: 'primary', href: '/knowledge' }) })}</div>`;
 }
-P.notFound = () => `<div class="page">${emptyState({ icon: 'search', title: 'This page doesn’t exist', desc: 'The link may be old or mistyped.', actions: btn('Browse knowledge', { v: 'primary', href: landingRoute() }) })}</div>`;
+P.notFound = () => `<div class="page">${emptyState({ icon: 'search', title: 'This page doesn’t exist', desc: 'The link may be old or mistyped.', actions: btn('Browse knowledge', { v: 'primary', href: '/knowledge' }) })}</div>`;

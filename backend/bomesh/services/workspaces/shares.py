@@ -1,24 +1,24 @@
 """Shares: every URL the platform hands out (``workspaces/{w}/shares/{share}``).
 
-``database_architecture.md`` "Resource shares" is the design. A SHARE points
-at an item, a space or a conversation and grants nothing: it opens for a
-signed-in person in its audience who can already read the target (for a
-conversation, the live share itself is what lets its audience read it). An
-INVITE grants its role at the workspace, a space or a Collection; creating
-one is an IAM change (the scope's ``setIamPolicy`` and ``require_grantable``),
-re-checked against the creator on every accept. Invite URLs carry a secret
-token of which only the SHA-256 is stored; share URLs carry the share ID.
-
-Cross-domain API (no permission check; the caller's session):
-:func:`conversation_shared_with`.
+``database_architecture.md`` "Resource shares" is the design. A SHARE of an
+item or a space grants nothing: it opens for a signed-in person in its audience
+who can already read the target. A SHARE of a conversation or an artifact is a
+link: PUBLIC (anyone, signed in or not) or INVITED (accounts with an invited
+email address) read what it took when it was made or last refreshed
+(``sharing/content.py``). An INVITE grants its role at the workspace, a space or
+a Collection; creating one is an IAM change (the scope's ``setIamPolicy`` and
+``require_grantable``), re-checked against the creator on every accept. Invite
+URLs carry a secret token of which only the SHA-256 is stored, link URLs the
+share's ID encrypted (``sharing/links.py``), other share URLs the share ID.
 """
 
 from __future__ import annotations
 
 import hashlib
+import re
 import secrets
-from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Literal
 from uuid import UUID
@@ -45,6 +45,7 @@ from bomesh.db.models import (
     RoleAssignment,
     Tenant,
     TenantMembership,
+    User,
 )
 from bomesh.errors import (
     FailedPrecondition,
@@ -56,6 +57,7 @@ from bomesh.errors import (
 from bomesh.iam.authorizer import Authorizer, ItemRef, Principal, SpaceRef, WorkspaceRef
 from bomesh.iam.policy import PERSONAL_COLLECTION_TYPE, PolicyStore, role_name
 from bomesh.iam.visibility import ItemVisibility, is_visible
+from bomesh.services.artifacts.artifact_store import artifact_name, load_artifact
 from bomesh.services.collaboration.queries import space_code_of, space_rows
 from bomesh.services.collaboration.records import space_name
 from bomesh.services.conversations.records import conversation_name
@@ -81,6 +83,13 @@ from bomesh.services.knowledge_items.item_store import (
     ensure_personal_collection,
 )
 from bomesh.services.knowledge_items.names import item_name, parse_item
+from bomesh.services.sharing.content import (
+    LINK_KINDS,
+    LinkTarget,
+    SharedContent,
+    SharedContentService,
+)
+from bomesh.services.sharing.links import ShareLinks
 from bomesh.services.workspaces.records import member_name, parse_member_name
 from bomesh.services.workspaces.support import lock_workspace
 
@@ -88,11 +97,15 @@ if TYPE_CHECKING:
     from bomesh.runtime import AppRuntime
 
 Kind = Literal["SHARE", "INVITE"]
-Audience = Literal["WORKSPACE", "PEOPLE", "ANYONE"]
+Audience = Literal["WORKSPACE", "PEOPLE", "ANYONE", "PUBLIC", "INVITED"]
 State = Literal["ACTIVE", "EXPIRED", "EXHAUSTED", "REVOKED"]
 
 #: The secret of an invite URL: 32 random bytes, URL-safe base64.
 TOKEN_BYTES = 32
+#: The audiences of a link to a conversation or an artifact, as stored.
+_LINK = ("public", "invited")
+MAX_INVITED_EMAILS = 50
+_EMAIL = re.compile(r"[^@\s,;<>]{1,64}@[^@\s,;<>]{1,186}\.[^@\s,;<>.]{2,}")
 _SET_IAM = {
     "tenant": "workspaces.setIamPolicy",
     "space": "spaces.setIamPolicy",
@@ -113,6 +126,7 @@ class ShareDraft:
     role: str | None = None
     audience: str | None = None
     recipients: tuple[str, ...] = ()
+    invited_emails: tuple[str, ...] = ()
     expire_time: datetime | None = None
     max_uses: int | None = None
 
@@ -133,7 +147,10 @@ class ShareRecord:
     creator_id: UUID
     created_at: datetime
     last_used_at: datetime | None
-    #: The invite secret; set only on the record CreateShare returns.
+    invited_emails: tuple[str, ...] = ()
+    #: When a link took what it shows.
+    content_at: datetime | None = None
+    #: A link's encrypted ID; an invite's secret, set only on the record CreateShare returns.
     token: str | None = None
 
     @property
@@ -142,10 +159,11 @@ class ShareRecord:
 
     @property
     def uri(self) -> str | None:
-        """``/s/{share}`` for a share; ``/s/{token}`` for an invite, only when created."""
-        if self.kind == "SHARE":
-            return f"/s/{self.share_id}"
-        return f"/s/{self.token}" if self.token else None
+        """``/s/{share}`` for a share, ``/s/{token}`` for a link (its encrypted ID) and for
+        an invite (its secret, only when created)."""
+        if self.token is not None:
+            return f"/s/{self.token}"
+        return f"/s/{self.share_id}" if self.kind == "SHARE" else None
 
     @property
     def recipients(self) -> list[str]:
@@ -158,15 +176,29 @@ class ShareRecord:
 
 @dataclass(frozen=True, slots=True)
 class ShareResolution:
-    share: str
-    kind: Kind
-    target: str
-    target_display_name: str | None
-    workspace_display_name: str | None
-    role: str | None
-    can_open: bool
-    can_accept: bool
-    reason: str | None
+    """What a share does for the caller; only ``reason`` is told to a caller who must sign in."""
+
+    share: str | None = None
+    kind: Kind | None = None
+    audience: Audience | None = None
+    target: str | None = None
+    target_display_name: str | None = None
+    workspace_display_name: str | None = None
+    role: str | None = None
+    can_open: bool = False
+    can_accept: bool = False
+    reason: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class OpenedShare:
+    """A link as whoever opened it reads it."""
+
+    display_name: str
+    shared_by: str | None
+    content_at: datetime
+    own: bool
+    content: SharedContent
 
 
 def share_name(workspace_id: UUID, share_id: UUID) -> str:
@@ -176,44 +208,6 @@ def share_name(workspace_id: UUID, share_id: UUID) -> str:
 def hash_token(token: str) -> str:
     """The stored form of an invite token (``resource_shares.token_hash``): SHA-256 hex."""
     return hashlib.sha256(token.encode()).hexdigest()
-
-
-# -- Cross-domain read ---------------------------------------------------------------
-
-
-async def conversation_shared_with(
-    session: AsyncSession, *, conversation_id: UUID, user_id: UUID, tenant_id: UUID
-) -> bool:
-    """Whether a live, unexpired SHARE of the conversation resolves for the user.
-
-    The audience is every ACTIVE member (``workspace``) or the ACTIVE members
-    among ``recipient_user_ids`` (``people``). The owner check is the caller's.
-    """
-    shared = await session.scalar(
-        select(true())
-        .select_from(ResourceShare)
-        .join(
-            TenantMembership,
-            and_(
-                TenantMembership.tenant_id == ResourceShare.tenant_id,
-                TenantMembership.user_id == user_id,
-            ),
-        )
-        .where(
-            ResourceShare.tenant_id == tenant_id,
-            ResourceShare.conversation_id == conversation_id,
-            ResourceShare.kind == "share",
-            _live(),
-            TenantMembership.status == "active",
-            TenantMembership.deleted_at.is_(None),
-            or_(
-                ResourceShare.audience == "workspace",
-                ResourceShare.recipient_user_ids.any(user_id),
-            ),
-        )
-        .limit(1)
-    )
-    return bool(shared)
 
 
 # -- SQL projections for ListShares ----------------------------------------------------
@@ -242,6 +236,10 @@ def share_target_column() -> ColumnElement[str]:
     conversation_code = conversation_code_of(ResourceShare.conversation_id)
     return case(
         (
+            ResourceShare.artifact_revision.is_not(None),
+            func.concat(workspace, "/artifacts/", cast(ResourceShare.item_id, String)),
+        ),
+        (
             ResourceShare.item_id.is_not(None),
             func.concat(workspace, "/items/", cast(ResourceShare.item_id, String)),
         ),
@@ -258,14 +256,20 @@ def share_target_column() -> ColumnElement[str]:
 
 
 class ShareService:
-    def __init__(self, sessions: SessionFactory, request_hash_secret: bytes) -> None:
+    def __init__(
+        self, sessions: SessionFactory, request_hash_secret: bytes, contents: SharedContentService
+    ) -> None:
         self._sessions = sessions
         self._secret = request_hash_secret
+        self._links = ShareLinks(request_hash_secret)
+        self._contents = contents
         self._resolver = WorkspaceResolver()
 
     @classmethod
     def from_runtime(cls, runtime: AppRuntime) -> ShareService:
-        return cls(runtime.sessions(), runtime.request_hash_secret())
+        return cls(
+            runtime.sessions(), runtime.request_hash_secret(), SharedContentService.from_runtime(runtime)
+        )
 
     async def create(
         self,
@@ -285,9 +289,16 @@ class ShareService:
                 for name in draft.recipients
             )
         )
-        now = datetime.now(UTC)
-        if draft.expire_time is not None and draft.expire_time <= now:
-            raise InvalidArgument.for_field("expireTime", "expireTime must be in the future.")
+        _emails(draft.invited_emails)
+        _require_future(draft.expire_time)
+        taken: LinkTarget | None = None
+        if audience.lower() in _LINK:
+            async with transaction_scope(self._sessions) as session:
+                target = await _parse_target(session, workspace_id, draft.target or "")
+                await _require_shareable(session, ctx, target)
+            taken = await self._contents.take(
+                ctx, workspace_id, conversation_id=target.conversation_id, artifact_id=target.item_id
+            )
         async with transaction_scope(self._sessions) as session:
             idempotency = Idempotency(session, self._secret)
             key = None
@@ -303,13 +314,14 @@ class ShareService:
                         "role": draft.role,
                         "audience": audience,
                         "recipients": list(draft.recipients),
+                        "invitedEmails": list(draft.invited_emails),
                         "expireTime": draft.expire_time,
                         "maxUses": draft.max_uses,
                     },
                 )
                 if (replayed := await idempotency.replay(key)) is not None:
                     row = await _row(session, workspace_id, _share_id(replayed))
-                    return (await _records(session, [row]))[0]
+                    return (await _records(session, [row], self._links))[0]
             target = await _parse_target(session, workspace_id, draft.target or "")
             share = ResourceShare(
                 tenant_id=workspace_id,
@@ -322,7 +334,10 @@ class ShareService:
                 item_id=target.item_id,
                 space_id=target.space_id,
                 conversation_id=target.conversation_id,
+                invited_emails=_emails(draft.invited_emails),
             )
+            if taken is not None:
+                _show(share, taken)
             token = None
             if kind == "SHARE":
                 await _require_shareable(session, ctx, target)
@@ -349,15 +364,15 @@ class ShareService:
             )
             if key is not None:
                 await idempotency.remember(key, name)
-            record = (await _records(session, [share]))[0]
-            return _with_token(record, token)
+            record = (await _records(session, [share], self._links))[0]
+            return record if token is None else replace(record, token=token)
 
     async def get(self, ctx: RequestContext, workspace_id: UUID, share_id: UUID) -> ShareRecord:
         """GetShare: the caller's own shares and those of targets they manage."""
         await self._resolver.open(ctx, WorkspaceRef(workspace_id), "shares.get", write=False)
         async with transaction_scope(self._sessions) as session:
             row = await _managed_row(session, ctx, workspace_id, share_id)
-            return (await _records(session, [row]))[0]
+            return (await _records(session, [row], self._links))[0]
 
     async def list(
         self, ctx: RequestContext, workspace_id: UUID, query: ListQuery
@@ -375,7 +390,7 @@ class ShareService:
                     )
                 )
             )
-            return await _records(session, rows)
+            return await _records(session, rows, self._links)
 
     async def delete(
         self, ctx: RequestContext, workspace_id: UUID, share_id: UUID
@@ -387,20 +402,104 @@ class ShareService:
             if row.revoked_at is None:
                 row.revoked_at = datetime.now(UTC)
                 await session.flush()
-                await Audit(session).record(
-                    ctx,
-                    workspace_id=workspace_id,
-                    category="people",
-                    action="DeleteShare",
-                    target=share_name(workspace_id, share_id),
-                    details={"kind": row.kind.upper()},
-                )
-            return (await _records(session, [row]))[0]
+                await self._audit(session, ctx, "DeleteShare", row)
+            return (await _records(session, [row], self._links))[0]
+
+    async def update(
+        self, ctx: RequestContext, workspace_id: UUID, share_id: UUID, changes: Mapping[str, Any]
+    ) -> ShareRecord:
+        """UpdateShare: who can open the caller's link; its address and content stay."""
+        await self._resolver.open(ctx, WorkspaceRef(workspace_id), "shares.update", write=True)
+        async with transaction_scope(self._sessions) as session:
+            row = await _own_link(session, ctx, workspace_id, share_id, for_update=True)
+            audience = changes.get("audience", row.audience.upper())
+            if audience not in ("PUBLIC", "INVITED"):
+                raise InvalidArgument.for_field("audience", "A link takes audience PUBLIC or INVITED.")
+            if "invitedEmails" in changes:
+                emails = _emails(changes["invitedEmails"] or ())
+            else:
+                emails = list(row.invited_emails) if audience == "INVITED" else []
+            _require_audience_emails(audience, emails)
+            if "expireTime" in changes:
+                _require_future(changes["expireTime"])
+                row.expires_at = changes["expireTime"]
+            row.audience, row.invited_emails = audience.lower(), emails
+            await session.flush()
+            await self._audit(session, ctx, "UpdateShare", row, audience=audience)
+            return (await _records(session, [row], self._links))[0]
+
+    async def refresh(self, ctx: RequestContext, workspace_id: UUID, share_id: UUID) -> ShareRecord:
+        """RefreshShare: the caller's link shows its target as it is now."""
+        await self._resolver.open(ctx, WorkspaceRef(workspace_id), "shares.refresh", write=True)
+        async with transaction_scope(self._sessions) as session:
+            row = await _own_link(session, ctx, workspace_id, share_id)
+            target = await _target_of(session, row)
+            await _require_shareable(session, ctx, target)
+        taken = await self._contents.take(
+            ctx, workspace_id, conversation_id=target.conversation_id, artifact_id=target.item_id
+        )
+        async with transaction_scope(self._sessions) as session:
+            row = await _own_link(session, ctx, workspace_id, share_id, for_update=True)
+            _show(row, taken)
+            await session.flush()
+            await self._audit(session, ctx, "RefreshShare", row)
+            return (await _records(session, [row], self._links))[0]
+
+    async def read(self, ctx: RequestContext, token: str) -> OpenedShare:
+        """ReadSharedContent: what a link shows, to anyone it opens for."""
+        async with transaction_scope(self._sessions) as session:
+            row, target = await self._opened(session, ctx, token)
+            shared_by = await session.scalar(
+                select(User.user_name).where(User.id == row.created_by_user_id)
+            )
+        assert row.content_at is not None
+        return OpenedShare(
+            display_name=target.display_name,
+            shared_by=shared_by,
+            content_at=row.content_at,
+            own=row.created_by_user_id == ctx.user_id,
+            content=await self._contents.read(ctx.authorizer, _taken(row)),
+        )
+
+    async def pages(self, ctx: RequestContext, token: str) -> bytes:
+        """ReadSharedFile: the PDF of a shared document."""
+        async with transaction_scope(self._sessions) as session:
+            row, _ = await self._opened(session, ctx, token)
+        return await self._contents.pages(ctx.authorizer, _taken(row))
+
+    async def _opened(
+        self, session: AsyncSession, ctx: RequestContext, token: str
+    ) -> tuple[ResourceShare, _Target]:
+        """The link ``token`` opens for the caller, and what it points at."""
+        row = await _by_token(session, token, self._links)
+        if row.audience not in _LINK:
+            raise NotFound("The share was not found.")
+        if ctx.principal.anonymous and row.audience != "public":
+            raise PermissionDenied("Sign in to open this link.", reason="NOT_IN_AUDIENCE")
+        target = await _link_target(session, ctx.authorizer, row)
+        reason = _link_reason(row, ctx.principal, await _email(session, ctx.principal))
+        if reason == "NOT_IN_AUDIENCE":
+            raise PermissionDenied("This link is for other people.", reason=reason)
+        if reason is not None:
+            raise FailedPrecondition(f"The share is {reason.lower()}.", reason=reason)
+        return row, target
+
+    async def _audit(
+        self, session: AsyncSession, ctx: RequestContext, action: str, row: ResourceShare, **details: str
+    ) -> None:
+        await Audit(session).record(
+            ctx,
+            workspace_id=row.tenant_id,
+            category="people",
+            action=action,
+            target=share_name(row.tenant_id, row.id),
+            details={"kind": row.kind.upper(), **details},
+        )
 
     async def resolve(self, ctx: RequestContext, token: str) -> ShareResolution:
         """ResolveShare: what the share does for the caller; changes nothing."""
         async with transaction_scope(self._sessions) as session:
-            row = await _by_token(session, token)
+            row = await _by_token(session, token, self._links)
             return await _resolution(session, ctx.authorizer, ctx.principal, row)
 
     async def accept(self, ctx: RequestContext, token: str) -> ShareResolution:
@@ -409,7 +508,7 @@ class ShareService:
         Accepting again grants and uses nothing; every accept is audited.
         """
         async with transaction_scope(self._sessions) as session:
-            row = await _by_token(session, token, for_update=True)
+            row = await _by_token(session, token, self._links, for_update=True)
             if row.kind != "invite":
                 raise InvalidArgument.for_field("token", "Only an INVITE can be accepted.")
             workspace = await session.get(Tenant, row.tenant_id)
@@ -478,14 +577,15 @@ class _Target:
     workspace_id: UUID
     name: str
     display_name: str
-    #: ``tenant`` (the workspace), ``collection``/``document`` (an item), ``space``, ``conversation``.
+    #: ``tenant`` (the workspace), ``collection``/``document`` (an item), ``space``,
+    #: ``conversation`` or ``artifact``.
     kind: str
     live: bool
     item_id: UUID | None = None
     space_id: UUID | None = None
     conversation_id: UUID | None = None
     owner_id: UUID | None = None
-    #: The item's ``item_type`` (``personal``, ``standard``, a file class…).
+    #: The item's ``item_type`` (``personal``, ``standard``, a file class…); an artifact's kind.
     item_type: str | None = None
 
     @property
@@ -524,10 +624,17 @@ async def _parse_target(session: AsyncSession, workspace_id: UUID, name: str) ->
             session, conversation_rows(), tenant_id=workspace_id, code=code
         )
         target = _conversation_target(conversation) if conversation is not None else None
+    elif len(parts) == 4 and parts[2] == "artifacts" and parts[1] == str(workspace_id):
+        try:
+            artifact_id = UUID(parts[3])
+        except ValueError:
+            raise InvalidArgument.for_field("target", f"'{name}' is not an artifact.") from None
+        target = await _artifact_target(session, workspace_id, artifact_id)
     else:
         raise InvalidArgument.for_field(
             "target",
-            f"'{name}' is not the workspace, an item, a space or a conversation of this workspace.",
+            f"'{name}' is not the workspace, an item, a space, a conversation or an artifact"
+            " of this workspace.",
         )
     if target is None:
         raise PermissionDenied(f"You cannot share '{name}' (or it might not exist).")
@@ -535,7 +642,10 @@ async def _parse_target(session: AsyncSession, workspace_id: UUID, name: str) ->
 
 
 async def _target_of(session: AsyncSession, row: ResourceShare) -> _Target:
-    if row.item_id is not None:
+    if row.artifact_revision is not None:
+        assert row.item_id is not None
+        target = await _artifact_target(session, row.tenant_id, row.item_id)
+    elif row.item_id is not None:
         target = await _item_target(session, row.tenant_id, row.item_id)
     elif row.space_id is not None:
         space = await _first(session, space_rows(), id=row.space_id)
@@ -569,6 +679,25 @@ async def _item_target(session: AsyncSession, workspace_id: UUID, item_id: UUID)
         live=item.deleted_at is None,
         item_id=item.id,
         item_type=item.item_type,
+    )
+
+
+async def _artifact_target(
+    session: AsyncSession, workspace_id: UUID, artifact_id: UUID
+) -> _Target | None:
+    found = await load_artifact(session, workspace_id, artifact_id)
+    if found is None:
+        return None
+    item, artifact = found
+    return _Target(
+        workspace_id=workspace_id,
+        name=artifact_name(workspace_id, item.id),
+        display_name=item.item_name,
+        kind="artifact",
+        live=item.deleted_at is None,
+        item_id=item.id,
+        owner_id=item.owner_user_id,
+        item_type=artifact.kind,
     )
 
 
@@ -616,7 +745,7 @@ async def _can_read(
             return await authorizer.is_active_member(principal, target.workspace_id)
         case "space":
             return "spaces.get" in await authorizer.permissions(principal, target.resource)
-        case "conversation":
+        case "conversation" | "artifact":
             return target.owner_id == principal.user_id
     assert target.item_id is not None
     if any(node.item_type in HIDDEN_TYPES for node in await authorizer.ancestry(target.item_id)):
@@ -631,14 +760,43 @@ def _kind_and_audience(draft: ShareDraft) -> tuple[Kind, Audience]:
     if draft.kind not in ("SHARE", "INVITE"):
         raise InvalidArgument.for_field("kind", "kind must be SHARE or INVITE.")
     kind: Kind = draft.kind  # type: ignore[assignment]
-    default = "WORKSPACE" if kind == "SHARE" else "ANYONE"
-    audience = draft.audience or default
-    allowed = ("WORKSPACE", "PEOPLE") if kind == "SHARE" else ("ANYONE",)
+    parts = (draft.target or "").split("/")
+    if kind == "SHARE" and len(parts) == 4 and parts[2] in ("conversations", "artifacts"):
+        # Nothing is assumed about who may read what leaves the workspace.
+        allowed, audience = ("PUBLIC", "INVITED"), draft.audience
+    elif kind == "SHARE":
+        allowed, audience = ("WORKSPACE", "PEOPLE"), draft.audience or "WORKSPACE"
+    else:
+        allowed, audience = ("ANYONE",), draft.audience or "ANYONE"
     if audience not in allowed:
         raise InvalidArgument.for_field(
-            "audience", f"A {kind} takes audience {' or '.join(allowed)}."
+            "audience", f"A {kind} of this target takes audience {' or '.join(allowed)}."
         )
     return kind, audience  # type: ignore[return-value]
+
+
+def _emails(values: Iterable[str]) -> list[str]:
+    """Invited addresses as they are compared: trimmed, without letter case, each once."""
+    emails = list(dict.fromkeys(value.strip().casefold() for value in values))
+    if wrong := next((email for email in emails if not _EMAIL.fullmatch(email)), None):
+        raise InvalidArgument.for_field("invitedEmails", f"'{wrong}' is not an email address.")
+    if len(emails) > MAX_INVITED_EMAILS:
+        raise InvalidArgument.for_field(
+            "invitedEmails", f"At most {MAX_INVITED_EMAILS} people can be invited to one link."
+        )
+    return emails
+
+
+def _require_audience_emails(audience: str, emails: Sequence[str]) -> None:
+    if audience == "INVITED" and not emails:
+        raise InvalidArgument.for_field("invitedEmails", "invitedEmails is required for audience INVITED.")
+    if audience != "INVITED" and emails:
+        raise InvalidArgument.for_field("invitedEmails", "invitedEmails is only used with audience INVITED.")
+
+
+def _require_future(expire_time: datetime | None) -> None:
+    if expire_time is not None and expire_time <= datetime.now(UTC):
+        raise InvalidArgument.for_field("expireTime", "expireTime must be in the future.")
 
 
 def _check_fields(draft: ShareDraft, kind: Kind, audience: Audience) -> None:
@@ -646,6 +804,7 @@ def _check_fields(draft: ShareDraft, kind: Kind, audience: Audience) -> None:
         raise InvalidArgument.for_field("recipients", "recipients is required for audience PEOPLE.")
     if audience != "PEOPLE" and draft.recipients:
         raise InvalidArgument.for_field("recipients", "recipients is only used with audience PEOPLE.")
+    _require_audience_emails(audience, draft.invited_emails)
     if kind == "SHARE":
         if draft.role:
             raise InvalidArgument.for_field("role", "role is only used by an INVITE.")
@@ -659,22 +818,26 @@ def _check_fields(draft: ShareDraft, kind: Kind, audience: Audience) -> None:
 
 
 async def _require_shareable(session: AsyncSession, ctx: RequestContext, target: _Target) -> None:
-    """A SHARE needs a target the caller can read (a conversation: its owner)."""
+    """A SHARE needs a target the caller can read (a conversation or an artifact: its owner)."""
     if target.kind == "tenant":
         raise InvalidArgument.for_field(
-            "target", "A SHARE targets an item, a space or a conversation."
+            "target", "A SHARE targets an item, a space, a conversation or an artifact."
         )
-    if target.kind == "conversation" and target.owner_id == ctx.user_id and not target.live:
-        raise FailedPrecondition("The conversation is deleted.", reason="CONVERSATION_DELETED")
+    if target.owner_id == ctx.user_id and not target.live:
+        raise FailedPrecondition(
+            f"The {target.kind} is deleted.", reason=f"{target.kind.upper()}_DELETED"
+        )
     if not await _can_read(session, ctx.authorizer, ctx.principal, target):
         raise PermissionDenied(f"You cannot share '{target.name}' (or it might not exist).")
+    if target.kind == "artifact" and target.item_type not in LINK_KINDS:
+        raise InvalidArgument.for_field("target", "Only a QUIZ, DRAFT or STUDY_GUIDE can be shared.")
 
 
 async def _invite_role(
     session: AsyncSession, ctx: RequestContext, target: _Target, name: str
 ) -> Role:
     """The role an INVITE grants: valid at the target scope and grantable by the caller."""
-    if target.kind == "conversation":
+    if target.kind in ("conversation", "artifact"):
         raise InvalidArgument.for_field(
             "target", "An INVITE targets the workspace, a space or a collection."
         )
@@ -787,17 +950,43 @@ async def _row(session: AsyncSession, workspace_id: UUID, share_id: UUID) -> Res
     return row
 
 
-async def _by_token(
-    session: AsyncSession, token: str, *, for_update: bool = False
+async def _own_link(
+    session: AsyncSession,
+    ctx: RequestContext,
+    workspace_id: UUID,
+    share_id: UUID,
+    *,
+    for_update: bool = False,
 ) -> ResourceShare:
-    """A SHARE by its ID or an INVITE by its secret; NOT_FOUND for anything else."""
+    """The caller's own live link to a conversation or an artifact."""
+    row = await _managed_row(session, ctx, workspace_id, share_id, for_update=for_update)
+    if row.audience not in _LINK:
+        raise InvalidArgument.for_field("name", "Only a PUBLIC or INVITED share can be changed.")
+    if row.created_by_user_id != ctx.user_id:
+        raise PermissionDenied("Only the person who made the link can change it.")
+    if row.revoked_at is not None:
+        raise FailedPrecondition("The share is revoked.", reason="REVOKED")
+    return row
+
+
+async def _by_token(
+    session: AsyncSession, token: str, links: ShareLinks, *, for_update: bool = False
+) -> ResourceShare:
+    """A SHARE by its ID, a link by its encrypted ID or an INVITE by its secret; NOT_FOUND
+    for anything else, the plain ID of a link included."""
     try:
         share_id: UUID | None = UUID(token)
     except ValueError:
         share_id = None
     if share_id is not None:
         statement = select(ResourceShare).where(
-            ResourceShare.id == share_id, ResourceShare.kind == "share"
+            ResourceShare.id == share_id,
+            ResourceShare.kind == "share",
+            ResourceShare.audience.not_in(_LINK),
+        )
+    elif (linked := links.share_id(token)) is not None:
+        statement = select(ResourceShare).where(
+            ResourceShare.id == linked, ResourceShare.audience.in_(_LINK)
         )
     else:
         statement = select(ResourceShare).where(
@@ -809,7 +998,9 @@ async def _by_token(
     return row
 
 
-async def _records(session: AsyncSession, rows: Sequence[ResourceShare]) -> list[ShareRecord]:
+async def _records(
+    session: AsyncSession, rows: Sequence[ResourceShare], links: ShareLinks
+) -> list[ShareRecord]:
     """Records of ``rows`` with target and role names in a fixed number of queries."""
     space_ids = {row.space_id for row in rows if row.space_id is not None}
     conversation_ids = {row.conversation_id for row in rows if row.conversation_id is not None}
@@ -832,7 +1023,10 @@ async def _records(session: AsyncSession, rows: Sequence[ResourceShare]) -> list
     records = []
     for row in rows:
         workspace_id = row.tenant_id
-        if row.item_id is not None:
+        if row.artifact_revision is not None:
+            assert row.item_id is not None
+            target = artifact_name(workspace_id, row.item_id)
+        elif row.item_id is not None:
             target = item_name(workspace_id, row.item_id)
         elif row.space_id is not None:
             target = space_name(workspace_id, spaces[row.space_id])
@@ -856,17 +1050,31 @@ async def _records(session: AsyncSession, rows: Sequence[ResourceShare]) -> list
                 creator_id=row.created_by_user_id,
                 created_at=row.created_at,
                 last_used_at=row.last_used_at,
+                invited_emails=tuple(row.invited_emails),
+                content_at=row.content_at,
+                token=links.token(row.id) if row.audience in _LINK else None,
             )
         )
     return records
 
 
-def _with_token(record: ShareRecord, token: str | None) -> ShareRecord:
-    if token is None:
-        return record
-    values: dict[str, Any] = {name: getattr(record, name) for name in ShareRecord.__slots__}
-    values["token"] = token
-    return ShareRecord(**values)
+def _show(row: ResourceShare, taken: LinkTarget) -> None:
+    """Make the link show what was ``taken``, from now on."""
+    row.message_ids = list(taken.message_ids)
+    row.artifact_revision = taken.artifact_revision
+    row.content_at = datetime.now(UTC)
+
+
+def _taken(row: ResourceShare) -> LinkTarget:
+    """What the link shows, as it was taken."""
+    return LinkTarget(
+        workspace_id=row.tenant_id,
+        owner_id=row.created_by_user_id,
+        conversation_id=row.conversation_id,
+        message_ids=tuple(row.message_ids),
+        artifact_id=row.item_id,
+        artifact_revision=row.artifact_revision,
+    )
 
 
 def _share_id(name: str) -> UUID:
@@ -881,13 +1089,6 @@ def _state(row: ResourceShare, now: datetime) -> State:
     if row.max_uses is not None and row.use_count >= row.max_uses:
         return "EXHAUSTED"
     return "ACTIVE"
-
-
-def _live() -> ColumnElement[bool]:
-    return and_(
-        ResourceShare.revoked_at.is_(None),
-        or_(ResourceShare.expires_at.is_(None), ResourceShare.expires_at > func.now()),
-    )
 
 
 # -- Resolve and accept ---------------------------------------------------------------------
@@ -944,9 +1145,21 @@ async def _creator_may_grant(
 async def _resolution(
     session: AsyncSession, authorizer: Authorizer, principal: Principal, row: ResourceShare
 ) -> ShareResolution:
+    if principal.anonymous and row.audience != "public":
+        return ShareResolution(reason="SIGN_IN_REQUIRED")
+    if row.audience in _LINK:
+        target = await _link_target(session, authorizer, row)
+        reason = _link_reason(row, principal, await _email(session, principal))
+        return ShareResolution(
+            share=share_name(row.tenant_id, row.id),
+            kind="SHARE",
+            audience=row.audience.upper(),  # type: ignore[arg-type]
+            target=None if principal.anonymous else target.name,
+            target_display_name=target.display_name if reason is None else None,
+            can_open=reason is None,
+            reason=reason,
+        )
     target = await _target_of(session, row)
-    if row.kind == "share" and target.kind == "conversation" and not target.live:
-        raise NotFound("The share was not found.")
     tenant = await session.get(Tenant, row.tenant_id)
     assert tenant is not None
     role = await session.get(Role, row.role_id) if row.role_id is not None else None
@@ -963,10 +1176,7 @@ async def _resolution(
             reason = state
         elif not in_audience:
             reason = "NOT_IN_AUDIENCE"
-        elif target.kind == "conversation" or await _can_read(
-            session, authorizer, principal, target
-        ):
-            # A live conversation share is itself what lets its audience read.
+        elif await _can_read(session, authorizer, principal, target):
             can_open = True
         else:
             reason = "NO_ACCESS"
@@ -993,6 +1203,7 @@ async def _resolution(
     return ShareResolution(
         share=share_name(row.tenant_id, row.id),
         kind=row.kind.upper(),  # type: ignore[arg-type]
+        audience=row.audience.upper(),  # type: ignore[arg-type]
         target=target.name,
         target_display_name=target.display_name if shown else None,
         workspace_display_name=tenant.tenant_name if shown or member else None,
@@ -1003,12 +1214,45 @@ async def _resolution(
     )
 
 
+def _link_reason(row: ResourceShare, principal: Principal, email: str | None) -> str | None:
+    """Why the caller cannot open a link; ``None`` when they can."""
+    state = _state(row, datetime.now(UTC))
+    if state != "ACTIVE":
+        return state
+    if row.audience == "public" or row.created_by_user_id == principal.user_id:
+        return None
+    return None if email is not None and email in row.invited_emails else "NOT_IN_AUDIENCE"
+
+
+async def _link_target(session: AsyncSession, authorizer: Authorizer, row: ResourceShare) -> _Target:
+    """What a link points at; NOT_FOUND once it is deleted, its creator left the workspace
+    or the workspace is not active."""
+    target = await _target_of(session, row)
+    workspace = await authorizer.workspace(row.tenant_id)
+    if (
+        not target.live
+        or workspace is None
+        or workspace.status != "active"
+        or not await authorizer.is_active_member(Principal(row.created_by_user_id), row.tenant_id)
+    ):
+        raise NotFound("The share was not found.")
+    return target
+
+
+async def _email(session: AsyncSession, principal: Principal) -> str | None:
+    """The caller's email address as invitations name it; ``None`` without a token."""
+    if principal.anonymous:
+        return None
+    email = await session.scalar(select(User.email).where(User.id == principal.user_id))
+    return email.casefold() if email else None
+
+
 __all__ = [
+    "OpenedShare",
     "ShareDraft",
     "ShareRecord",
     "ShareResolution",
     "ShareService",
-    "conversation_shared_with",
     "hash_token",
     "share_name",
     "share_state_column",

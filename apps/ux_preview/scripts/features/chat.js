@@ -152,12 +152,11 @@ const NX = {
     if (!sp || !spaceRole(sp) || isSpaceStaff(sp) || !D.requestTypes?.some(t => t.space === sp.id && t.question)) return null;
     return { label: sp.type === 'course' ? 'Ask the teaching team' : `Ask ${sp.name}`, act: 'rq-ask-staff', data: { space: sp.id, q } };
   },
-  work(workflow, label, spaceId, docs = []) {
-    if (!hasModule('work')) return null;
-    const sp = spaceById(spaceId);
-    if (!workflowsFor(sp).some(w => w.id === workflow)) return null;
+  /** A mode of New chat (features/chat-modes.js) with these documents and the space. */
+  job(mode, label, spaceId, docs = []) {
+    if (!X.chatModes?.isOn(mode)) return null;
     const ids = docList(docs);
-    return { label, act: 'work-start', data: { workflow, ...(sp ? { space: sp.id } : {}), ...(ids ? { docs: ids } : {}) } };
+    return { label, act: 'job-start', data: { mode, ...(spaceId ? { space: spaceId } : {}), ...(ids ? { docs: ids } : {}) } };
   },
 };
 /** Where to take a question the sources don't settle: the space's team, else the office that owns the knowledge. */
@@ -260,7 +259,7 @@ const FINX_ANSWERS = [
     next: () => [openDoc('fx-pay-runbook', 'Open the runbook')] },
   { k: /idempot|adr-?031|retr(y|ies) (a )?payment|double (debit|charge)|duplicate payment/i, cites: [FQ.idemHeader, FQ.idemReplay],
     text: 'ADR-031 makes retries safe:\n\n- Every **POST to a payment API must carry an Idempotency-Key header** [1]. Clients create one key per payment and reuse it for every retry.\n- The gateway **stores the first response for 24 hours** and replays it for any retry with the same key [2], so a retry never debits the customer twice.',
-    next: () => [openDoc('fx-eng-adr031', 'Open ADR-031'), NX.work('draft', 'Draft an ADR from these sources', 'sp-cbm', ['fx-eng-adr031', 'fx-eng-adr027'])] },
+    next: () => [openDoc('fx-eng-adr031', 'Open ADR-031'), NX.job('report', 'Write a report from these sources', null, ['fx-eng-adr031', 'fx-eng-adr027'])] },
   { k: /ledger|adr-?027|event.?driven|kafka|pulsar|\bmsk\b|stream(ing)? platform/i, cites: [FQ.ledger],
     text: 'ADR-027 sets the rule: **ledger balances are updated only by consuming events from the payments event stream, never by direct writes** [1].\n\nThat’s why the streaming platform matters — the CBM team is comparing Confluent Cloud, self-hosted Pulsar and Amazon MSK on throughput, exactly-once support, operations effort, data residency and cost.',
     next: () => [(D.works || []).some(w => w.id === 'w-review-stream') && hasModule('work') ? { label: 'Open the streaming evaluation', href: '/work/w-review-stream' } : null, openDoc('fx-eng-adr027', 'Open ADR-027')] },
@@ -441,31 +440,34 @@ function md(text, ctx) {
 X.answerHtml = md;
 
 /* ═══════════════ Composer ═══════════════ */
-/** What the composer searches: the open conversation, or the home composer. Both carry scope (collection ids) and space (context). */
+/** What the composer searches: the open conversation, or the home composer. Both carry scope (collection ids) and space
+    (context); a conversation started beside a quiz carries docs instead: the documents it was made from, and only those. */
 function scopeHolder() { const conv = S.cur?.r.page === 'chatThread' && convById(S.cur.params.id); if (conv) { conv.scope ??= []; return conv; } return composer(composerKey()); }
 const readableKbsOf = sp => (sp?.kbs || []).filter(id => canReadKb(kbById(id)));
 /** Spaces offered as a scope: mine, with knowledge I can read. */
 const scopeSpaces = () => hasModule('spaces') ? mySpaces().filter(sp => readableKbsOf(sp).length) : [];
 const holderSpace = h => (h.space && hasModule('spaces') && spaceById(h.space)) || null;
-function setSpace(h, sp) { h.space = sp?.id || null; h.scope.splice(0, h.scope.length, ...readableKbsOf(sp)); }
+function setSpace(h, sp) { h.space = sp?.id || null; h.docs = null; h.scope.splice(0, h.scope.length, ...readableKbsOf(sp)); }
 /** One name for "everything": All of {workspace} (the same words everywhere a scope is chosen). */
 const allLabel = () => `All of ${curWs().name}`;
 const scopeKbNames = h => h.scope.map(kbById).filter(k => k && canReadKb(k)).map(k => k.name);
 function scopeLabel(h) {
   const sp = holderSpace(h); if (sp) return sp.name;
+  if (h.docs?.length) return plural(h.docs.length, 'document');
   const names = scopeKbNames(h);
   return !names.length ? allLabel() : names.length === 1 ? names[0] : `${names[0]} +${names.length - 1}`;
 }
 /** The placeholder says where the question goes. */
 function scopePlaceholder(h) {
   const sp = holderSpace(h); if (sp) return `Ask about ${sp.name}`;
+  if (h.docs?.length) return `Ask about ${plural(h.docs.length, 'document')}`;
   const names = scopeKbNames(h);
   if (!names.length) return hasModule('spaces') ? `Ask anything in ${curWs().name}` : 'Ask anything about your company knowledge';
   return names.length === 1 ? `Ask about ${names[0]}` : `Ask about ${names[0]} and ${names.length - 1} more`;
 }
 function scopeBtn(h) {
-  const sp = holderSpace(h), on = !!sp || scopeKbNames(h).length > 0, label = scopeLabel(h);
-  return btn(label, { v: 'ghost', size: 'sm', icon: sp ? spaceType(sp.type).icon : on ? 'book' : 'layers', iconRight: 'chevron-down', id: 'chat-scope', cls: cx('chat-scope', on && 'chat-scope--on'), tip: 'Choose what to search', aria: `data-popover="chat-scope" aria-haspopup="dialog" aria-expanded="false" aria-label="${esc('Search in: ' + label)}"` });
+  const sp = holderSpace(h), docs = !sp && h.docs?.length > 0, on = !!sp || docs || scopeKbNames(h).length > 0, label = scopeLabel(h);
+  return btn(label, { v: 'ghost', size: 'sm', icon: sp ? spaceType(sp.type).icon : docs ? 'file' : on ? 'book' : 'layers', iconRight: 'chevron-down', id: 'chat-scope', cls: cx('chat-scope', on && 'chat-scope--on'), tip: 'Choose what to search', aria: `data-popover="chat-scope" aria-haspopup="dialog" aria-expanded="false" aria-label="${esc('Search in: ' + label)}"` });
 }
 /** Chips in the composer: the file being edited, a project's documents (removable for this chat only), then this message's own files. */
 function composerFiles(key) {
@@ -474,15 +476,16 @@ function composerFiles(key) {
   const proj = key.startsWith('proj:') ? (X.projects?.refs(key.slice(5)) || []).filter(f => !c.off.includes(f.doc) && !c.files.some(x => x.doc === f.doc)) : [];
   return (target ? X.chatFiles.ctxChip(target) : '') + [...proj.map(f => chip({ ...f, proj: true }, -1)), ...c.files.map(chip)].join('');
 }
-function composerHtml({ key, holder, placeholder, streaming, lg }) {
+/** `making`: a quiz this conversation asked for is still being written. Until something is typed the button is its Stop. */
+function composerHtml({ key, holder, placeholder, streaming, making, lg }) {
   const c = composer(key);
   const target = X.chatFiles?.editTarget?.(key);
   const files = composerFiles(key);
   const send = streaming
     ? btn('', { v: 'tertiary', icon: 'stop', tip: 'Stop answering', act: 'chat-stop', cls: 'chat-composer__send' })
-    : btn('', { v: 'primary', icon: 'arrow-up', tip: 'Send', act: 'chat-send', id: 'chat-send', cls: 'chat-composer__send' });
+    : (making ? btn('', { v: 'tertiary', icon: 'stop', tip: 'Stop writing the quiz', act: 'work-stop', data: { id: making.id }, cls: 'chat-composer__send chat-composer__stop' }) : '') + btn('', { v: 'primary', icon: 'arrow-up', tip: 'Send', act: 'chat-send', id: 'chat-send', cls: 'chat-composer__send', disabled: quotaOut() });
   const ph = target ? `Ask for changes to ${target.title}` : placeholder || scopePlaceholder(holder);
-  return `<div class="${cx('chat-composer', lg && 'chat-composer--lg')}" id="chat-composer">
+  return `<div class="${cx('chat-composer', lg && 'chat-composer--lg', making && 'is-making')}" id="chat-composer">
     <div class="chat-composer__files" id="chat-files" ${files ? '' : 'hidden'}>${files}</div>
     <textarea class="chat-composer__input" id="chat-input" rows="${lg ? 2 : 1}" placeholder="${esc(ph)}" aria-label="${esc(ph)}" data-bind="composer.${key}.draft" data-input="chat-draft" data-enter="chat-send" data-autofocus>${esc(c.draft)}</textarea>
     <div class="chat-composer__bar">${attachBtn()}${target ? '' : scopeBtn(holder)}<span class="grow"></span>${c.files.length ? `<span class="t-xs muted num chat-composer__count">${c.files.length}/5</span>` : ''}${send}</div>
@@ -490,7 +493,7 @@ function composerHtml({ key, holder, placeholder, streaming, lg }) {
   </div>`;
 }
 /** Attach: its menu (upload a file, add from Knowledge). A visitor signs in first, then the menu opens. */
-const attachBtn = () => (isVisitor() ? iconBtn('paperclip', 'Attach files', { size: 'sm', act: 'chat-attach' }) : iconBtn('paperclip', 'Attach files', { size: 'sm', menu: 'wk-attach' }));
+const attachBtn = () => (isVisitor() ? iconBtn('plus', 'Attach files', { size: 'sm', act: 'chat-attach' }) : iconBtn('plus', 'Attach files', { size: 'sm', menu: 'wk-attach' }));
 A['chat-attach'] = () => requireMember(null, () => { const t = $('[data-menu="wk-attach"]'); if (t) openMenu(t, MENUS['wk-attach'](t), 'wk-attach:'); });
 function grow(ta) { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 220) + 'px'; }
 function focusComposer() { requestAnimationFrame(() => { const t = $('#chat-input'); if (!t) return; t.focus(); const n = t.value.length; t.setSelectionRange(n, n); grow(t); }); }
@@ -503,14 +506,14 @@ A['chat-draft'] = el => grow(el);
 /* Scope picker (Popover): "Search in" is one choice — the whole workspace, one of my spaces, or specific collections.
    Only that last choice reveals the knowledge-base checklist (multi-select), so a space and a base with the same name never sit side by side. */
 const scopeUi = () => ui('chatScope', { kbs: false });
-function scopeMode(h) { const sp = holderSpace(h); return sp ? 'sp:' + sp.id : h.scope.length || scopeUi().kbs ? 'kbs' : 'all'; }
+function scopeMode(h) { const sp = holderSpace(h); return sp ? 'sp:' + sp.id : h.docs?.length ? 'docs' : h.scope.length || scopeUi().kbs ? 'kbs' : 'all'; }
 const docCount = k => D.docs.filter(d => d.kb === k.id && !d.archived).length;
 function scopeOpt(value, on, icon, label, meta) {
   return `<label class="${cx('chat-opt', on && 'is-on')}"><input type="radio" name="chat-scope" value="${esc(value)}" ${on ? 'checked' : ''} data-change="chat-scope-set" data-value="${esc(value)}"><span class="radio__control" aria-hidden="true"></span>${ic(icon, 'i-sm chat-opt__icon')}<span class="chat-opt__body"><span class="chat-opt__label truncate">${esc(label)}</span>${meta ? `<span class="chat-opt__meta truncate">${esc(meta)}</span>` : ''}</span></label>`;
 }
 PO['chat-scope'] = () => {
   const h = scopeHolder(), mode = scopeMode(h), spaces = scopeSpaces(), kbs = visibleKbs().filter(canReadKb);
-  const radios = [scopeOpt('all', mode === 'all', 'layers', allLabel(), plural(kbs.length, 'collection')),
+  const radios = [mode === 'docs' ? scopeOpt('docs', true, 'file', scopeLabel(h), '') : '', scopeOpt('all', mode === 'all', 'layers', allLabel(), plural(kbs.length, 'collection')),
     ...spaces.map(s => scopeOpt('sp:' + s.id, mode === 'sp:' + s.id, spaceType(s.type).icon, s.name, `Space · ${plural(readableKbsOf(s).length, 'collection')}`)),
     scopeOpt('kbs', mode === 'kbs', 'book', 'Specific collections', mode === 'kbs' && h.scope.length ? `${h.scope.length} selected` : 'Choose one or more')].join('');
   const list = mode === 'kbs' ? `<div class="chat-scope-pop__kbs" role="group" aria-label="Collections">${kbs.map(k => checkbox({ checked: h.scope.includes(k.id), act: 'chat-scope-kb', data: { id: k.id }, label: `${ic(k.personal ? 'user' : 'book', 'i-sm chat-opt__icon')}<span class="chat-opt__body"><span class="chat-opt__label truncate">${esc(k.name)}</span><span class="chat-opt__meta">${k.personal ? 'Only you' : plural(docCount(k), 'document')}</span></span>` })).join('')}</div>` : '';
@@ -518,7 +521,7 @@ PO['chat-scope'] = () => {
 };
 A['chat-scope-set'] = el => {
   const h = scopeHolder(), v = el.dataset.value || el.value, u = scopeUi();
-  if (v === 'kbs') { u.kbs = true; if (holderSpace(h)) setSpace(h, null); }
+  if (v === 'kbs') { u.kbs = true; if (holderSpace(h) || h.docs) setSpace(h, null); }
   else { u.kbs = false; setSpace(h, v.startsWith('sp:') ? spaceById(v.slice(3)) : null); }
   refresh(); refreshLayer();
 };
@@ -567,8 +570,8 @@ const LIMIT_NOTE = {
 };
 const THINK = '<span class="chat-think" aria-hidden="true"><i></i><i></i></span>';
 const CARET = '<span class="chat-caret" aria-hidden="true"></span>';
-/** Documents a search shows before "Show more" while the answer is still being found. */
-const FOUND_SHOWN = 3;
+/** Documents a search shows (one row) before the last place says how many more there are. */
+const FOUND_SHOWN = 5;
 function liveLabel(s) {
   if (!stepShown(s)) return 'Working on it';
   if (s.k === 'search' && /^Searched /.test(s.label)) return s.label.replace(/^Searched /, 'Searching ');
@@ -581,8 +584,9 @@ function stepsSummary(m) {
   const search = steps.find(s => s.k === 'search'); if (search) parts.push(clean(search.label));
   const reads = steps.filter(s => s.k === 'read');
   if (reads.length) parts.push(reads.length === 1 && reads[0].doc ? `Read ${stemName(docById(reads[0].doc)?.name)}` : 'Read the closest matches');
-  const arts = m.artifacts || [];
-  if (arts.length) parts.push(arts.some(r => r.rev <= 1) ? 'Created a file' : 'Updated a file');
+  const arts = m.artifacts || [], files = arts.filter(r => !r.work);
+  const made = arts.some(r => r.work) && (m.work || []).find(s => s.k === 'export'); if (made) parts.push(made.label);
+  if (files.length) parts.push(files.some(r => r.rev <= 1) ? 'Created a file' : 'Updated a file');
   return parts.join(' · ');
 }
 /** A one-time entrance although paint() re-renders: a negative delay resumes the animation where it stands (a later
@@ -591,53 +595,43 @@ function appear(at) {
   const age = Date.now() - (at || 0);
   return at && age < 900 ? { cls: ' is-fresh', style: ` style="animation-delay:${-age}ms"` } : { cls: '', style: '' };
 }
-/** One found document: what it is, where it lives, how fresh, and the passage that matched. Once the answer cites it,
-    its source number. Opens the preview at that passage. */
-function docCard(m, s, id, i) {
-  const d = docById(id); if (!d || !canDoc(d)) return '';
-  const hit = s.hits?.[id], ns = visCites(m).filter(c => c.item === id).map(c => c.n), at = hit && X.cite.where(hit);
-  const where = folderById(docFolder(d))?.name || kbById(d.kb)?.name;
-  const meta = [where, rel(d.updated)].filter(Boolean).join(' · ');
-  const f = appear(s.at && s.at + i * 70);
-  const badges = ns.length ? `<span class="chat-doc__ns" aria-label="${ns.length > 1 ? 'Sources' : 'Source'} ${ns.join(', ')}">${ns.map(n => `<span class="chat-doc__n">${n}</span>`).join('')}</span>` : '';
-  return `<button type="button" role="listitem" class="chat-doc${f.cls}"${f.style} data-act="doc-preview" data-id="${d.id}"${hit?.item ? ` data-cite="${esc(X.cite.data(hit))}"` : ''}>${fileIcon(d.type, 'sm')}<span class="chat-doc__head"><span class="chat-doc__title truncate" translate="no">${esc(stemName(d.name))}</span><span class="chat-doc__meta truncate">${esc(meta)}</span>${badges}</span>${hit?.quote ? `<span class="chat-doc__quote">${at ? `<b>${X.cite.whereHtml(hit)}</b> · ` : ''}<span translate="no">${esc(hit.quote)}</span></span>` : ''}</button>`;
-}
-/** While the answer is found (or when it stopped short): the search's documents, three then "Show more". Once it is
-    written: only the documents it cites; the others it found but did not use stay one quiet link away, since a near
-    match is not a source. */
+/** What a search found, as thumbnails (features/flow.js), each opening the preview at the passage that matched. While the
+    answer is found (or when it stopped short): one row, then "+n". Once it is written: only the documents it cites, with
+    their source numbers; the others it found but did not use stay one quiet link away, since a near match is not a source. */
 function foundHtml(m, s, si) {
-  const ids = (s.docs || []).filter(id => canDoc(docById(id))); if (!ids.length) return '';
-  const key = `${m.id}:found:${si}`, all = !!cui().open[key];
-  const list = shown => shown.length ? `<div class="chat-docs" role="list" aria-label="Found documents">${shown.map((id, i) => docCard(m, s, id, i)).join('')}</div>` : '';
-  const toggle = label => `<div class="chat-docs__more">${linkBtn(label, { act: 'chat-docs-more', data: { k: key, msg: m.id } })}</div>`;
-  // Until it folds out of view (new display), a search keeps the cards on screen: narrowing them would move what is below.
+  const docs = (s.docs || []).map(docById).filter(d => d && canDoc(d)); if (!docs.length) return '';
+  const key = `${m.id}:found:${si}`, all = !!cui().open[key], f = appear(s.at);
+  const hit = d => { const h = s.hits?.[d.id]; return h?.item ? { data: X.cite.data(h), text: [X.cite.where(h), h.quote].filter(Boolean).join(' · ') } : null; };
+  const list = (shown, limit) => X.flow.tiles(shown, { key, label: 'Found documents', limit, hit, ns: d => visCites(m).filter(c => c.item === d.id).map(c => c.n), cls: f.cls.trim(), style: f.style });
+  // Until it folds out of view (new display), a search keeps its documents on screen: narrowing them would move what is below.
   const waiting = revealNew() && folding.get(m.id) && !folding.get(m.id).has(si);
-  if ((m.state || 'done') !== 'done' || waiting) {
-    return list(all ? ids : ids.slice(0, FOUND_SHOWN)) + (ids.length > FOUND_SHOWN ? toggle(all ? 'Show less' : 'Show more') : '');
-  }
+  if ((m.state || 'done') !== 'done' || waiting) return list(docs, FOUND_SHOWN);
   const citedIds = new Set(visCites(m).map(c => c.item));
-  const used = ids.filter(id => citedIds.has(id)), unused = ids.filter(id => !citedIds.has(id));
-  if (!unused.length) return list(used);
+  const used = docs.filter(d => citedIds.has(d.id)), unused = docs.filter(d => !citedIds.has(d.id));
+  if (!unused.length) return list(used, FOUND_SHOWN);
   const label = used.length
     ? (all ? 'Hide the other documents found' : 'Show the other documents found')
     : (all ? 'Hide the documents found' : 'Show the documents found');
-  return list(all ? [...used, ...unused] : used) + toggle(label);
+  const shown = all ? [...used, ...unused] : used;
+  return list(shown, all ? shown.length : FOUND_SHOWN) + `<div class="chat-docs__more">${linkBtn(label, { act: 'chat-docs-more', data: { k: key, msg: m.id } })}</div>`;
 }
-/** One action of the flow, on the rail where it happened: while it runs, what it does now (and what it looks for); once
-    done, what it did, then what it found below it. */
+/** One action of the flow, on the rail where it happened (features/flow.js draws the row): while it runs, what it does
+    now (and what it looks for); once done, what it did, then what it found below it. */
 function actionRow(m, s, si) {
-  if (s.live) {
-    return `<div class="chat-flow__item is-work chat-step is-live" role="status" aria-live="polite">${THINK}<span class="chat-steps__label truncate">${esc(clean(liveLabel(s)))}</span>${s.k === 'search' && s.q ? `<span class="chat-steps__q truncate" translate="no">“${esc(s.q)}”</span>` : ''}</div>`;
-  }
-  const read = s.k === 'read' && s.doc ? docById(s.doc) : null;
-  const label = read && canDoc(read)
-    ? `Read <button type="button" class="chat-doc-link" data-act="doc-preview" data-id="${read.id}" translate="no">${esc(stemName(read.name))}</button>`
-    : esc(clean(s.label));
+  if (s.live) return X.flow.row({ live: true, label: esc(clean(liveLabel(s))), extra: s.k === 'search' && s.q ? `<span class="chat-steps__q truncate" translate="no">“${esc(s.q)}”</span>` : '' });
+  const label = esc(clean(s.label));
   const detail = s.k === 'search' && s.q ? `“${esc(s.q)}”` : s.d ? esc(s.d) : '';
-  return `<div class="${cx('chat-flow__item is-work chat-step', s.bad && 'is-bad')}">${ic(STEPS[s.k].icon, 'i-sm')}<div class="grow"><span>${label}</span>${detail ? ` <span class="muted">· ${detail}</span>` : ''}${s.k === 'search' ? foundHtml(m, s, si) : ''}</div></div>`;
+  return X.flow.row({ icon: STEPS[s.k].icon, label, detail, bad: s.bad, body: s.k === 'search' ? foundHtml(m, s, si) : '' });
+}
+/** Documents read one after another, in one row: what is read now, then how many were, with their first pages. */
+function readsRow(m, list) {
+  const docs = [...new Set(list.map(s => s.doc))].map(docById).filter(d => d && canDoc(d)), now = list.find(s => s.live), f = appear(list[0].at);
+  const thumbs = X.flow.tiles(docs, { key: `${m.id}:read:${list[0].doc}`, label: 'Documents read', reading: now?.doc, limit: FOUND_SHOWN, ns: d => visCites(m).filter(c => c.item === d.id).map(c => c.n), cls: f.cls.trim(), style: f.style });
+  const label = now ? esc(clean(liveLabel(now))) : esc(`Read ${plural(docs.length || 1, 'document')}`);
+  return `<div class="${cx('chat-flow__item is-work chat-step chat-step--tiles', now && 'is-live')}"${now ? ' role="status" aria-live="polite"' : ''}>${now ? THINK : ic(STEPS.read.icon, 'i-sm')}<div class="grow"><div class="${now ? 'chat-steps__label truncate' : ''}">${label}</div>${thumbs}</div></div>`;
 }
 /** A limit the turn ran into: a quiet row on the rail, at the point it happened. */
-const limitRow = s => `<div class="chat-flow__item is-work chat-step">${ic('info', 'i-sm')}<div class="grow"><span class="muted">${esc(LIMIT_NOTE[s.limit])}</span></div></div>`;
+const limitRow = s => X.flow.row({ icon: 'info', label: `<span class="muted">${esc(LIMIT_NOTE[s.limit])}</span>` });
 /** Text the assistant writes, in place. While it is being written it reads like the answer (nothing tells yet whether
     an action follows); once its action starts it settles into a quiet note on the rail — a change of style, never of
     place. */
@@ -691,11 +685,19 @@ function flowHtml(m, ctx) {
     items.push(`<div class="chat-flow__item chat-steps${f.cls}"${f.style} data-k="${m.id}:sum"><button type="button" class="chat-steps__toggle" data-act="chat-steps" data-msg="${m.id}" aria-expanded="${open}">${ic(open ? 'chevron-down' : 'chevron-right', 'i-sm')}<span class="truncate">${esc(stepsSummary(m) || 'How this answer was found')}</span></button></div>`);
   }
   const tag = (html, si) => html.replace(/^<div /, `<div data-k="${m.id}:${si}"${pending && !pending.has(si) && done ? ' data-fold' : ''} `);
-  const liveRow = label => `<div class="${cx('chat-flow__item', show ? 'is-work chat-step is-live' : 'chat-steps__live')}" role="status" aria-live="polite">${THINK}<span class="chat-steps__label truncate">${esc(clean(label))}</span></div>`;
+  // Steps hidden (the preference): the live line alone, without the rail.
+  const liveRow = label => (show ? X.flow.row({ live: true, label: esc(clean(label)) }) : `<div class="chat-flow__item chat-steps__live" role="status" aria-live="polite">${THINK}<span class="chat-steps__label truncate">${esc(clean(label))}</span></div>`);
   work.forEach((s, si) => {
     const hide = done && (isFolded(si) || (!show && (!pending || pending.has(si))));
     if (s.k === 'note') { if (inFlow(s, si)) items.push(tag(textItem(`<div class="chat-answer chat-answer--note">${X.reveal.html(s.text, inlineOf({ cite: () => '' }))}</div>`, { note: true, folded: hide }), si)); }
     else if (s.k === 'limit') { if (show && !hide && LIMIT_NOTE[s.limit]) items.push(tag(limitRow(s), si)); }
+    else if (show && !hide && stepShown(s) && s.k === 'read' && s.doc && !s.bad) {
+      // Reads that follow one another are one row, where the first one is.
+      const isRead = x => x?.k === 'read' && x.doc && !x.bad;
+      if (isRead(work[si - 1])) return;
+      const list = []; for (let i = si; isRead(work[i]); i++) list.push(work[i]);
+      items.push(tag(readsRow(m, list), si));
+    }
     else if (show && !hide && stepShown(s)) items.push(tag(actionRow(m, s, si), si));
     else if (s.live && streaming) items.push(liveRow(liveLabel(s)));
   });
@@ -740,17 +742,16 @@ function keepPlace(sc, change) {
 }
 A['chat-docs-more'] = el => { const u = cui(); u.open[el.dataset.k] = !u.open[el.dataset.k]; const { m } = findMsg(el.dataset.msg); m ? paint(m) : refresh(); };
 /* Next steps an answer suggests: actions, not documents — their own labelled row of secondary buttons, apart from the quiet source chips. */
-const NEXT_IC = { 'rq-new': 'send', 'rq-ask-staff': 'message' };
-const nextIcon = n => n.act === 'work-start' ? (WORKFLOWS[n.data?.workflow]?.icon || 'sparkles') : NEXT_IC[n.act] || 'arrow-right';
+const NEXT_IC = { 'rq-new': 'send', 'rq-ask-staff': 'message', 'job-start': 'message-plus' };
+const nextIcon = n => NEXT_IC[n.act] || 'arrow-right';
 function nextHtml(m) {
   const items = (m.next || []).filter(n => n?.label && (n.act || n.href));
   if (!items.length || m.state === 'streaming') return '';
   return `<div class="chat-next" role="group" aria-labelledby="next-${m.id}"><span class="chat-next__label" id="next-${m.id}">${items.length > 1 ? 'Next steps' : 'Next step'}</span>${items.map(n => btn(n.label, { v: 'secondary', size: 'sm', icon: nextIcon(n), act: 'chat-next', data: { msg: m.id, i: (m.next || []).indexOf(n) } })).join('')}</div>`;
 }
-const qstr = o => Object.entries(o).filter(([, v]) => v != null && v !== '').map(([k, v]) => `${k}=${encodeURIComponent(v).replace(/%2C/g, ',')}`).join('&');
-/** Routes to fall back on while the module that owns an action hasn't loaded. */
+/** Where an action goes when no feature module handles it: a mode of New chat is an address; the rest fall back while their module hasn't loaded. */
 const NEXT_ROUTE = {
-  'work-start': d => '/work/new?' + qstr({ workflow: d.workflow, space: d.space, docs: d.docs }),
+  'job-start': d => X.chatModes.href(d.mode, { docs: (d.docs || '').split(',').filter(Boolean), space: d.space }),
   'rq-new': d => '/requests/new' + (d.type ? '?type=' + d.type : ''),
   'rq-ask-staff': d => '/space/' + d.space,
 };
@@ -860,63 +861,70 @@ A['cite-open'] = el => {
 function closePanel() { cui().panel = null; refresh(); focusComposer(); }
 A['chat-panel-close'] = () => { if (X.chatFiles?.leaveEdit && !X.chatFiles.leaveEdit(closePanel)) return; closePanel(); };
 
+/** A selected passage of the conversation (features/select-ask.js) goes to its own composer, never sent by itself: an
+    empty box asks to explain it, those first words selected so typing asks something else; words already there keep
+    theirs, the passage after them. */
+X.selectAsk.on({
+  within: '.chat-thread .chat-answer, .chat-thread .chat-bubble',
+  ask: () => {
+    if (S.cur?.r.page !== 'chatThread' || !$('#chat-input')) return undefined;
+    return t => {
+      const c = composer(composerKey()), draft = String(c.draft || '').trim(), q = `“${X.selectAsk.quote(t)}”`, head = inLang('Explain', 'Giải thích');
+      c.draft = draft ? `${draft}\n${q} ` : `${head} ${q}`;
+      refresh();
+      if (draft) focusComposer();
+      else requestAnimationFrame(() => { const i = $('#chat-input'); if (!i) return; i.focus(); i.setSelectionRange(0, head.length); grow(i); });
+    };
+  },
+});
+
 /* ═══════════════ Pages ═══════════════ */
-/** One suggestion area under New chat's composer, as short labels (the full question fills the box and shows on hover). Searching a
-    space (or one collection that a space of yours has among its materials) with AI workflows swaps the starter questions for that
-    space's workflows — same pills, so the row never grows a second set of ideas. */
-function suggestions(c) {
-  const viaKb = c.scope.length === 1 && hasModule('spaces') ? (D.spaces || []).find(s => !s.archived && spaceRole(s) && s.kbs?.includes(c.scope[0])) : null;
-  const sp = hasModule('work') && (holderSpace(c) || viaKb) || null;
-  const wfs = sp ? workflowsFor(sp).slice(0, 3) : [];
-  const pill = (attrs, icon, label, tip, own) => `<button type="button" class="chat-starter" ${attrs}${tip ? ` data-tip="${esc(tip)}"` : ''}>${ic(icon, 'i-sm')}<span class="truncate"${own ? ' translate="no"' : ''}>${esc(label)}</span></button>`;
-  if (wfs.length) return `<div class="chat-starters" id="chat-starters" role="group" aria-label="${esc(`Start work in ${sp.name}`)}">${wfs.map(w => pill(`data-act="chat-workflow" data-workflow="${esc(w.id)}" data-space="${esc(sp.id)}"`, w.icon, w.label, w.desc, false)).join('')}</div>`;
-  const picks = (X.assistantStarters?.() || D.assistant.starters || []).filter(s => s?.prompt).slice(0, 4);
-  return picks.length ? `<div class="chat-starters" id="chat-starters" role="group" aria-label="Suggested questions">${picks.map(s => pill(`data-act="chat-starter" data-prompt="${esc(s.prompt)}"`, 'sparkles', s.title || s.prompt, s.title ? s.prompt : '', true)).join('')}</div>` : '';
-}
-A['chat-workflow'] = el => {
-  const { workflow, space } = el.dataset; const data = { workflow, ...(space ? { space } : {}) };
-  if (A['work-start']) A['work-start']({ dataset: data }); else go(NEXT_ROUTE['work-start'](data));
-};
-/** New chat (the sidebar's second row, ⌘K, ⌘⇧O): the composer with nothing open. */
-A['chat-new'] = () => { if (S.navOpen) S.navOpen = false; if (S.cur?.r.page !== 'chats') go('/chat'); else refresh(); setTimeout(focusComposer, 0); };
-/** A document as context for the next question (a one-click chip on the new-chat canvas). */
-A['chat-ref'] = el => {
-  const d = docById(el.dataset.id), c = composer(composerKey());
-  if (d && canDoc(d) && c.files.length < 5 && !c.files.some(f => f.doc === d.id)) c.files.push({ name: d.name, type: d.type, kind: 'ref', doc: d.id, ready: true });
-  refresh(); focusComposer();
-};
-/** New chat (/chat): the heading (the assistant's welcome — a new member's name and what the place is for), the
-    composer and its suggestions, Getting started for new members (onboarding.js), what you just read as one-click context, and —
-    when some exist — the conversations whose answers rely on documents that changed since, each one click away. All your
-    conversations are the sidebar's Recent list. */
-P.chats = () => {
+/** New chat (the sidebar's first row and the landing, ⌘K, ⌘⇧O): the composer with nothing open, in Ask. */
+A['chat-new'] = () => { if (S.navOpen) S.navOpen = false; if (S.cur?.r.page !== 'chats' || S.cur?.query?.mode) go('/chat'); else refresh(); setTimeout(focusComposer, 0); };
+/** New chat (/chat): the heading, the mode tabs (features/chat-modes.js) and the one composer. The chosen mode sets the
+    lead line (its description; a new member's lead in the default mode), the composer's hint and what is under it: a mode
+    with templates shows them as starters; one without shows example questions and — when some exist — the conversations whose answers rely on documents that changed since. All
+    your conversations are the sidebar's Recent list.
+    Loading (DESIGN_SYSTEM.md › Loading and arrival): the heading, tabs, composer and example questions are final at
+    first paint (the member's join time and the assistant are kept with the workspace); what follows them appends
+    downward once the member's home lands, fading in. */
+P.chats = ({ query = {} } = {}) => {
   const c = composer('new');
   pageHeader({ title: 'New chat' });
-  const recent = recentResources(8).map(x => x.doc).filter(d => !c.files.some(f => f.doc === d.id)).slice(0, 3);
-  const context = recent.length ? `<div class="chat-context" role="group" aria-label="Ask about what you just read"><span class="chat-context__label">Ask about what you just read</span>${recent.map(d => `<button type="button" class="chat-context__doc" data-act="chat-ref" data-id="${esc(d.id)}">${fileIcon(d.type, 'sm')}<span class="truncate" translate="no">${esc(docTitle(d))}</span>${ic('plus', 'i-xs')}</button>`).join('')}</div>` : '';
-  const stale = myConvs().filter(cv => outdatedAnswers(cv).length).sort((a, b) => b.at - a.at);
-  const review = stale.length ? `<section class="chat-review" aria-labelledby="chat-review-h">
-    <h2 class="chat-review__title" id="chat-review-h">${ic('retry', 'i-sm')}<span>${esc(stale.length === 1 ? '1 conversation relies on a document that changed' : `${stale.length} conversations rely on documents that changed`)}</span></h2>
-    ${stale.slice(0, 3).map(cv => `<a class="chat-review__item" href="#/chat/${esc(cv.id)}"><span class="chat-review__name truncate" translate="no">${esc(cv.title)}</span>${X.conversations.staleLine(cv)}</a>`).join('')}
-  </section>` : '';
-  const welcome = X.onboarding.title();
-  return `<div class="chat-canvas chat-drop" data-drop="new"><div class="chat-canvas__inner">
-    <h1 class="chat-canvas__title">${esc(welcome?.title || D.assistant?.welcome || 'What can I help you find?')}</h1>
-    ${welcome ? `<p class="chat-canvas__lead">${esc(welcome.lead)}</p>` : ''}
-    <div class="chat-ask" id="chat-ask">${composerHtml({ key: 'new', holder: c, lg: true })}
-    ${suggestions(c)}</div>
-    ${X.onboarding.gettingStarted()}${context}${review}
+  const M = X.chatModes, key = M ? M.sync(query) : '', mode = M?.byKey(key) || null;
+  const isNew = X.chat.isNew();
+  // One heading for every mode; the lead line is the mode's, so the composer sits at the same height in each.
+  const head = { title: isNew ? `Welcome, ${me().name}` : D.assistant?.welcome || inLang('What would you like to ask today?', 'Bạn cần hỏi gì hôm nay?'), lead: (isNew && M?.isDefault(key) && inLang('Ask, practise and write reports from documents.', 'Hỏi, luyện tập và viết báo cáo từ tài liệu.')) || (mode ? M.txt(mode.description) : 'Answers come from the documents you can read, each with its source.') };
+  const hasTemplates = !!mode && M.templatesOf(mode).length > 0;
+  const loading = pageLoading(), fresh = arrival();
+  // First use (features/samples.js): samples come before the mode's quick starts; Ask's example questions only show with the
+  // workspace's own starters over documents to ask about. With work of one's own, New chat is as it always was.
+  const samples = X.samples.home(mode, M?.isDefault(key) ?? true);
+  const first = samples.stage !== 'own';
+  const starters = (hasTemplates ? X.chatExamples?.templates(mode) : !first || (X.assistantStarters?.().length && X.samples.hasKnowledge()) ? X.chatExamples?.questions(mode) : '') || '';
+  let rest = '';
+  if (!hasTemplates && !loading) {
+    const stale = myConvs().filter(cv => outdatedAnswers(cv).length).sort((a, b) => b.at - a.at);
+    const review = stale.length ? `<section class="${cx('chat-review', fresh)}" aria-labelledby="chat-review-h">
+      <h2 class="chat-review__title" id="chat-review-h">${ic('retry', 'i-sm')}<span>${esc(stale.length === 1 ? '1 conversation relies on a document that changed' : `${stale.length} conversations rely on documents that changed`)}</span></h2>
+      ${stale.slice(0, 3).map(cv => `<a class="chat-review__item" href="#/chat/${esc(cv.id)}"><span class="chat-review__name truncate" translate="no">${esc(cv.title)}</span>${X.conversations.staleLine(cv)}</a>`).join('')}
+    </section>` : '';
+    rest = review;
+  }
+  return `<div class="chat-canvas chat-drop" data-drop="new"${loading ? ' aria-busy="true"' : ''}><div class="chat-canvas__inner">
+    <h1 class="chat-canvas__title">${esc(head.title)}</h1>
+    ${head.lead ? `<p class="chat-canvas__lead">${esc(head.lead)}</p>` : ''}
+    <div class="chat-ask" id="chat-ask">${M ? M.selector(key) : ''}${composerHtml({ key: 'new', holder: c, lg: true, placeholder: mode ? M.txt(mode.placeholder) : '' })}${quotaNote()}${first && hasTemplates && !samples.hidden ? '' : starters}</div>
+    ${first ? samples.html : ''}${first && hasTemplates && !samples.hidden ? starters : ''}${rest}${first ? '' : samples.html}
   </div></div>`;
 };
-AFTER.chats = ({ changed }) => { if (changed) { cui().panel = null; cui().edit = null; } afterComposer(changed); };
+AFTER.chats = ({ changed }) => { if (changed) { cui().panel = null; cui().edit = null; } afterComposer(changed); X.chatModes?.after(); };
 function threadSkel() {
   return `<div class="chat-thread" aria-busy="true" aria-label="Loading">${[0, 1].map(i => `<div class="chat-msg chat-msg--user"><span class="skeleton" style="width:${300 - i * 80}px;height:44px;border-radius:var(--radius-3xl)"></span></div><div class="stack gap-8"><span class="skeleton skeleton--line" style="width:40%;height:10px"></span><span class="skeleton skeleton--line" style="width:96%"></span><span class="skeleton skeleton--line" style="width:88%"></span><span class="skeleton skeleton--line" style="width:72%"></span></div>`).join('')}</div>`;
 }
 P.chatThread = ({ params }) => {
   const conv = convById(params.id);
   if (!isMine(conv)) {
-    // Someone else's conversation opens only through a live share whose audience includes you: read-only (sharedThread).
-    if (conv && X.shares?.sharedWithMe(conv.id)) return sharedThread(conv);
     crumbs([{ label: 'Not found' }]);
     return `<div class="page">${emptyState({ icon: 'message', title: 'This conversation isn’t available', desc: 'It may have been deleted, or it belongs to someone else.', actions: btn('New chat', { v: 'primary', icon: 'message-plus', act: 'chat-new' }) })}</div>`;
   }
@@ -926,18 +934,20 @@ P.chatThread = ({ params }) => {
   // Its parent is where it lives, as in Delete (conversations.js): its project, else its space; else it stands alone (its row in
   // the sidebar's Recent list is the current one).
   crumbs(proj ? [{ label: 'Projects', to: '/projects' }, { label: proj.name, to: '/project/' + proj.id }, { label: conv.title }] : sp ? [{ label: 'Spaces', to: '/spaces' }, { label: sp.name, to: '/space/' + sp.id }, { label: conv.title }] : [{ label: conv.title }]);
-  // The conversation's title is the top row's H1 (click it to rename), its Share and ⋯ the row's actions: the thread starts right under it.
+  // The conversation's title is the top row's H1 (click it to rename), its Share (features/shares.js) and ⋯ the row's actions:
+  // the thread starts right under it.
   const u = cui(); if (u.renaming && u.renaming !== conv.id) u.renaming = null;
-  const shared = liveShare(conv);
-  pageHeader({ title: conv.title, heading: X.conversations?.title(conv), actions: `<span class="chat-top-actions">${btn(shared ? 'Shared' : 'Share', { v: 'ghost', size: 'sm', icon: shared ? 'users' : 'share', act: 'chat-share', data: { id: conv.id }, tip: shared ? shareSummary(conv) : '' })}${iconBtn('more', 'More', { size: 'sm', menu: 'chat-more', data: { id: conv.id } })}</span>` });
+  const shared = X.shares.linkOf('conversation', conv.id);
+  pageHeader({ title: conv.title, heading: X.conversations?.title(conv), extra: X.chatModes?.chip(conv) || '', actions: `<span class="chat-top-actions">${btn(shared ? 'Shared' : 'Share', { v: 'ghost', size: 'sm', icon: shared ? 'users' : 'share', act: 'sh-share', data: { type: 'conversation', id: conv.id }, tip: shared ? X.shares.who(shared) : '' })}${iconBtn('more', 'More', { size: 'sm', menu: 'chat-more', data: { id: conv.id } })}</span>` });
   const panel = u.panel?.conv === conv.id ? u.panel : null;
   const streaming = run?.conv === conv.id;
   const ok = () => `<div class="chat-thread">${conv.messages.map(m => m.role === 'user' ? userHtml(m) : `<div class="chat-msg chat-msg--ai" id="msg-${m.id}">${aiInner(conv, m)}</div>`).join('')}</div><div class="chat-tail" id="chat-tail" aria-hidden="true" style="height:${turn ? u.tail || 0 : 0}px"></div>`;
-  const side = panel?.kind === 'file' ? X.chatFiles?.panel(conv, panel) || '' : '';
+  const making = panel?.kind === 'quiz' ? X.work.byId(panel.work) : null;
+  const side = panel?.kind === 'file' ? X.chatFiles?.panel(conv, panel) || '' : making ? WORK_KINDS.quiz.beside(making) : '';
   return `<div class="split chat-split">
     <div class="split__main chat-main chat-drop" data-drop="${conv.id}">
       <div class="chat-scroll" id="chat-scroll" data-keep-scroll>${gate({ ok, loading: threadSkel, error: ok, empty: ok })}</div>
-      <div class="chat-dock"><div class="chat-dock__inner">${streaming ? '' : X.chatFiles?.quickAsks?.(conv.id) || ''}${composerHtml({ key: conv.id, holder: conv, placeholder: 'Ask a follow-up', streaming })}</div></div>
+      <div class="chat-dock"><div class="chat-dock__inner">${streaming ? '' : X.chatFiles?.quickAsks?.(conv.id) || ''}${quotaNote()}${composerHtml({ key: conv.id, holder: conv, placeholder: 'Ask a follow-up', streaming, making: X.work.makingIn(conv.id) })}</div></div>
     </div>${side}</div>`;
 };
 AFTER.chatThread = ({ params, changed }) => {
@@ -976,7 +986,8 @@ async function stream(conv, am, fail) {
   const files = (um?.files || []).map(normFile);
   // The answer being replaced keeps when it was written, so stepping back to it (‹ 1/2 ›) shows it as it was.
   if (am.text && ['done', 'stopped'].includes(am.state || 'done')) { am.at ??= conv.at; am.variants ??= [snap(am)]; }
-  const plan = (X.chatFiles?.plan || basicPlan)(am.q, conv, files, am.mod, am.edit); am.mod = null;
+  // A mode's own turn (features/chat-agent.js: its skills, its tools) when it has one; else Ask's.
+  const plan = X.modeAgent?.plan(am.q, conv, files, am.edit) || (X.chatFiles?.plan || basicPlan)(am.q, conv, files, am.mod, am.edit); am.mod = null;
   const refreshed = am.refreshing || null; delete am.refreshing;
   delete am.activity; delete am.artifact;
   Object.assign(am, { text: '', citations: [], work: [], artifacts: [], noResults: null, partial: false, next: null, lowConf: false, feedback: null, reason: null, state: 'streaming', phase: 'work', refreshed });
@@ -1064,16 +1075,26 @@ function ask(conv, q, files = [], { edit = null } = {}) {
   stream(conv, am, fail);
   return am;
 }
-/** Start a conversation. project: the project it belongs to (its Knowledge references are attached to the first question). */
-function start(q, { scope = [], files = [], space = null, project = null } = {}) {
-  const conv = { id: uid('c'), owner: me().id, title: makeTitle(q), at: Date.now(), scope, ...(space ? { space } : {}), ...(project ? { project } : {}), messages: [] };
+/** Start a conversation. project: the project it belongs to (its Knowledge references are attached to the first question).
+    mode: the assistant mode it runs in (Conversation.mode, kept for every turn; none = the default). */
+function start(q, { scope = [], files = [], space = null, project = null, mode = '' } = {}) {
+  const conv = { id: uid('c'), owner: me().id, title: makeTitle(q), at: Date.now(), scope, ...(space ? { space } : {}), ...(project ? { project } : {}), ...(mode ? { mode } : {}), messages: [] };
   D.convs.unshift(conv); cui().panel = null;
   ask(conv, q, files);
   return conv;
 }
-/** Send the composer's question. A visitor can write it; sending asks them to sign in first, then it's sent as written. */
+/** An exchange asked beside a page (ask-panel.js) is a conversation like any other, listed in Recent: one per page visit
+    (`holder.conv` keeps it), searching only `docs`, the documents of that page. */
+X.recordAsk = (holder, docs, q, text, citations = []) => {
+  let conv = holder.conv && convById(holder.conv);
+  if (!conv) { conv = { id: uid('c'), owner: me().id, title: makeTitle(q), scope: [], docs: docs.filter(Boolean), messages: [] }; D.convs.unshift(conv); holder.conv = conv.id; }
+  conv.at = Date.now();
+  conv.messages.push({ id: uid('m'), role: 'user', text: q }, { id: uid('m'), role: 'assistant', text, citations, at: Date.now() });
+};
+/** Send the composer's message — in every mode the same: it starts (or continues) the conversation. A visitor can write
+    it; sending asks them to sign in first, then it's sent as written. */
 A['chat-send'] = () => {
-  if (!composer(composerKey()).draft.trim()) { $('#chat-input')?.focus(); return; }
+  if (!composer(composerKey()).draft.trim() || quotaOut()) { $('#chat-input')?.focus(); return; }
   requireMember('ask', sendComposer);
 };
 function sendComposer() {
@@ -1083,7 +1104,7 @@ function sendComposer() {
   if (run) { toast(run.conv === key ? 'Wait for this answer to finish, or stop it.' : 'Another answer is still being written. Wait for it or stop it.', { tone: 'accent' }); return; }
   const files = c.files.filter(f => f.ready).map(({ name, type, kind, doc }) => ({ name, type, kind, doc }));
   const off = c.off; c.draft = ''; c.files = []; c.off = [];
-  if (key === 'new') { const scope = c.scope.filter(id => canReadKb(kbById(id))); const space = holderSpace(c)?.id || null; c.scope = []; c.space = null; start(q, { scope, space, files }); }
+  if (key === 'new') { const scope = c.scope.filter(id => canReadKb(kbById(id))); const space = holderSpace(c)?.id || null; c.scope = []; c.space = null; start(q, { scope, space, files, mode: X.chatModes?.current() || '' }); }
   else if (key.startsWith('proj:')) {
     const pid = key.slice(5), scope = c.scope.filter(id => canReadKb(kbById(id))), space = holderSpace(c)?.id || null;
     const refs = (X.projects?.refs(pid) || []).filter(f => !off.includes(f.doc) && !files.some(x => x.doc === f.doc));
@@ -1091,8 +1112,6 @@ function sendComposer() {
   }
   else { const target = X.chatFiles?.editTarget?.(key); ask(convById(key), q, files, { edit: target?.id || null }); }
 }
-/** A suggestion fills the box (the person sees and can change the question before sending). */
-A['chat-starter'] = el => { composer(composerKey()).draft = el.dataset.prompt; refresh(); focusComposer(); };
 A['chat-stop'] = () => { if (run) run.stop = true; };
 A['chat-code-copy'] = el => { const code = el.closest('.chat-code')?.querySelector('code')?.textContent || ''; navigator.clipboard?.writeText(code.replace(/\n$/, '')); toast('Copied'); };
 function retry(msgId, mod) {
@@ -1103,7 +1122,7 @@ function retry(msgId, mod) {
 A['chat-retry'] = el => retry(el.dataset.msg, null);
 /** Continue a stopped answer: a new turn "Continue"; the assistant reads what was written (it stays in the history). */
 A['chat-continue'] = el => { const { conv, m } = findMsg(el.dataset.msg); if (conv && m && !run) ask(conv, 'Continue'); };
-A['chat-unscope'] = el => { const { conv } = findMsg(el.dataset.msg); if (!conv || run) return; conv.scope = []; conv.space = null; retry(el.dataset.msg, null); };
+A['chat-unscope'] = el => { const { conv } = findMsg(el.dataset.msg); if (!conv || run) return; conv.scope = []; conv.space = null; conv.docs = null; retry(el.dataset.msg, null); };
 
 /* ═══════════════ Living answers ═══════════════
    An answer remembers when it was written (m.at; a seeded one, its conversation's time until the conversation moves on). A source
@@ -1249,7 +1268,7 @@ MENUS['chat-ans-more'] = el => {
   const busy = !!run, again = (label, icon, mod) => ({ label, icon, disabled: busy, run: () => retry(m.id, mod) });
   const share = X.canShareToSpace?.(conv, m) ? [{ sep: true }, { label: `Share to ${spaceById(conv.space).name}`, icon: 'share', disabled: busy, run: () => X.spaceShareAnswer(conv, m) }] : [];
   return [{ section: 'Rewrite' }, again('More detail', 'list', 'detail'), again('Shorter', 'sliders', 'shorter'),
-    conv.scope?.length && { label: `Ask again in ${allLabel().replace(/^All/, 'all')}`, icon: 'layers', disabled: busy, run: () => A['chat-unscope']({ dataset: { msg: m.id } }) },
+    (conv.scope?.length || conv.docs?.length) && { label: `Ask again in ${allLabel().replace(/^All/, 'all')}`, icon: 'layers', disabled: busy, run: () => A['chat-unscope']({ dataset: { msg: m.id } }) },
     { sep: true }, { section: 'Download' },
     { label: 'Word document', icon: 'download', meta: '.doc', run: () => downloadAnswer(conv, m, 'word') },
     { label: 'PDF', icon: 'download', meta: '.pdf', run: () => downloadAnswer(conv, m, 'pdf') }, ...share].filter(Boolean);
@@ -1265,90 +1284,6 @@ A['chat-request'] = el => {
 /* Thread ⋯: the conversation menu of the sidebar's Recent rows and project pages (conversations.js), minus Rename — the title renames itself */
 MENUS['chat-more'] = el => X.conversations?.menu(convById(el.dataset.id), { rename: false }) || [];
 
-/* ═══════════════ Share ═══════════════
-   Sharing a conversation is a share of the LIVE conversation (features/shares.js; backend workspaces/{w}/shares/{s} with
-   target …/conversations/{c}): whoever it resolves for reads it as it grows, read-only, at /chat/:id (sharedThread). Its
-   audience is everyone in the workspace or the people chosen. The dialog edits your one live share: changing who can open
-   it revokes the old link and makes a new one (a share's audience is fixed); Stop sharing revokes it. Revoking is final, so
-   there is no Undo — sharing again makes a new link. The dialog edits a draft: Cancel discards it. */
-const liveShare = conv => (conv ? X.shares?.liveFor({ type: 'conversation', id: conv.id }) : null);
-const memberName = id => D.members.find(x => x.id === id)?.name || 'Someone';
-function namesList(ids) { const n = ids.map(memberName); return n.length <= 2 ? n.join(' and ') : `${n[0]}, ${n[1]} and ${n.length - 2} more`; }
-function shareSummary(conv) { const s = liveShare(conv); return !s ? '' : s.audience === 'people' ? `Shared with ${namesList(s.recipients)}` : `Anyone in ${curWs().name} can open it`; }
-const sameAudience = (s, d) => !!s && s.audience === d.who && (d.who !== 'people' || (s.recipients.length === d.people.length && s.recipients.every(id => d.people.includes(id))));
-A['chat-share'] = el => { const conv = convById(el.dataset.id), s = liveShare(conv); if (!conv) return; S.ui.chatShare = { id: conv.id, who: s?.audience || 'workspace', people: [...(s?.recipients || [])], q: '', touched: false }; openModal('chat-share'); };
-function shareMatches(s) {
-  const q = s.q.trim().toLowerCase(); if (!q) return [];
-  return (D.members || []).filter(x => x.id !== me().id && x.email !== me().email && x.status !== 'deactivated' && !s.people.includes(x.id) && (x.name.toLowerCase().includes(q) || x.email.toLowerCase().includes(q))).slice(0, 5);
-}
-M['chat-share'] = () => {
-  const s = ui('chatShare'), conv = convById(s.id), ws = curWs(); if (!conv) return { title: 'Share conversation', body: '' };
-  const asked = conv.messages.filter(m => m.role === 'user').length;
-  const err = s.who === 'people' && s.touched && !s.people.length ? 'Add at least one person.' : '';
-  const matches = shareMatches(s);
-  const chips = s.people.map(id => `<span class="chat-share__chip">${avatar(memberName(id), 'xs')}<span class="truncate">${esc(memberName(id))}</span><button type="button" class="chat-share__x" data-act="chat-share-remove" data-id="${esc(id)}" aria-label="Remove ${esc(memberName(id))}">${ic('x', 'i-xs')}</button></span>`).join('');
-  const people = s.who !== 'people' ? '' : `<div class="field"><label class="label" for="chat-share-q">People</label>
-    <div class="${cx('chat-share__box', err && 'is-invalid')}">${chips}<input id="chat-share-q" class="chat-share__input" type="text" value="${esc(s.q)}" placeholder="${s.people.length ? 'Add another person' : 'Search people by name or email'}" data-bind="chatShare.q" data-live data-enter="chat-share-enter" autocomplete="off" role="combobox" aria-expanded="${!!matches.length}" aria-controls="chat-share-opts" ${err ? 'aria-invalid="true" aria-describedby="chat-share-q-err"' : ''}></div>
-    ${matches.length ? `<div class="chat-share__opts" id="chat-share-opts" role="listbox" aria-label="People">${matches.map(x => `<button type="button" class="chat-share__opt" role="option" data-act="chat-share-add" data-id="${esc(x.id)}">${avatar(x.name, 'sm')}<span class="grow"><span class="chat-share__name">${esc(x.name)}</span><span class="t-xs muted truncate">${esc(x.email)}</span></span></button>`).join('')}</div>` : s.q.trim() ? `<div class="description">No one in ${esc(ws.name)} matches “${esc(s.q.trim())}”.</div>` : ''}
-    ${err ? `<div class="field-error" id="chat-share-q-err" role="alert">${ic('alert-circle')}<span>${esc(err)}</span></div>` : ''}</div>`;
-  const share = liveShare(conv), changed = !sameAudience(share, s);
-  const status = share ? `<div class="chat-share__status">${ic(share.audience === 'people' ? 'users' : 'building', 'i-sm')}<span class="grow">${esc(shareSummary(conv))}</span><span class="t-xs muted none">${esc(rel(share.at))}</span></div>` : '';
-  const link = share ? `<div class="field"><label class="label" for="chat-share-link">Link</label><div class="input-group input-group--suffix">${input({ id: 'chat-share-link', value: X.shares.url(share), attrs: 'readonly', cls: 'mono' })}<span class="input-group__suffix">${iconBtn('copy', 'Copy link', { size: 'sm', act: 'copy', data: { text: X.shares.url(share), msg: 'Link copied' } })}</span></div>${changed ? '<div class="description">Saving makes a new link. This one stops opening.</div>' : ''}</div>` : '';
-  return { title: 'Share conversation', icon: 'share',
-    desc: 'They read it as it grows, without replying. Answers and sources they can’t open stay hidden.',
-    body: ctxRow(itemIcon('message', '', 'sm'), esc(conv.title), `${plural(asked, 'question')} · Updated ${rel(conv.at).toLowerCase()}`) + status
-      + `<div class="field"><span class="label">Who can open it</span>${choiceGroup({ name: 'chat-share-who', value: s.who, act: 'chat-share-who', options: [['workspace', `Anyone in ${ws.name}`, 'Everyone who can sign in to this workspace.', 'building'], ['people', 'Only people you choose', 'Only the people you add below.', 'lock']] })}</div>`
-      + people + link,
-    footStart: share ? btn('Stop sharing', { v: 'danger-soft', act: 'chat-share-stop' }) : '',
-    foot: btn('Cancel', { v: 'ghost', act: 'close-modal' }) + btn(!share ? 'Share' : changed ? 'Update sharing' : 'Copy link', { v: 'primary', icon: !share || changed ? 'share' : 'copy', act: 'chat-share-save' }) };
-};
-A['chat-share-who'] = el => { const s = ui('chatShare'); s.who = el.dataset.value; s.touched = false; refreshLayer(); if (s.who === 'people') requestAnimationFrame(() => $('#chat-share-q')?.focus()); };
-A['chat-share-add'] = el => { const s = ui('chatShare'); if (!s.people.includes(el.dataset.id)) s.people.push(el.dataset.id); s.q = ''; refreshLayer(); requestAnimationFrame(() => $('#chat-share-q')?.focus()); };
-A['chat-share-enter'] = () => { const m = shareMatches(ui('chatShare'))[0]; if (m) A['chat-share-add']({ dataset: { id: m.id } }); else A['chat-share-save'](); };
-A['chat-share-remove'] = el => { const s = ui('chatShare'); s.people = s.people.filter(id => id !== el.dataset.id); refreshLayer(); $('#chat-share-q')?.focus(); };
-A['chat-share-save'] = async () => {
-  const s = ui('chatShare'), conv = convById(s.id); if (!conv) return closeModal();
-  if (s.who === 'people' && !s.people.length) { s.touched = true; refreshLayer(); $('#chat-share-q')?.focus(); return; }
-  const prev = liveShare(conv);
-  if (sameAudience(prev, s)) { if (await copyText(X.shares.url(prev), 'Link copied')) closeModal(); return; }
-  X.shares.revoke(prev);
-  const { share } = X.shares.create({ kind: 'share', target: { type: 'conversation', id: conv.id }, audience: s.who, recipients: s.who === 'people' ? [...s.people] : [] });
-  closeModal(); refresh();
-  const msg = prev ? 'Sharing updated. The new link is copied; the old one no longer opens.' : s.who === 'people' ? `Shared with ${namesList(s.people)}. Link copied.` : `Shared with everyone in ${curWs().name}. Link copied.`;
-  await copyText(X.shares.url(share), msg);
-};
-A['chat-share-stop'] = () => {
-  const conv = convById(ui('chatShare').id), share = liveShare(conv); if (!share) return;
-  X.shares.revoke(share); closeModal(); refresh();
-  toast('Stopped sharing. The link no longer opens.');
-};
-
-/* A conversation shared with you (read-only, live): what the owner asked and what the assistant answered, re-filtered for
-   you on every read — an answer built only from knowledge you can't open is withheld, sources you can't open are dropped.
-   No composer, feedback, retry, next steps or files (files are shared on their own); only the owner continues it. */
-function sharedAnswer(m) {
-  const all = m.citations || [], vis = visCites(m);
-  if (all.length && !vis.length) return `<p class="chat-hint">${ic('lock', 'i-xs')}<span>This answer uses knowledge you can’t open, so it isn’t shown.</span></p>`;
-  if (!m.text) return '';
-  const ctx = { cite: (n, k) => citeChip(m, vis, n, k) };
-  return `<div class="chat-answer">${md(answerText(m), ctx)}</div>`
-    + (vis.length < all.length ? `<p class="chat-hint">${ic('lock', 'i-xs')}<span>Some sources are hidden because you can’t open them.</span></p>` : '')
-    + (vis.length ? sourcesHtml(m, vis) : '');
-}
-function sharedThread(conv) {
-  ensureSeed(conv);
-  const share = X.shares.sharedWithMe(conv.id);
-  crumbs([{ label: conv.title }]);
-  pageHeader({ title: conv.title, meta: `Shared by ${memberName(conv.owner)} · ${rel(share.at)}` });
-  const turns = conv.messages.filter(m => m.role === 'user' || (m.state || 'done') === 'done').map(m => m.role === 'user'
-    ? `<div class="chat-msg chat-msg--user"><div class="chat-user"><div class="chat-bubble">${esc(m.text)}</div></div></div>`
-    : `<div class="chat-msg chat-msg--ai">${sharedAnswer(m)}</div>`).join('');
-  return `<div class="split chat-split"><div class="split__main chat-main">
-    <div class="chat-scroll" id="chat-scroll" data-keep-scroll>${gate({ ok: () => `<div class="chat-thread">${turns}</div>`, loading: threadSkel })}</div>
-    <div class="chat-dock"><div class="chat-dock__inner"><p class="chat-hint chat-hint--readonly">${ic('lock', 'i-xs')}<span>${esc(`Read-only. Only ${memberName(conv.owner)} can continue this conversation.`)}</span></p></div></div>
-  </div></div>`;
-}
-
 /* ═══════════════ Escape: edit → file editing → panel ═══════════════ */
 const prevEsc = A['esc-page'];
 A['esc-page'] = () => {
@@ -1361,8 +1296,7 @@ A['esc-page'] = () => {
 };
 
 /* ═══════════════ Product tour: New chat and the sidebar ═══════════════
-   A short, modal walk through New chat and the sidebar, by choice only: Getting started's "Take the tour" and the account menu
-   (Help › Product tour); it opens New chat and waits until it has finished loading. The page is dimmed
+   A short, modal walk through New chat and the sidebar, by choice only: the account menu's Help › Product tour; it opens New chat and waits until it has finished loading. The page is dimmed
    around a spotlight on the step's target and is inert while the tour runs: no clicks, no shortcuts (⌘K), no menus.
    Escape and Skip tour end it; Back / Next / Done move. Steps are resolved whenever the card is painted, so one whose
    target isn't on screen is skipped, and the ring and card follow their target when the page scrolls, resizes or changes.
@@ -1372,7 +1306,7 @@ A['esc-page'] = () => {
 const touch = () => matchMedia('(hover: none)').matches;
 const TOUR = [
   { id: 'ask', sel: '#chat-ask', title: 'Ask anything', body: () => `Answers come only from documents you can read in ${curWs().name}, with their sources. Attach files or choose what to search; the suggestions are questions people in your role ask.` },
-  { id: 'start', sel: '.onb-start:not(.onb-start--done)', title: 'What to do first', body: () => 'Three first steps, each with its button. They tick themselves off as you do them.' },
+  { id: 'start', sel: '#home-samples', title: inLang('Try a sample', 'Thử với tài liệu mẫu'), body: () => inLang('Finished results from a sample document: answer a question, read an answer with its source, open a report.', 'Kết quả đã làm xong từ tài liệu mẫu: trả lời một câu hỏi, đọc câu trả lời có nguồn, mở một báo cáo.') },
   { id: 'knowledge', sel: '#nav-knowledge', title: 'Knowledge', body: () => 'Everything the workspace holds, by domain, work, document type and audience. A topic opens its documents.' },
   { id: 'chat', sel: '#nav-chat', title: 'New chat', body: () => 'Come back here any time to start a conversation. Your conversations are listed under Recent, lower in the sidebar.' },
   { id: 'search', sel: '#side-search, #topbar-search', title: 'Find anything', body: () => touch() ? 'Search conversations, documents and pages.' : 'Search conversations, documents and pages, or press ⌘K.' },
@@ -1504,7 +1438,7 @@ function tourEnd(done) {
   if (tourAt == null) return;
   tourAt = null; tourUnmount();
   const back = tourBack; tourBack = null;
-  if (done) { A['onb-ask']?.(); toast('You’re all set. Ask your first question or open a document.'); }
+  if (done) { focusComposer(); toast('You’re all set. Ask your first question or open a document.'); }
   else ((back?.isConnected && back !== document.body) ? back : $('#chat-input'))?.focus({ preventScroll: true });
 }
 /** Opens New chat (closing whatever is open), waits until it has finished loading, then shows the first step on screen. */
@@ -1553,6 +1487,25 @@ window.addEventListener('keydown', e => {
 }, true);
 
 /* Internal API shared with chat-files.js and conversations.js */
-X.chat = { findMsg, answer, flowOf, plain, makeTitle, cui, composer, composerKey, composerHtml, composerFiles, afterComposer, suggestions, changedSources, outdatedAnswers, canDoc, visCites, normFile, mineKb, isMine, paint, focusComposer, ensureSeed, lastLine, ask, CLAIMS,
+/** In their first 30 days: greeted by name. */
+const isNewMember = () => { const m = memberById(me().id); return !!m?.joined && NOW - m.joined < 30 * DAY; };
+/* ── The month's AI allowance (GetMemberAiQuota) ──
+   Quiet from 80 percent; at the limit the composer says so, names the day it starts again and doesn't send. Samples and
+   everything already made stay open. D.aiQuota = { percent, scope: 'member' | 'workspace' } stands for the server's answer. */
+DATA_KEYS.push('aiQuota');
+const quota = () => (isVisitor() ? null : D.aiQuota || null);
+const quotaOut = () => (quota()?.percent || 0) >= 100;
+const quotaReset = () => { const d = new Date(); return fmtDate(+new Date(d.getFullYear(), d.getMonth() + 1, 1)); };
+function quotaNote() {
+  const q = quota(); if (!q || q.percent < 80) return '';
+  if (q.percent < 100) return `<p class="quota">${esc(q.scope === 'workspace' ? inLang(`Your school has used ${q.percent}% of this month’s AI allowance.`, `Trường đã dùng ${q.percent}% lượt AI của tháng này.`) : inLang(`You have used ${q.percent}% of your AI allowance this month.`, `Bạn đã dùng ${q.percent}% lượt AI của tháng này.`))}</p>`;
+  const words = q.scope === 'workspace'
+    ? inLang(`Your school’s shared AI allowance for this month is used up. It starts again on ${quotaReset()}; ask an administrator if you need it sooner. Samples and everything you made stay open.`, `Trường đã dùng hết lượt AI chung của tháng này. Lượt mới bắt đầu ngày ${quotaReset()}; nếu cần sớm hơn, hãy hỏi quản trị viên. Mẫu và những gì bạn đã làm vẫn mở được.`)
+    : inLang(`You have used up your AI allowance for this month. It starts again on ${quotaReset()}. Samples and everything you made stay open.`, `Bạn đã dùng hết lượt AI của tháng này. Lượt mới bắt đầu ngày ${quotaReset()}. Mẫu và những gì bạn đã làm vẫn mở được.`);
+  return `<p class="quota quota--stop" role="status">${ic('clock', 'i-sm')}<span>${esc(words)}</span></p>`;
+}
+X.chat = { isNew: isNewMember, quotaNote, start, findMsg, answer, flowOf, plain, makeTitle, cui, composer, composerKey, composerHtml, composerFiles, afterComposer, changedSources, outdatedAnswers, canDoc, visCites, normFile, mineKb, isMine, paint, focusComposer, ensureSeed, lastLine, ask, CLAIMS, holderSpace, setSpace,
+  /** A stored answer's text as a thread shows it, with its own markers (a link's page, features/shares.js). */
+  textHtml: (text, ctx) => X.reveal.html(text, inlineOf(ctx)),
   busy: () => !!run, streamingIn: id => run?.conv === id, stopIfIn: id => { if (run?.conv === id) run.stop = true; } };
 })();

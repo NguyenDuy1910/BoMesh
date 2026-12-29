@@ -282,7 +282,7 @@
     const valid = f.files.filter(x => !x.err), ws = curWs().name;
     const rows = valid.map(x => item({ lead: fileIcon(x.type), title: esc(x.name), desc: fmtSize(x.size) }));
     return {
-      size: 'lg', icon: 'sparkles', title: 'Analyzing',
+      size: 'lg', icon: 'bot', title: 'Analyzing',
       desc: 'The assistant suggests a title, concepts and a collection. You check them next.',
       body: `<div class="ctb-analyzing" role="status" aria-live="polite">${spinner()}<span>${valid.length > 1 ? `Reading the files and matching them against ${esc(ws)}’s taxonomy…` : `Reading the file and matching it against ${esc(ws)}’s taxonomy…`}</span></div>${list(rows)}`,
       foot: btn('Cancel', { v: 'ghost', act: 'close-modal' }) + btn('Check the details', { v: 'primary', iconRight: 'arrow-right', disabled: true }),
@@ -360,19 +360,79 @@
     refresh();
     submittedToast(docs);
   };
-  /** My files never need review: add to the personal base and make them usable right away. */
+  /** A file in My files, as the upload creates it: waiting for the system to prepare it. */
+  const privateDoc = (x, kb) => ({
+    id: uid('d'), kb: kb.id, name: x.name, type: x.type, size: Math.round(x.size), status: 'pending', source: 'upload', updated: Date.now(),
+    addedBy: me().name, pages: Math.max(1, Math.round(x.size / 9e4) % 60 || 4), passages: Math.round(18 + (x.size % 240)), error: '',
+  });
+  /** My files never need review: add to the personal base; the system prepares them on its own. */
   function addPrivate(valid) {
     const kb = personalKb(); if (!kb) return;
-    const docs = valid.map(x => ({
-      id: uid('d'), kb: kb.id, name: x.name, type: x.type, size: Math.round(x.size), status: 'pending', source: 'upload', updated: Date.now(),
-      addedBy: me().name, pages: Math.max(1, Math.round(x.size / 9e4) % 60 || 4), passages: Math.round(18 + (x.size % 240)), error: '',
-    }));
+    const docs = valid.map(x => privateDoc(x, kb));
     D.docs.push(...docs); kb.updated = Date.now();
     audit(docs.length === 1 ? 'Uploaded a document' : `Uploaded ${plural(docs.length, 'document')}`, kb.name);
-    X.processDocs?.(docs, { quiet: true });
+    X.processDocs?.(docs, { quiet: true, notify: false });
     refresh();
     toast('Added to My files', { action: { label: 'Open', run: () => go('/knowledge/library?tab=files') } });
   }
+
+  /* ── Upload straight into My files (its Upload button, or files dropped anywhere on the page): no dialog, no Process.
+     Each file shows on the page at once with its upload progress; once it's in, the system prepares it on its own (the
+     upload starts its ingestion run), so the page only ever shows Uploading → Preparing → ready. What can't be added
+     (type, size, empty) is said once, in one toast. A ZIP adds the documents inside it. ── */
+  async function uploadToMyFiles(inputs) {
+    const kb = personalKb(); if (!kb) return;
+    const ok = [], refused = [];
+    for (const x of inputs) {
+      if (SYSTEM_RE.test(x.path || x.name)) continue;
+      if (isZip(x.name)) {
+        const members = x.members || (x.file ? await zipMembers(x.file).catch(() => null) : null);
+        if (!members) { refused.push(x.name); continue; }
+        members.filter(m => !SYSTEM_RE.test(m.path) && !isZip(m.path)).forEach(m => { const e = fileEntry(m.path.split('/').pop(), m.size); (e.err ? refused : ok).push(e.err ? e.name : e); });
+        continue;
+      }
+      const e = fileEntry(x.name, x.size);
+      (e.err ? refused : ok).push(e.err ? x.name : e);
+    }
+    if (refused.length) toast(refused.length === 1 ? `Couldn’t add ${refused[0]}. Only documents up to 100 MB can be added.` : `Couldn’t add ${plural(refused.length, 'file')}. Only documents up to 100 MB can be added.`, { tone: 'danger' });
+    const ups = ok.slice(0, MAX_FILES).map(e => ({ ...e, kb: kb.id, at: Date.now() }));
+    if (!ups.length) return;
+    (S.uploads ??= []).unshift(...ups);
+    refresh();
+    const timer = setInterval(() => {
+      ups.forEach(u => { if (!u.done) u.pct = Math.min(100, u.pct + 9 + Math.random() * (u.size > 2e7 ? 6 : 24)); });
+      const arrived = ups.filter(u => u.pct >= 100 && !u.done);
+      if (arrived.length) {
+        arrived.forEach(u => { u.done = true; });
+        const docs = arrived.map(u => privateDoc(u, kb));
+        D.docs.push(...docs); kb.updated = Date.now();
+        S.uploads = S.uploads.filter(u => !arrived.includes(u));
+        audit(docs.length === 1 ? 'Uploaded a document' : `Uploaded ${plural(docs.length, 'document')}`, kb.name);
+        persist();
+        X.processDocs?.(docs, { quiet: true, notify: false });
+      }
+      refresh();
+      if (ups.every(u => u.done)) clearInterval(timer);
+    }, 160);
+  }
+  /** My files → Upload: the file picker straight away (a visitor signs in first). */
+  A['lib-upload'] = () => requireMember(null, () => {
+    const inp = document.createElement('input'); inp.type = 'file'; inp.hidden = true; inp.multiple = true;
+    inp.accept = OK_TYPES.map(x => '.' + x).join(',');
+    inp.addEventListener('change', () => { uploadToMyFiles(fromFiles(inp.files || [])); inp.remove(); });
+    document.body.appendChild(inp); inp.click();
+  });
+  /** Files dragged over My files: the whole page takes them (its veil says so); folders add the files inside them. */
+  const dropZone = e => e.target.closest?.('[data-drop="my-files"]');
+  const carriesFiles = e => [...(e.dataTransfer?.types || [])].includes('Files');
+  document.addEventListener('dragover', e => { const z = dropZone(e); if (!z || !carriesFiles(e)) return; e.preventDefault(); z.classList.add('is-drag'); });
+  document.addEventListener('dragleave', e => { const z = dropZone(e); if (z && !z.contains(e.relatedTarget)) z.classList.remove('is-drag'); });
+  document.addEventListener('drop', e => {
+    const z = dropZone(e); if (!z) return; e.preventDefault(); z.classList.remove('is-drag');
+    const entries = [...(e.dataTransfer?.items || [])].map(i => i.webkitGetAsEntry?.()).filter(Boolean);
+    if (entries.some(x => x.isDirectory)) walkEntries(entries).then(uploadToMyFiles);
+    else uploadToMyFiles(fromFiles(e.dataTransfer?.files || []));
+  });
 
   /* ═══════════════ How a contribution reads ═══════════════ */
   const who = (by, d) => (by === me().id ? 'You' : by ? actorName(by) : contributorName(d));
@@ -399,7 +459,7 @@
   function tail(d) {
     const l = lifecycleOf(d), kb = kbById(d.kb)?.name || 'the collection', e = lastEvent(d);
     switch (l.key) {
-      case 'analyzing': return { icon: 'sparkles', tone: 'accent', title: 'The assistant is reading it', desc: 'It suggests concepts and a collection for the reviewer.', live: true };
+      case 'analyzing': return { icon: 'bot', tone: 'accent', title: 'The assistant is reading it', desc: 'It suggests concepts and a collection for the reviewer.', live: true };
       case 'review': return { icon: 'clock', title: 'Waiting for a reviewer', desc: `The reviewers of ${kb} check it before it’s published.`, next: true };
       case 'changes': return { icon: 'pencil', title: isMine(d) ? 'Waiting for your revision' : 'Waiting for a revision', next: true };
       case 'queued': return { icon: 'clock', title: 'Waiting to be processed', desc: 'A reviewer chooses when it’s processed. Until then search and the assistant can’t use it.', next: true };

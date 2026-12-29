@@ -22,7 +22,9 @@ import { errorMessage } from "@/lib/api/client";
 import type { ComposerFile } from "@/modules/artifacts";
 
 import { chatKeys, converse, invalidateConversationLists, listMessages, type ConverseRequest, type Message } from "./api";
+import { getDraft, setDraft } from "./drafts.ts";
 import { onNextFrame } from "./frame.ts";
+import { isAiLimit, refreshAiQuota } from "./quota.ts";
 import { settledMessages, withSettled } from "./settle.ts";
 import { emptyTurn, endTurn, type AnswerMarker, type AnswerSource, type FlowEntry, type Turn } from "./turn.ts";
 
@@ -130,6 +132,12 @@ export function useLiveShape(conversation: string | undefined): LiveShape | unde
   return useSyncExternalStore(subscribe, () => (conversation ? shapes.get(conversation) : undefined), () => undefined);
 }
 
+/** The artifacts the live turn of `conversation` has named so far (a work it made, or changed: `revise_artifact`'s
+ *  progress names it), joined; re-renders only when that list changes, never per frame. */
+export function useLiveArtifacts(conversation: string | undefined): string {
+  return useSyncExternalStore(subscribe, () => (conversation ? (live.get(conversation)?.turn.artifacts.join("\n") ?? "") : ""), () => "");
+}
+
 /** The conversation whose answer is streaming right now, if any; re-renders only when that changes. */
 export function useStreamingConversation(): string | null {
   return useSyncExternalStore(subscribe, streamingConversation, () => null);
@@ -163,6 +171,8 @@ export interface AnswerWork {
   flow: FlowEntry[];
   startedAt: number;
   finishedAt?: number;
+  /** ErrorInfo reason of an answer that failed. */
+  cause?: string;
 }
 const answerWork = new Map<string, AnswerWork>();
 
@@ -255,13 +265,14 @@ export function sendTurn(queryClient: QueryClient, input: SendTurn): boolean {
       if (turn.message && earlier.length) variants.set(turn.message, earlier);
       if (turn.message && files.length) answerFiles.set(turn.message, files);
       // The stored copy keeps the flow it streamed with, so the answer row keeps its keys and nothing is re-mounted.
-      if (turn.message) answerWork.set(turn.message, { flow: turn.flow, startedAt: turn.startedAt, finishedAt: turn.finishedAt });
+      if (turn.message) answerWork.set(turn.message, { flow: turn.flow, startedAt: turn.startedAt, finishedAt: turn.finishedAt, cause: turn.reason });
       // The stream is the stored turn: write it where the thread reads stored messages, then let the live copy go.
       const settled = settledMessages({ questionName, question: request.message, turn });
       queryClient.setQueryData<Message[]>(messagesKey, (stored) => withSettled(stored ?? [], settled, request.replaceFromMessage));
       release(conversation, id);
       emit();
       void invalidateConversationLists(queryClient, workspace);
+      refreshAiQuota(queryClient, workspace);
       // A retry or edit superseded messages the stream never names; a turn cut short (stopped, or the connection
       // lost) is stored by the server as the request closes, so its copy decides.
       if (request.replaceFromMessage || turn.status !== "completed") await reconcile(queryClient, workspace, conversation, turn.message ?? questionName, !turn.message, newest);
@@ -277,7 +288,12 @@ export function sendTurn(queryClient: QueryClient, input: SendTurn): boolean {
         release(conversation, id);
         return;
       }
-      // Refused before streaming: nothing was stored; keep the question with the error.
+      // Refused before streaming: nothing was stored; keep the question with the error — and, when no AI allowance is
+      // left, the words in the composer for when there is.
+      if (isAiLimit(error)) {
+        if (!getDraft(conversation)) setDraft(conversation, request.message);
+        refreshAiQuota(queryClient, workspace);
+      }
       put({ ...entry, refused: true, turn: (final = endTurn(entry.turn, "failed", errorMessage(error))) });
     })
     .finally(() => {

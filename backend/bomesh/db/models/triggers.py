@@ -448,7 +448,7 @@ END;
         name="references",
         events=(
             "INSERT OR UPDATE OF tenant_id, kind, item_id, space_id, conversation_id, role_id, "
-            "recipient_user_ids"
+            "recipient_user_ids, artifact_revision"
         ),
         when="NEW.revoked_at IS NULL",
         body="""
@@ -465,6 +465,10 @@ BEGIN
     IF NEW.kind = 'invite'
        AND (v_item.item_kind <> 'collection' OR v_item.item_type <> 'standard') THEN
       RAISE EXCEPTION 'an invite targets a standard Collection, never a document or a system Collection';
+    END IF;
+    IF NEW.artifact_revision IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM artifacts WHERE item_id = NEW.item_id) THEN
+      RAISE EXCEPTION 'only a share of an artifact pins an artifact revision';
     END IF;
     v_scope := 'collection';
   ELSIF NEW.space_id IS NOT NULL THEN
@@ -645,7 +649,7 @@ END;
         name="owner",
         events=(
             "INSERT OR UPDATE OF tenant_id, owner_user_id, created_by_session_id, "
-            "scope_collection_ids, scope_space_ids"
+            "scope_collection_ids, scope_space_ids, scope_document_ids"
         ),
         body="""
 DECLARE
@@ -669,6 +673,12 @@ BEGIN
     WHERE NOT bomesh_is_space(scope.id, NEW.tenant_id)
   ) THEN
     RAISE EXCEPTION 'Conversation scope spaces must be spaces of its tenant';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM unnest(NEW.scope_document_ids) AS scope(id)
+    WHERE NOT bomesh_is_item(scope.id, NEW.tenant_id, 'document')
+  ) THEN
+    RAISE EXCEPTION 'Conversation scope documents must be Documents of its tenant';
   END IF;
   RETURN NEW;
 END;

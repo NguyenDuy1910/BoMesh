@@ -238,14 +238,22 @@ Nothing is parsed, contextualized, embedded or indexed, and no workflow
 starts — uploading 100 files creates 100 pending documents and zero runs,
 whichever collection they land in. Analysis is a separate, explicit
 `CreateIngestionRun` (`api_design.md` §6), started by a person, an API client
-or a Source schedule; a person may start one right after uploading. A
+or a Source schedule; a person may start one right after uploading. An
+artifact's copy in its owner's My files (`item_model.md` 4.5) is added the
+same way: each copy revision leaves it `PENDING` until a run processes it. A
 submission is analyzed before it is reviewed, so the reviewer decides on the
 assistant's classification and value assessment (`item_model.md` 4.7).
 Indexing is different: it happens only for published documents, and
 publishing starts it ("Analysis and indexing"). Rolling back a revision
 starts nothing. A `CONVERSATION_ATTACHMENT` needs no run to be usable in chat:
 the agent reads it through its Structured Document, which the first read
-parses and stores (never converting a legacy format in the request).
+parses and stores (never converting a legacy format in the request). A QUIZ
+artifact reads any source the same way, indexed or not, and cuts it into the
+chunks processing would index (`api_design.md` "Artifact"); it never converts
+either (highlights come from a PDF representation only when one is already
+stored). Neither read runs analysis or indexing or changes the document's
+deletion, content, publication or indexing state; the first parse records the
+stored Structured Document in the revision's `exports`, the only write.
 
 Runs and syncs execute in the ingestion worker
 (`python -m bomesh.services.ingestion.worker`), a process of its own with the
@@ -731,7 +739,8 @@ for the moment (HTTP 408, 409, 425, 429, 5xx, a refused or dropped
 connection, a timeout) is asked again up to five times with exponential
 backoff and jitter (1 s doubling to 30 s), waiting the provider's
 `Retry-After` instead when it gives one. A rejected key (401), spent credit
-or a usage limit (402; 403 or 429 naming a key limit, quota or credit), a
+or a usage limit (402; 403 or 429 naming a key limit, budget, quota or credit,
+or one of OpenAI's spend and usage limit codes), a
 wait longer than two minutes, or a provider still failing after the
 retries makes the provider **unavailable**: the call does not fail the
 document; the worker stops it untouched for its run to process again (see

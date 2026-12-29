@@ -1,13 +1,13 @@
 """Conversations (``workspaces/{w}/conversations/{c}``): CRUD, undelete and the converse turn.
 
 Conversations are owner-private: every method needs its workspace permission,
-then a conversation owned by someone else is PERMISSION_DENIED, except the
-reads (Get, ListMessages, GetMessage) for someone a live share of it resolves
-for (``readable_conversation``).
+then a conversation owned by someone else is PERMISSION_DENIED. Others read one
+only through a link its owner made (``sharing/content.py``).
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import (
     AsyncGenerator,
     Callable,
@@ -23,8 +23,9 @@ from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bomesh.agent import AgentStreamEvent
+from bomesh.agent.modes import DEFAULT_MODE, MODE_NAME_PATTERN, AssistantMode, ModeRegistry
 from bomesh.db.engine import SessionFactory, transaction_scope
-from bomesh.db.models import Conversation, Message
+from bomesh.db.models import Conversation, Message, Tenant
 from bomesh.errors import (
     AlreadyExists,
     FailedPrecondition,
@@ -33,9 +34,10 @@ from bomesh.errors import (
     PermissionDenied,
 )
 from bomesh.iam.authorizer import WorkspaceRef
-from bomesh.services.collaboration.membership import space_codes
+from bomesh.services.ai_usage.limits import ensure_ai_allowed
+from bomesh.services.collaboration.membership import is_space_member, space_codes
 from bomesh.services.collaboration.records import space_name
-from bomesh.services.conversations.chat import ChatService, TurnRequest
+from bomesh.services.conversations.chat import ChatService, TurnRequest, offers_file_work
 from bomesh.services.conversations.citations import outdated_sources
 from bomesh.services.conversations.records import (
     ConversationRecord,
@@ -48,15 +50,15 @@ from bomesh.services.conversations.scope import (
     require_edit_artifact,
     require_scope,
     retrieval_roots,
+    scope_entries,
 )
 from bomesh.services.kernel.audit import Audit
 from bomesh.services.kernel.context import RequestContext
 from bomesh.services.kernel.idempotency import Idempotency
 from bomesh.services.kernel.listing import ListQuery
 from bomesh.services.kernel.retention import require_restorable
-from bomesh.services.kernel.workspaces import WorkspaceResolver
+from bomesh.services.kernel.workspaces import WorkspaceResolver, available_modes, module_enabled
 from bomesh.services.workspaces.settings import assistant_settings
-from bomesh.services.workspaces.shares import conversation_shared_with
 
 if TYPE_CHECKING:
     from bomesh.runtime import AppRuntime
@@ -64,6 +66,7 @@ if TYPE_CHECKING:
 MAX_DISPLAY_NAME = 512
 #: Characters of the latest completed answer a Conversation carries for list previews.
 ANSWER_SNIPPET_LENGTH = 300
+_MODE_KEY = re.compile(MODE_NAME_PATTERN)
 _ANSWER_LENGTH_GUIDANCE = {
     "concise": "Keep answers short: lead with the answer and only the essential detail.",
     "detailed": "Give thorough answers with the relevant detail and context.",
@@ -78,15 +81,17 @@ class ConversationResourceService:
         sessions: SessionFactory,
         request_hash_secret: bytes,
         chat: Callable[[], ChatService],
+        modes: Callable[[], ModeRegistry],
     ) -> None:
         self._sessions = sessions
         self._secret = request_hash_secret
         self._chat = chat
+        self._modes = modes
         self._resolver = WorkspaceResolver()
 
     @classmethod
     def from_runtime(cls, runtime: AppRuntime) -> ConversationResourceService:
-        return cls(runtime.sessions(), runtime.request_hash_secret(), runtime.chat_service)
+        return cls(runtime.sessions(), runtime.request_hash_secret(), runtime.chat_service, runtime.modes)
 
     async def create(
         self,
@@ -98,13 +103,20 @@ class ConversationResourceService:
         pinned: bool,
         scope_collections: Sequence[str],
         scope_spaces: Sequence[str],
+        scope_documents: Sequence[str],
         request_id: UUID | None,
         validate_only: bool,
+        mode: str | None = None,
     ) -> ConversationRecord:
-        """A conversation owned by the caller; ``conversation_id`` taken is ALREADY_EXISTS."""
-        await self._resolver.open(
+        """A conversation owned by the caller; ``conversation_id`` taken is ALREADY_EXISTS.
+
+        ``mode`` (default ``ask``) must name an assistant mode (else
+        INVALID_ARGUMENT) the workspace offers now (else FAILED_PRECONDITION).
+        """
+        workspace = await self._resolver.open(
             ctx, WorkspaceRef(workspace_id), "conversations.create", write=True
         )
+        key_of_mode = self._mode(workspace, mode or DEFAULT_MODE).name
         if ctx.principal.session_id is None:
             raise PermissionDenied("Creating a conversation needs a signed-in session.")
         row_id = uuid4()
@@ -123,13 +135,18 @@ class ConversationResourceService:
                         "conversationId": conversation_id,
                         "displayName": title,
                         "pinned": pinned,
-                        "scope": {"collections": list(scope_collections), "spaces": list(scope_spaces)},
+                        "mode": key_of_mode,
+                        "scope": {
+                            "collections": list(scope_collections),
+                            "spaces": list(scope_spaces),
+                            "documents": list(scope_documents),
+                        },
                     },
                 )
                 if (replayed := await idempotency.replay(key)) is not None:
                     return await _record(session, ctx, await load_conversation(session, ctx, workspace_id, replayed.rsplit("/", 1)[-1]))
-            collections, spaces = await require_scope(
-                session, ctx, workspace_id, scope_collections, scope_spaces
+            collections, spaces, documents = await require_scope(
+                session, ctx, workspace_id, scope_collections, scope_spaces, scope_documents
             )
             taken = await session.scalar(
                 select(Conversation.id).where(
@@ -147,8 +164,10 @@ class ConversationResourceService:
                 created_by_session_id=ctx.principal.session_id,
                 conversation_name=title,
                 pinned=pinned,
+                mode=key_of_mode,
                 scope_collection_ids=list(collections),
                 scope_space_ids=list(spaces),
+                scope_document_ids=list(documents),
                 state={},
                 created_at=now,
                 updated_at=now,
@@ -164,11 +183,11 @@ class ConversationResourceService:
             return await _record(session, ctx, row)
 
     async def get(self, ctx: RequestContext, workspace_id: UUID, code: str) -> ConversationRecord:
-        """The caller's conversation (deleted included), or one shared with them."""
+        """The caller's conversation, deleted included."""
         await self._resolver.open(ctx, WorkspaceRef(workspace_id), "conversations.get", write=False)
         async with transaction_scope(self._sessions) as session:
-            row, owner = await readable_conversation(session, ctx, workspace_id, code)
-            return await _record(session, ctx, row, owner=owner)
+            row = await load_conversation(session, ctx, workspace_id, code)
+            return await _record(session, ctx, row)
 
     async def list(
         self, ctx: RequestContext, workspace_id: UUID, query: ListQuery
@@ -195,7 +214,8 @@ class ConversationResourceService:
         code: str,
         changes: Mapping[str, Any],
     ) -> ConversationRecord:
-        """``changes`` keyed by mask path: ``displayName``, ``pinned``, ``scope.collections``, ``scope.spaces``."""
+        """``changes`` keyed by mask path: ``displayName``, ``pinned``, ``scope.collections``,
+        ``scope.spaces``, ``scope.documents``."""
         await self._resolver.open(
             ctx, WorkspaceRef(workspace_id), "conversations.update", write=True
         )
@@ -205,24 +225,26 @@ class ConversationResourceService:
                 row.conversation_name = _display_name(changes["displayName"])
             if "pinned" in changes:
                 row.pinned = bool(changes["pinned"])
-            if "scope.collections" in changes or "scope.spaces" in changes:
+            if not changes.keys().isdisjoint(("scope.collections", "scope.spaces", "scope.documents")):
                 current = await _record(session, ctx, row)
-                collections, spaces = await require_scope(
+                collections, spaces, documents = await require_scope(
                     session,
                     ctx,
                     workspace_id,
                     _scope_change(changes, "scope.collections", current.scope_collections),
                     _scope_change(changes, "scope.spaces", current.scope_spaces),
+                    _scope_change(changes, "scope.documents", current.scope_documents),
                 )
                 row.scope_collection_ids = list(collections)
                 row.scope_space_ids = list(spaces)
+                row.scope_document_ids = list(documents)
             row.updated_at = datetime.now(UTC)
             await session.flush()
             await _audit(session, ctx, workspace_id, "UpdateConversation", conversation_name(workspace_id, code))
             return await _record(session, ctx, row)
 
     async def delete(self, ctx: RequestContext, workspace_id: UUID, code: str) -> ConversationRecord:
-        """Soft-delete; its live share stops resolving until ``:undelete``."""
+        """Soft-delete; a link to it stops opening until ``:undelete``."""
         await self._resolver.open(
             ctx, WorkspaceRef(workspace_id), "conversations.delete", write=True
         )
@@ -269,9 +291,10 @@ class ConversationResourceService:
         Errors are raised before the stream starts; once it runs, failures
         are reported in the stream (``response.failed``). ``client_message_id``
         becomes the stored user message's ID; an ID already used is
-        ``ALREADY_EXISTS``, so a resent request never starts a second turn.
+        ``ALREADY_EXISTS``, so a resent request never starts a second turn. At an
+        AI limit nothing is stored and the answer is ``AI_LIMIT_REACHED``.
         """
-        await self._resolver.open(
+        workspace = await self._resolver.open(
             ctx, WorkspaceRef(workspace_id), "conversations.converse", write=True
         )
         text = message.strip()
@@ -296,12 +319,18 @@ class ConversationResourceService:
             )
             roots, documents = await retrieval_roots(session, ctx, row)
             assistant = await assistant_settings(session, workspace_id)
+            work_space = await _work_space(session, ctx, workspace_id, row)
+            await ensure_ai_allowed(session, workspace_id, ctx.user_id)
+        mode = self._mode(workspace, row.mode, stored=True)
         if edit_artifact_id is not None and not assistant.file_work:
             raise FailedPrecondition("File work is turned off for this workspace, so files cannot be changed.")
+        if edit_artifact_id is not None and not offers_file_work(mode):
+            raise FailedPrecondition(f"Files are not changed in a {mode.name} conversation.")
         question_id = client_message_id or uuid4()
         message_id = uuid4()
         turn = TurnRequest(
             conversation_id=row.id,
+            conversation=code,
             question_id=question_id,
             message_id=message_id,
             text=text,
@@ -310,17 +339,41 @@ class ConversationResourceService:
             replace_from=replace_from,
             collection_ids=roots,
             document_ids=documents,
+            scope_ids=scope_entries(ctx, row, roots, documents),
             workspace_instructions=_workspace_instructions(
                 assistant.instructions, assistant.answer_length
             ),
             file_work=assistant.file_work,
+            work_module=module_enabled(workspace, "work"),
+            mode=mode,
+            work_space=work_space,
             metadata={
                 "conversation": conversation_name(workspace_id, code),
                 "message": message_name(workspace_id, code, message_id),
                 "question": message_name(workspace_id, code, question_id),
             },
         )
-        return await self._chat().stream_turn(ctx.in_workspace(workspace_id), turn)
+        return await self._chat().stream_turn(ctx, workspace_id, turn)
+
+    def _mode(self, workspace: Tenant, key: str, *, stored: bool = False) -> AssistantMode:
+        """The mode ``key`` names, offered in ``workspace`` now.
+
+        A key that names no mode is INVALID_ARGUMENT on ``mode`` when a request
+        names it, FAILED_PRECONDITION ``MODE_UNAVAILABLE`` when a conversation
+        already has it (``stored``: the mode was removed from the deployment). A
+        mode whose module or workflow is off is FAILED_PRECONDITION
+        ``MODE_UNAVAILABLE`` too.
+        """
+        found = self._modes().get(key) if _MODE_KEY.match(key) else None
+        if found is None and not stored:
+            raise InvalidArgument.for_field("mode", f"'{key}' is not an assistant mode.")
+        if found is None or not available_modes((found,), workspace):
+            raise FailedPrecondition(
+                f"The {key} mode is not available in this workspace.",
+                reason="MODE_UNAVAILABLE",
+                metadata={"mode": key},
+            )
+        return found
 
 
 # -- Loading ---------------------------------------------------------------------
@@ -353,36 +406,6 @@ async def load_conversation(
     return row
 
 
-async def readable_conversation(
-    session: AsyncSession, ctx: RequestContext, workspace_id: UUID, code: str
-) -> tuple[Conversation, bool]:
-    """``(conversation, caller is its owner)`` for a read-only method.
-
-    The owner reads it, deleted included. Anyone else reads a live
-    conversation only when a live share targeting it resolves for them
-    (``conversation_shared_with``); a deleted conversation is NOT_FOUND to
-    them, and no share is PERMISSION_DENIED.
-    """
-    row = await session.scalar(
-        select(Conversation).where(
-            Conversation.tenant_id == workspace_id, Conversation.code == code
-        )
-    )
-    name = conversation_name(workspace_id, code)
-    if row is None:
-        raise NotFound(f"Resource '{name}' was not found.")
-    if row.owner_user_id == ctx.user_id:
-        return row, True
-    if row.deleted_at is not None:
-        raise NotFound(f"Resource '{name}' was not found.")
-    if not await conversation_shared_with(
-        session, conversation_id=row.id, user_id=ctx.user_id, tenant_id=workspace_id
-    ):
-        raise PermissionDenied(f"Conversation '{name}' was not shared with you.")
-    return row, False
-
-
-
 async def live_conversation(
     session: AsyncSession, ctx: RequestContext, workspace_id: UUID, code: str
 ) -> Conversation:
@@ -413,17 +436,13 @@ def _owned(workspace_id: UUID, user_id: UUID, *, show_deleted: bool) -> Select[t
 
 
 async def _record(
-    session: AsyncSession, ctx: RequestContext, row: Conversation, *, owner: bool = True
+    session: AsyncSession, ctx: RequestContext, row: Conversation
 ) -> ConversationRecord:
-    """A shared reader (``owner=False``) gets neither the answer preview nor the
-    outdated sources: they are not re-filtered for them."""
     return ConversationRecord.of(
         row,
         await _space_names(session, row.tenant_id, row.scope_space_ids),
-        await _answer_snippets(session, [row.id]) if owner else {},
-        await outdated_sources(session, ctx.authorizer, ctx.principal, row.tenant_id, [row.id])
-        if owner
-        else None,
+        await _answer_snippets(session, [row.id]),
+        await outdated_sources(session, ctx.authorizer, ctx.principal, row.tenant_id, [row.id]),
     )
 
 
@@ -452,6 +471,19 @@ async def _space_names(
 ) -> dict[UUID, str]:
     codes = await space_codes(session, space_ids)
     return {space_id: space_name(workspace_id, code) for space_id, code in codes.items()}
+
+
+async def _work_space(
+    session: AsyncSession, ctx: RequestContext, workspace_id: UUID, row: Conversation
+) -> str | None:
+    """The code of the space a quiz the conversation's turns create is made in: its one
+    scoped space, when the caller is a member of it (as New chat's Practice did)."""
+    if len(row.scope_space_ids) != 1:
+        return None
+    [space_id] = row.scope_space_ids
+    if not await is_space_member(session, workspace_id, space_id, ctx.user_id):
+        return None
+    return (await space_codes(session, (space_id,))).get(space_id)
 
 
 async def _replaceable(session: AsyncSession, row: Conversation, name: str) -> UUID:
@@ -524,6 +556,5 @@ __all__ = [
     "ConversationResourceService",
     "live_conversation",
     "load_conversation",
-    "readable_conversation",
     "require_live",
 ]

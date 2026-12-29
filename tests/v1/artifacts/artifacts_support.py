@@ -7,12 +7,13 @@ in ``conftest.py``.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import AsyncIterator, Sequence
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, replace
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from bomesh.document_structure import Highlight
 from bomesh.connector.protocol import (
@@ -29,7 +30,8 @@ from bomesh.db.models import Item, ItemRevision, Space, Tenant, User
 from bomesh.document_index import IndexingContext
 from bomesh.runtime import AppRuntime
 from bomesh.services.knowledge_items.indexing import ItemIngestionService
-from harness import ApiClient, Sessions, World
+from bomesh.storage.keys import content_key
+from harness import ApiClient, Fakes, Sessions, World, build_runtime, harness_config
 from native_responses import ScriptedResponsesTransport, completed, created, message
 
 VIEWER = "roles/collectionViewer"
@@ -119,6 +121,80 @@ def script(runtime: AppRuntime, *answers: str) -> ScriptedResponsesTransport:
     )
     runtime._agent_transport = transport  # type: ignore[assignment]
     return transport
+
+
+@asynccontextmanager
+async def parsing_runtime(sessions: Sessions, fakes: Fakes) -> AsyncIterator[AppRuntime]:
+    """The harness runtime for tests that read stored documents: it parses in a thread
+    (no parsing processes to start per test)."""
+    config = harness_config()
+    runtime = build_runtime(
+        sessions, fakes, replace(config, ingestion_worker=replace(config.ingestion_worker, parse_processes=0))
+    )
+    try:
+        yield runtime
+    finally:
+        await runtime.aclose()
+
+
+async def stored(
+    world: World, sessions: Sessions, fakes: Fakes, parent: Item, name: str, text: str
+) -> Item:
+    """A Markdown document whose original is stored (never processed)."""
+    document = await world.make_document(parent, item_name=name, mime_type="text/markdown")
+    revision = document.current_revision
+    assert revision is not None
+    data = text.encode()
+    async with sessions.begin() as session:
+        await session.execute(
+            update(ItemRevision).where(ItemRevision.id == revision.id).values(size_bytes=len(data))
+        )
+    fakes.storage.put_bytes(data, content_key(document.workspace_code, revision.content_id))
+    return document
+
+
+def unreadable(monkeypatch: Any, runtime: AppRuntime, errors: dict[UUID, Exception]) -> None:
+    """Reading the text of the documents ``errors`` names fails with that error, as when a
+    file cannot be parsed or the model that reads scanned pages cannot be reached."""
+    service = type(runtime.ingestion_service())
+    read = service.revision_chunks
+
+    async def reading(self: Any, item: Item, *args: Any, **kwargs: Any) -> Any:
+        if item.id in errors:
+            raise errors[item.id]
+        return await read(self, item, *args, **kwargs)
+
+    monkeypatch.setattr(service, "revision_chunks", reading)
+
+
+async def done(api: ApiClient, operation: dict[str, Any]) -> dict[str, Any]:
+    """The finished operation of a generation that reads documents (parsing one may take seconds)."""
+    for _ in range(3000):
+        body = (await api.get(f"/api/v1/{operation['name']}")).json()
+        if body.get("done"):
+            return body
+        await asyncio.sleep(0.01)
+    raise AssertionError(f"operation {operation['name']} did not finish")
+
+
+async def revise(scene: Scene, artifact: dict[str, Any], instructions: str) -> dict[str, Any]:
+    """ReviseArtifact as the owner and wait for its operation; returns the finished operation."""
+    response = await scene.as_owner.post(
+        f"/api/v1/{artifact['name']}:revise", json={"instructions": instructions}
+    )
+    assert response.status_code == 200, response.text
+    return await done(scene.as_owner, response.json())
+
+
+async def text_of(scene: Scene, artifact: dict[str, Any], api: ApiClient | None = None) -> str:
+    """The text of the revision ``artifact`` names as its current one."""
+    revision = (await (api or scene.as_owner).get(f"/api/v1/{artifact['revision']}")).json()
+    return revision["snapshot"]["text"]
+
+
+async def state_of(scene: Scene, name: str) -> dict[str, Any]:
+    """The artifact ``name`` as the owner reads it now."""
+    return (await scene.as_owner.get(f"/api/v1/{name}")).json()
 
 
 async def finished(api: ApiClient, operation: dict[str, Any]) -> dict[str, Any]:
@@ -250,10 +326,17 @@ __all__ = [
     "artifact_id",
     "build_scene",
     "create",
+    "done",
     "draft",
     "finished",
     "index",
+    "parsing_runtime",
     "reason",
     "review",
+    "revise",
     "script",
+    "state_of",
+    "stored",
+    "text_of",
+    "unreadable",
 ]

@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
 from typing import TYPE_CHECKING
 from uuid import UUID
 
 from sqlalchemy import (
+    BigInteger,
     CheckConstraint,
+    Date,
     Index,
     Integer,
     LargeBinary,
+    Numeric,
     SmallInteger,
     String,
     Text,
@@ -26,6 +30,7 @@ from bomesh.db.models.base import (
     UUIDPrimaryKeyMixin,
     one_of,
     timestamp,
+    updated_now,
     uuid_column,
     uuid_fk,
 )
@@ -39,6 +44,11 @@ OPERATION_VERBS = (
     "reviseArtifact",
     "publishConceptScheme",
 )
+#: Who served a call (``AiProvider`` ID).
+AI_PROVIDERS = ("openai", "openrouter", "opencode")
+#: What a call was for; :data:`AI_COUNTED_PURPOSES` count toward the monthly limits.
+AI_USAGE_PURPOSES = ("chat", "quiz", "report", "search", "document_processing", "other")
+AI_COUNTED_PURPOSES = ("chat", "quiz", "report", "search")
 HEALTH_STATUSES = ("healthy", "degraded", "unhealthy", "not_configured")
 
 
@@ -131,3 +141,42 @@ class PlatformHealthCheck(UUIDPrimaryKeyMixin, Base):
     status: Mapped[str] = mapped_column(String(16), nullable=False)
     error_category: Mapped[str | None] = mapped_column(String(64))
     latency_ms: Mapped[int | None] = mapped_column(Integer)
+
+class AiUsageDay(UUIDPrimaryKeyMixin, Base):
+    """AI use of one day, summed from the usage each provider response reports.
+
+    One counter per day, workspace, person, model and purpose: a call adds to it, so the
+    table grows with days and people, never with calls."""
+
+    __tablename__ = "ai_usage_days"
+    __table_args__ = (
+        Index(
+            "uq_ai_usage_days_key",
+            "tenant_id",
+            "usage_date",
+            "user_id",
+            "provider",
+            "model",
+            "purpose",
+            unique=True,
+            postgresql_nulls_not_distinct=True,
+        ),
+        Index(None, "usage_date"),
+        CheckConstraint(one_of("provider", AI_PROVIDERS), name="provider_is_valid"),
+        CheckConstraint(one_of("purpose", AI_USAGE_PURPOSES), name="purpose_is_valid"),
+    )
+
+    usage_date: Mapped[date] = mapped_column(Date, nullable=False)
+    tenant_id: Mapped[UUID | None] = uuid_fk("tenants.id")
+    user_id: Mapped[UUID | None] = uuid_fk("users.id")
+    provider: Mapped[str] = mapped_column(String(32), nullable=False)
+    model: Mapped[str] = mapped_column(String(255), nullable=False)
+    purpose: Mapped[str] = mapped_column(String(32), nullable=False)
+    request_count: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="0")
+    input_tokens: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="0")
+    cached_input_tokens: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, server_default="0"
+    )
+    output_tokens: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="0")
+    cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(14, 6))
+    updated_at: Mapped[datetime] = updated_now()

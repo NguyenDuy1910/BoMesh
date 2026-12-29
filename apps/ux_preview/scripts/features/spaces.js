@@ -132,8 +132,6 @@
     return (D.works || []).filter(w => w.space === sp.id && (w.owner === me().id || (w.visibility === 'space' && (staff || (member && (sp.type !== 'course' || w.status === 'published'))))))
       .sort((a, b) => b.updated - a.updated);
   }
-  // The one work row; inside a space it doesn't repeat the space's name.
-  const workRow = w => X.workItem(w, { from: 'space', hideSpace: true });
   function nameError(name, selfId) {
     const n = (name || '').trim();
     if (!n) return 'Enter a name.';
@@ -152,11 +150,6 @@
   /* ── Shared entry points (other modules' actions, called defensively) ── */
   /** Ask inside a space: its assistant pane (features/space-assistant.js), never New chat. */
   A['space-ask'] = el => A['sa-open']?.(el);
-  function startWork(workflow, space, docs) {
-    if (A['work-start']) A['work-start']({ dataset: { workflow, space, docs } });
-    else go(`/work/new?workflow=${workflow}${space ? '&space=' + space : ''}${docs ? '&docs=' + docs : ''}`);
-  }
-  A['sp-work'] = el => startWork(el.dataset.workflow, el.dataset.space, el.dataset.docs);
   A['sp-request'] = el => {
     const { type, space } = el.dataset;
     if (A['rq-new']) A['rq-new']({ dataset: { type, space } }); else go('/requests/new' + (type ? '?type=' + type : ''));
@@ -198,10 +191,11 @@
   /** Documents the caller can open in a space (what the card promises before anyone joins). */
   const docCount = sp => (X.spaceDocs ? X.spaceDocs(sp).length : 0);
   function listEmpty(tab, canCreate, useTabs) {
+    if (!isAdmin() && !visibleSpaces().length) return emptyState({ icon: 'spaces', title: inLang('No community to join yet', 'Chưa có cộng đồng nào để tham gia'), desc: inLang('A community is where a class or a group shares documents and works together. When one opens to you, it shows up here.', 'Cộng đồng là nơi một lớp hoặc một nhóm dùng chung tài liệu và làm việc cùng nhau. Khi có cộng đồng mở cho bạn, bạn sẽ thấy ở đây.'), actions: btn('New chat', { v: 'primary', act: 'chat-new' }), boxed: true });
     if (tab === 'mine') {
       const kinds = spaceTypeIds().map(t => spaceType(t).plural.toLowerCase());
       const browse = useTabs ? btn('Browse ' + spaceType(spaceTypeIds()[0]).plural.toLowerCase(), { href: '/spaces?tab=' + spaceTypeIds()[0] }) : '';
-      return emptyState({ icon: 'layers', title: 'You’re not in any spaces yet', desc: `Spaces bring people, materials and work together by ${esc(kinds.join(', ').replace(/, ([^,]*)$/, ' and $1'))}.`, actions: (canCreate ? btn('Create space', { v: 'primary', icon: 'plus', act: 'sp-create' }) : '') + browse, boxed: true });
+      return emptyState({ icon: 'spaces', title: 'You’re not in any spaces yet', desc: `Spaces bring people, materials and work together by ${esc(kinds.join(', ').replace(/, ([^,]*)$/, ' and $1'))}.`, actions: (canCreate ? btn('Create space', { v: 'primary', icon: 'plus', act: 'sp-create' }) : '') + browse, boxed: true });
     }
     const t = spaceType(tab);
     return emptyState({ icon: t.icon, title: `No ${t.plural.toLowerCase()} yet`, desc: esc(t.desc), actions: canCreate ? btn(`Create ${t.label.toLowerCase()}`, { v: 'primary', icon: 'plus', act: 'sp-create', data: { type: tab } }) : '', boxed: true });
@@ -273,7 +267,7 @@
       <div class="sp-wiz__sum"><p class="ln-label">${esc('What happens next')}</p><p>${esc(nDocs ? inLang(`BoMesh reads the ${plural(nDocs, 'document')} and organizes learning units with their sources and practice. You can adjust them afterwards; you don’t have to.`, `BoMesh đọc ${nDocs} tài liệu và sắp xếp thành các phần học kèm nguồn và câu luyện tập. Bạn có thể điều chỉnh sau, không bắt buộc.`) : 'The community opens empty, with a place to add documents. Learning content appears once there is something to learn from.')}</p></div>`;
     const last = f.step === CREATE_STEPS.length - 1;
     return {
-      title: 'Create a community', size: 'lg', icon: 'layers',
+      title: 'Create a community', size: 'lg', icon: 'spaces',
       desc: steps,
       body: [about, docs, access][f.step],
       footStart: last ? `You’ll be its ${esc(lead.toLowerCase())}.` : f.step === 1 && nDocs ? esc(inLang(`${plural(nDocs, 'document')} selected`, `Đã chọn ${nDocs} tài liệu`)) : f.step === 1 ? esc('Prototype: “Browse files” adds sample files.') : '',
@@ -346,7 +340,7 @@
   /* ═══════════════════════════ Space page ═══════════════════════════ */
   function unavailable() {
     crumbs([{ label: 'Spaces', to: '/spaces' }, { label: 'Not available' }]);
-    return `<div class="page">${emptyState({ icon: 'layers', title: 'This space isn’t available', desc: 'It may have been archived, or it’s private.', actions: btn('Browse spaces', { v: 'primary', href: '/spaces' }), boxed: true })}</div>`;
+    return `<div class="page">${emptyState({ icon: 'spaces', title: 'This space isn’t available', desc: 'It may have been archived, or it’s private.', actions: btn('Browse spaces', { v: 'primary', href: '/spaces' }), boxed: true })}</div>`;
   }
   function metaLine(sp) { return [spaceType(sp.type).label, sp.code, sp.term, sp.schedule].filter(Boolean).map(esc).join(' · '); }
   function peopleLine(sp, link) {
@@ -373,13 +367,12 @@
     const askTeam = !staff && role && questionType(sp) ? btn(team, { icon: 'users', act: 'sp-ask-staff', data: { space: sp.id } }) : '';
     return askTeam + ask + (tab === 'documents' ? addMaterials(sp) : '') + (newInHeader && tab === 'work' ? newWork(sp) : '');
   }
-  /** One workflow: a direct button named after it. Several: New ▾. */
+  /** The space's way into making work: New chat in the mode that makes quizzes, with the space chosen — its staff make
+      the quiz for students (a draft until they publish it), a member a practice kept here. Nothing where no mode fits. */
   function newWork(sp, v = 'primary') {
-    const wf = workflowsFor(sp);
-    if (wf.length === 1) return btn(wf[0].label, { v, icon: wf[0].icon, act: 'sp-work', data: { workflow: wf[0].id, space: sp.id } });
-    return btn('New', { v, icon: 'plus', iconRight: 'chevron-down', menu: 'sp-new', data: { id: sp.id } });
+    const p = X.chatModes?.quizIn(sp);
+    return p ? btn(p.staff ? 'Quiz for students' : 'Practice', { v, icon: p.staff ? 'list' : 'check-circle', href: X.chatModes.href(p.mode, { space: sp.id }) }) : '';
   }
-  MENUS['sp-new'] = el => { const sp = spaceById(el.dataset.id); return sp && hasModule('work') ? workflowsFor(sp).map(w => ({ label: w.label, icon: w.icon, run: () => startWork(w.id, sp.id) })) : []; };
   /** Offices whose staff work a request queue: the queue is their space's main view. */
   const isDesk = (sp, staff) => staff && sp.type === 'office' && requestTypesOf(sp).length > 0;
   /** The room's sections — the same for every community: Learning (its home, features/space-learning.js) · Documents ·
@@ -392,7 +385,7 @@
     t.push({ id: 'overview', label: 'Learning', icon: 'graduation' }, { id: 'documents', label: 'Documents', icon: 'files' });
     if (visitor) return t;
     t.push({ id: 'discussions', label: 'Discussion', icon: 'message' });
-    if (hasModule('work')) t.push({ id: 'work', label: 'Work', icon: 'layers' });
+    if (hasModule('work')) t.push({ id: 'work', label: 'Work', icon: 'work' });
     if (staff && !desk && requestTypesOf(sp).length) queue();
     return t;
   }
@@ -455,7 +448,7 @@
     // Not in it and can't look in: outside the room, with the way in.
     if (visitor && mode !== 'open') { crumbs([{ label: 'Spaces', to: '/spaces' }, { label: sp.name }]); return lockedPage(sp, mode); }
     const ctx = { role, staff, manage, visitor, query };
-    ctx.newInHeader = (staff || (manage && !role)) && !isDesk(sp, staff) && hasModule('work') && workflowsFor(sp).length > 0;
+    ctx.newInHeader = (staff || (manage && !role)) && !isDesk(sp, staff) && !!X.chatModes?.quizIn(sp);
     const list = tabsFor(sp, ctx);
     // Settings and Members (from the space's menu, and the member count) are pages of the room outside its sections.
     const aside = (query.tab === 'settings' && manage) ? 'settings' : query.tab === 'people' && !visitor ? 'people' : '';
@@ -578,14 +571,14 @@
     toast(`Unlinked “${d.name}”`, { action: { label: 'Undo', run: () => { d.contexts = prev; persist(); refresh(); } } });
   };
 
-  /* ── Work ── (the same work row as /work, without the space's name) */
+  /* ── Work ── (the same work cards as /work) */
   function workTab(sp, { staff, newInHeader }) {
-    const works = worksIn(sp), wf = workflowsFor(sp);
-    const starts = wf.slice(0, 2).map((w, i) => btn(w.label, { v: i || newInHeader ? 'tertiary' : 'primary', icon: w.icon, act: 'sp-work', data: { workflow: w.id, space: sp.id } })).join('') + (wf.length > 2 ? btn('More', { v: 'ghost', iconRight: 'chevron-down', menu: 'sp-new', data: { id: sp.id } }) : '');
-    const empty = () => emptyState({ icon: 'sparkles', title: 'No work here yet', desc: staff ? 'What you make from this space’s materials shows up here. Drafts stay private until you share or send them for review.' : 'Things you make here, and work the team shares, show up here.', actions: starts, boxed: true });
-    const body = gate({ loading: () => skelRows(4), empty, ok: () => (works.length ? list(works.map(workRow), 'work-list') : empty()) });
-    // Where the header has no New (members, office staff), work starts here.
-    const newBtn = !newInHeader && wf.length && works.length && S.pageState === 'live' ? `<div class="toolbar"><div class="toolbar__end">${newWork(sp, 'tertiary')}</div></div>` : '';
+    const works = worksIn(sp), start = newWork(sp, newInHeader ? 'tertiary' : 'primary');
+    const empty = () => emptyState({ icon: 'work', title: 'No work here yet', desc: staff ? 'What you make for this space shows up here. A quiz stays a draft until you publish it.' : 'Things you make here, and work the team shares, show up here.', actions: start, boxed: true });
+    // The same cards as Work; opened from here, a card's page crumbs back to this tab.
+    const body = gate({ loading: () => X.work.gridSkeleton(4), empty, ok: () => (works.length ? X.work.grid(works, { from: 'space' }) : empty()) });
+    // Where the header has no way in (members, office staff), work starts here.
+    const newBtn = !newInHeader && start && works.length && S.pageState === 'live' ? `<div class="toolbar"><div class="toolbar__end">${newWork(sp, 'tertiary')}</div></div>` : '';
     return newBtn + body;
   }
 

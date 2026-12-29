@@ -1,14 +1,12 @@
 ---
 name: data-analysis
 description: Analyse tabular data (CSV/TSV, Excel sheets, JSON) with pandas — profiling, cleaning, filtering, aggregating, reconciling totals and charting — and report results with stated assumptions. Use for any calculation, comparison, statistic or chart over data files.
-version: 1.0.0
-tags: [data, pandas, analysis, charts]
 ---
 
 # Data analysis
 
 Scripts: `/skills/data-analysis/scripts/`. Chart conventions and recipes:
-`/skills/data-analysis/reference/charts.md`. For producing a formatted Excel
+`/skills/data-analysis/references/charts.md`. For producing a formatted Excel
 deliverable also read `/skills/xlsx/SKILL.md`.
 
 ## 1. Profile before computing

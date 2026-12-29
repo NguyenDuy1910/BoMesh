@@ -14,7 +14,7 @@ import pytest
 from sqlalchemy import update
 
 from bomesh.services.identity.sessions import SessionService
-from bomesh.db.models import AccessSession
+from bomesh.db.models import AccessSession, Tenant, TenantMembership, User
 from bomesh.errors import Unauthenticated
 from bomesh.runtime import AppRuntime
 from harness import ApiClient, Sessions, World
@@ -61,6 +61,50 @@ async def test_an_expired_session_is_rejected_and_its_end_is_committed(
 async def test_garbage_tokens_are_unauthenticated(runtime: AppRuntime) -> None:
     with pytest.raises(Unauthenticated):
         await SessionService.from_runtime(runtime).authenticate("not.a.token")
+
+
+async def _last_active(sessions: Sessions, workspace: Tenant, user: User) -> datetime | None:
+    async with sessions() as session:
+        row = await session.get(
+            TenantMembership, {"user_id": user.id, "tenant_id": workspace.id}
+        )
+    assert row is not None
+    return row.last_active_at
+
+
+@pytest.mark.asyncio
+async def test_a_request_naming_a_workspace_marks_its_member_active_there(
+    client: ApiClient, world: World, sessions: Sessions
+) -> None:
+    owner = await world.make_user()
+    named, other = await world.make_workspace(owner), await world.make_workspace(owner)
+    member = await world.add_member(named)
+    api = await client.as_(owner)
+
+    assert (await api.get("/api/v1/users/me")).status_code == 200
+    assert await _last_active(sessions, named, owner) is None
+
+    assert (await api.get(f"/api/v1/workspaces/{named.id}")).status_code == 200
+    first = await _last_active(sessions, named, owner)
+    assert first is not None
+    # Only the caller, only there, and not again on every request.
+    assert await _last_active(sessions, other, owner) is None
+    assert await _last_active(sessions, named, member) is None
+    assert (await api.get(f"/api/v1/workspaces/{named.id}")).status_code == 200
+    assert await _last_active(sessions, named, owner) == first
+
+
+@pytest.mark.asyncio
+async def test_a_suspended_member_is_not_marked_active(
+    client: ApiClient, world: World, sessions: Sessions
+) -> None:
+    workspace = await world.make_workspace(await world.make_user())
+    member = await world.add_member(workspace)
+    api = await client.as_(member)
+    await world.suspend_member(workspace, member)
+
+    assert (await api.get(f"/api/v1/workspaces/{workspace.id}")).status_code == 403
+    assert await _last_active(sessions, workspace, member) is None
 
 
 def test_the_http_layer_opens_no_transactions() -> None:

@@ -139,7 +139,7 @@
   const findingsHtml = fs => `<ul class="ln-findings">${fs.map(f => `<li>${ic(FIND_ICON[f.kind] || 'info', 'i-sm')}<span translate="no">${esc(f.text)}</span></li>`).join('')}</ul>`;
   X.lnSetupView = (sp, ctx) => {
     const run = X.lnRunning(sp);
-    if (!ctx.manage) return `<section class="ln-sec ln-wait">${emptyState({ icon: 'sparkles', title: 'This community is being prepared', desc: esc('Its learning content appears here in a moment. Discussion is already open.'), compact: true })}</section>`;
+    if (!ctx.manage) return `<section class="ln-sec ln-wait">${emptyState({ icon: 'bot', title: 'This community is being prepared', desc: esc('Its learning content appears here in a moment. Discussion is already open.'), compact: true })}</section>`;
     return `<section class="ln-sec ln-setup" role="status" aria-live="polite">
       <p class="ln-kicker">${esc('Setting up')}</p>
       <h2 class="ln-setup__title">${esc(inLang(`Preparing the learning space from ${plural(run.docs.length, 'document')}`, `Đang chuẩn bị không gian học từ ${run.docs.length} tài liệu`))}</h2>

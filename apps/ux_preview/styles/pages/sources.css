@@ -95,6 +95,11 @@ button.src-stepper__btn:focus-visible { outline: 2px solid var(--focus); outline
 /* Account dialog (connections.js): app choices lead with the app's own mark */
 .acc-app { align-items: center; }
 .acc-note { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: var(--radius-xl); background: var(--surface-secondary); font-size: 13px; line-height: 19px; color: var(--muted); }
+/* The row's fix stays in reach when the table is wider than its place: its cell is pinned to the end. */
+@container app (min-width: 760px) { .src-actions { position: sticky; right: 0; } }
+/* Laptops: tighter cells, then names capped and Last sync left to the drawer, so Status and the fix always show. */
+@container app (min-width: 760px) and (max-width: 1340px) { .table__cell:has(~ .src-actions) { padding-inline: 10px; } }
+@container app (min-width: 760px) and (max-width: 1120px) { .src-lastcol { display: none; } .src-min { max-width: 144px; } }
 .acc-note > .i { flex: none; margin-top: 2px; color: var(--success-soft-foreground); }
 .src-tree-bar .search-field { flex: 1 1 200px; max-width: none; }
 .src-tree-bar .toolbar__end { white-space: nowrap; }

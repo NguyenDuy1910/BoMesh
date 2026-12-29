@@ -15,6 +15,7 @@ from fastapi.routing import APIRoute
 from api.aip.errors import register_error_handlers
 from api.timing import ApiTimingMiddleware
 from api.v1 import (
+    ai_usage,
     artifacts,
     collaboration,
     conversations,
@@ -24,12 +25,14 @@ from api.v1 import (
     knowledge_items,
     library,
     operations,
+    samples,
     taxonomy,
     taxonomy_assignments,
     workspaces,
 )
 from bomesh.health import HealthRecorder
 from bomesh.runtime import AppRuntime
+from bomesh.services.artifacts.library_copy import keep_library_copies
 from bomesh.services.operations.operations import reconcile_abandoned_operations
 
 API_PREFIX = "/api/v1"
@@ -39,6 +42,7 @@ UPLOAD_PREFIX = "/upload/api/v1"
 ROUTERS: tuple[APIRouter, ...] = (
     identity.router,
     workspaces.router,
+    ai_usage.router,
     library.router,
     knowledge_items.router,
     knowledge_curation.router,
@@ -47,6 +51,7 @@ ROUTERS: tuple[APIRouter, ...] = (
     ingestion.router,
     conversations.router,
     artifacts.router,
+    samples.router,
     collaboration.router,
     operations.router,
 )
@@ -104,10 +109,13 @@ def _operation_id(route: APIRoute) -> str:
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Mark abandoned operations, start the sandbox and the health recorder, warm the
-    search clients, close clients at shutdown. Ingestion repairs belong to the ingestion worker."""
+    search clients, keep artifacts' My-files copies, write AI use, close clients at
+    shutdown. Ingestion repairs belong to the ingestion worker."""
 
     runtime: AppRuntime = app.state.runtime
     started = datetime.now(UTC)
+    # Every artifact revision this process writes reaches its owner's My files (item_model.md §4.5).
+    keep_library_copies(runtime)
     # Single replica: every operation unfinished from before this process lost its worker.
     abandoning = asyncio.create_task(_reconcile_operations(runtime, started))
     # The sandbox never delays startup: until Docker answers, chat runs without it.
@@ -117,10 +125,12 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
         HealthRecorder(runtime.health_service(), runtime.sessions()).run()
     )
     warming = asyncio.create_task(_warm_search(runtime))
+    # What the model calls of this process use (its last counts are written by ``aclose``).
+    metering = asyncio.create_task(runtime.ai_usage_ledger().run())
     try:
         yield
     finally:
-        for task in (abandoning, sandbox, recording, warming):
+        for task in (abandoning, sandbox, recording, warming, metering):
             task.cancel()
             with suppress(asyncio.CancelledError):
                 await task

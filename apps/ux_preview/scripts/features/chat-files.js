@@ -16,7 +16,8 @@ const art = id => D.artifacts[id];
 const latest = a => a.revs[a.revs.length - 1];
 const revOf = (a, n) => a.revs.find(r => r.n === +n) || latest(a);
 const sizeOf = rev => rev.sheets ? 6000 + rev.sheets.reduce((s, sh) => s + sh.rows.length * sh.cols.length * 22, 0) : 9000 + (rev.html || '').length * 2;
-function addRev(a, rev) { const r = { n: a.revs.length + 1, at: Date.now(), by: 'assistant', summary: 'First version', ...rev }; r.size = sizeOf(r); a.revs.push(r); return r; }
+/** Every version also lands in the file's copy in My files (features/library.js). */
+function addRev(a, rev) { const r = { n: a.revs.length + 1, at: Date.now(), by: 'assistant', summary: 'First version', ...rev }; r.size = sizeOf(r); a.revs.push(r); X.myFiles?.art(a); return r; }
 function newArt({ id, conv, title, file, type, rev, sources = [] }) {
   id = id || uid('art'); const a = { id, conv, title, file, type, revs: [], published: [], sources };
   D.artifacts[id] = a; addRev(a, rev); return a;
@@ -110,6 +111,7 @@ const transform = (a, instr) => { const base = clone(latest(a)); return KIND(a.t
 /* ═══════════════ Planning a turn (canned, permission-aware) ═══════════════ */
 const SHEET_RX = /spreadsheet|excel|xlsx|csv|table of|filter|totals?\b|sum of|count|list (every|all)|analy[sz]e|clean/i;
 const DOC_RX = /\b(draft|write|memo|one.?pager|report|proposal|document|docx|letter|brief)\b/i;
+const QUIZ_RX = /\b(quiz|mock exam|test me|practi[cs]e questions)\b|trắc nghiệm|bài kiểm tra|bài luyện tập|thi thử/i;
 function targetArt(conv, q) {
   const arts = Object.values(D.artifacts).filter(a => a.conv === conv.id);
   const named = arts.find(a => q.includes(`“${a.title}”`) || q.toLowerCase().includes(a.title.toLowerCase()) || q.includes(a.file));
@@ -137,6 +139,19 @@ function plan(q, conv, files, mod, edit) {
   const seen = new Set();
   const work = C().flowOf(q, base).filter(s => s.k !== 'code').filter(s => { if (s.k !== 'read') return true; if (seen.has(s.label)) return false; seen.add(s.label); return true; });
   const sheetFile = files.find(f => ['xlsx', 'csv'].includes(f.type));
+  // Asking for a quiz (create_quiz): a Work quiz from this turn's documents (attached first, then what it found), started
+  // here without leaving the chat. Its card under the answer opens it; the format is chosen on its cover.
+  const quizDocs = [...new Set([...files.map(f => f.doc), ...base.citations.map(c => c.item)])].filter(id => id && docById(id) && X.work?.readable(id)).slice(0, 5);
+  if (!base.noResults && QUIZ_RX.test(q) && quizDocs.length && hasModule('work')) {
+    const ctx = { workflow: 'practice-quiz', space: null, sources: quizDocs, options: { count: 10, mix: 'balanced' } };
+    let title = '';
+    try { title = WORK_KINDS.quiz?.title?.(ctx) || ''; } catch (_) { /* default title */ }
+    const names = quizDocs.map(id => docTitle(docById(id)));
+    work.push({ k: 'skill', label: 'Read the instructions' }, { k: 'export', label: 'Created a quiz', d: plural(quizDocs.length, 'document') });
+    text = `I started a practice quiz from ${names.join(', ')}: 10 questions, each with the passage it comes from. It takes a moment; open it below when it’s ready.`;
+    const apply = () => [{ work: X.work.create({ ...ctx, title: title || WORKFLOWS['practice-quiz'].label, quiet: true, conv: conv.id }).id }];
+    return { text, citations: base.citations, noResults: null, partial: base.partial, next: null, gap: null, lowConf: false, work, apply };
+  }
   let apply = null;
   if (!base.noResults && sheetOk && (base.artifact || sheetFile || SHEET_RX.test(q))) {
     const claims = !!base.artifact || /reimburse|claim/i.test(q);
@@ -178,12 +193,26 @@ function afterStream(am, pl) {
 
 /* ═══════════════ Answer cards ═══════════════ */
 function cards(m) {
-  const refs = (m.artifacts || []).filter(r => art(r.id)); if (!refs.length) return '';
+  const refs = (m.artifacts || []).filter(r => (r.work ? X.work?.byId(r.work) : art(r.id))); if (!refs.length) return '';
   const p = panelState();
   return `<div class="wk-cards" role="group" aria-label="Files from this answer">${refs.map(r => {
+    if (r.work) return workCard(X.work.byId(r.work));
     const a = art(r.id), rev = revOf(a, r.rev), last = latest(a);
     return `<div class="${cx('wk-card', p?.art === a.id && p.rev === rev.n && 'is-on')}" role="button" tabindex="0" data-act="wk-open" data-id="${a.id}" data-rev="${rev.n}" aria-label="Open ${esc(a.title)}${a.revs.length > 1 ? `, version ${rev.n}` : ''}">${fileIcon(a.type, 'lg')}<div class="grow"><div class="wk-card__title truncate">${esc(a.title)}</div><div class="t-xs muted truncate">${a.revs.length > 1 ? `Version ${rev.n} · ` : ''}${FMT[a.type] || a.type.toUpperCase()} · ${fmtSize(rev.size)}${last.n > rev.n ? ` · <span class="text-accent">Version ${last.n} available</span>` : ''}</div></div>${iconBtn('download', 'Download', { size: 'sm', menu: 'wk-dl', data: { id: a.id, rev: rev.n } })}</div>`;
   }).join('')}</div>`;
+}
+/** A piece of Work a turn made or changed (create_quiz, create_report, revise_artifact): one card, the same object
+    wherever it shows in the thread, opening its Work page — never the file panel. While it is made: the run's live step
+    and its progress; while a change is applied: Updating; then what it is, its state (a quiz for students: Draft) and,
+    after a change asked for in the conversation, when it was changed. Never a revision number: a report counts every
+    chapter it saves as one, so a new report is already on its fifth or eighth. */
+function workCard(w) {
+  const updating = !!X.modeAgent?.updating(w), gen = w.status === 'generating', busy = gen || updating, step = gen ? X.flow.current(w.gen?.steps) : null;
+  const now = gen ? (step ? X.flow.labelHtml(step) + (w.kind === 'quiz' ? '' : X.flow.countHtml(step)) : `<span>${esc(X.work.kindOf(w).making || 'Generating')}</span>`)
+    : updating ? `<span>Updating</span>` : `<span>${esc(w.status === 'failed' ? 'Not created' : X.work.summary(w))}</span>${w.changed && w.status !== 'failed' ? ` · <span>${esc(`Updated ${rel(w.changed).replace(/^(Just now|Yesterday)$/, s => s.toLowerCase())}`)}</span>` : ''}`;
+  const chip = busy || w.status === 'failed' ? '' : X.work.statusChip(w);
+  const bar = gen ? `<span class="wk-card__bar" aria-hidden="true"><span style="width:${Math.max(4, Math.round(w.gen?.pct || 0))}%"></span></span>` : '';
+  return `<a class="${cx('wk-card wk-card--work', busy && 'is-busy')}" href="#/work/${w.id}" data-work="${w.id}" aria-label="Open ${esc(w.title)}"${busy ? ' aria-busy="true"' : ''}>${X.work.tile(w, 'lg')}<div class="grow"><div class="wk-card__title truncate" translate="no">${esc(w.title)}</div><div class="wk-card__meta t-xs muted">${busy ? spinner('sm') : ''}<span class="truncate">${now}</span></div>${bar}</div>${chip}${ic('arrow-right', 'i-sm wk-card__go')}</a>`;
 }
 
 /* ═══════════════ A document revision's Structured Document (GetItemContent, mock) ═══════════════
@@ -321,7 +350,7 @@ function panel(conv, p) {
   const title = editableTitle({ id: 'wk-title', value: p.ren ? p.renVal : a.title, editing: !!p.ren, edit: 'wk-ren', commit: 'wk-ren-done', cancel: 'wk-ren-cancel', tag: 'h2', cls: 'panel__title', label: 'Rename file', maxlength: 80, data: { id: a.id } });
   const head = `<div class="panel__header wk-head">${fileIcon(a.type)}<div class="grow wk-head__main">${title}<div class="t-xs muted truncate">${versions ? `Version ${rev.n}${rev.n === last.n ? ' · Latest' : ''} · ` : ''}${FMT[a.type] || a.type.toUpperCase()} · ${fmtSize(rev.size)}</div></div>
     ${canEdit ? btn('Edit', { v: 'ghost', size: 'sm', icon: 'pencil', act: 'wk-edit', disabled: streaming, tip: streaming ? 'Wait for the answer to finish to edit' : 'Edit the document' }) : ''}${dlBtn(a, rev)}${iconBtn('more', 'More', { size: 'sm', menu: 'wk-file-more', data: { id: a.id } })}${iconBtn('x', 'Close', { size: 'sm', act: 'chat-panel-close' })}</div>`;
-  const tabsH = versions ? `<div class="wk-tabs">${tabs([{ id: 'preview', label: 'Preview' }, { id: 'changes', label: 'Changes' }, { id: 'history', label: 'History', count: a.revs.length }], p.tab, '', { act: 'wk-tab' })}</div>` : '';
+  const tabsH = versions ? `<div class="wk-tabs">${tabs([{ id: 'preview', label: 'Preview' }, { id: 'changes', label: 'Changes' }, { id: 'history', label: 'History' }], p.tab, '', { act: 'wk-tab' })}</div>` : '';
   const old = rev.n !== last.n && p.tab !== 'history' ? `<div class="mb-12">${alertBox('default', `You’re viewing version ${rev.n} of ${a.revs.length}`, '', btn('View latest', { v: 'secondary', size: 'sm', act: 'wk-goto', data: { rev: last.n } }) + btn('Restore', { v: 'ghost', size: 'sm', act: 'wk-restore', data: { rev: rev.n } }), { icon: 'history' })}</div>` : '';
   let body;
   if (p.tab === 'history') body = historyHtml(a, rev);
@@ -467,7 +496,7 @@ MENUS['wk-file-more'] = el => {
   const a = art(el.dataset.id); if (!a) return []; const p = panelState();
   // Wider/Narrower only where the panel can grow (it fills the screen below 1024 px).
   const wide = p?.art === a.id && ($('#frame')?.clientWidth || 0) > 1023;
-  const save = visibleKbs().some(canEditKb);
+  const save = pubKbs().length > 0;
   return [save && { label: 'Save to knowledge…', icon: 'book', run: () => A['wk-publish']({ dataset: { id: a.id } }) },
     save && { sep: true },
     wide && { label: p.full ? 'Narrower panel' : 'Wider panel', icon: p.full ? 'chevron-right' : 'maximize', run: () => A['wk-wide']() },
@@ -516,19 +545,20 @@ document.addEventListener('mousedown', e => {
 });
 document.addEventListener('keydown', e => { const b = e.target.closest?.('[data-wk-cmd]'); if (b && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); b.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); } });
 
-/* Save to knowledge: publish a version into a collection you can edit */
-/** Default target: where it was saved before, else the collection its sources came from, else the first shared one you can edit. */
+/* Save to knowledge: publish a version into a shared collection you can edit (My files already holds its copy). */
+const pubKbs = () => visibleKbs().filter(k => canEditKb(k) && !k.personal);
+/** Default target: where it was saved before, else the collection its sources came from, else the first one you can edit. */
 A['wk-publish'] = el => {
-  const a = art(el.dataset.id); const kbs = visibleKbs().filter(canEditKb); if (!a || !kbs.length) return;
+  const a = art(el.dataset.id); const kbs = pubKbs(); if (!a || !kbs.length) return;
   const ok = id => kbs.some(k => k.id === id) && id;
   const fromSources = (a.sources || []).map(id => docById(id)?.kb).find(ok);
-  S.ui.wkPub = { id: a.id, kb: ok(el.dataset.kb) || ok(a.published[0]?.kb) || fromSources || (kbs.find(k => !k.personal) || kbs[0]).id, name: a.published[0] ? docById(a.published[0].doc)?.name || a.file : `${a.title}.${a.type}`, touched: false, busy: false };
+  S.ui.wkPub = { id: a.id, kb: ok(el.dataset.kb) || ok(a.published[0]?.kb) || fromSources || kbs[0].id, name: a.published[0] ? docById(a.published[0].doc)?.name || a.file : `${a.title}.${a.type}`, touched: false, busy: false };
   openModal('wk-publish');
 };
 M['wk-publish'] = () => {
-  const f = ui('wkPub'); const a = art(f.id); const l = latest(a); const kbs = visibleKbs().filter(canEditKb); const kb = kbById(f.kb); const existing = a.published.find(x => x.kb === f.kb);
+  const f = ui('wkPub'); const a = art(f.id); const l = latest(a); const kbs = pubKbs(); const kb = kbById(f.kb); const existing = a.published.find(x => x.kb === f.kb);
   const dis = f.busy ? 'disabled' : '', err = f.touched && !f.name.trim() ? 'Enter a document name.' : '';
-  const [whoIcon, who] = kb?.personal ? ['lock', 'Only you can find it.'] : kb?.general === 'workspace' ? ['building', `All members of ${curWs().name} can find and cite it.`] : ['users', `People with access to ${kb?.name} can find and cite it.`];
+  const [whoIcon, who] = kb?.general === 'workspace' ? ['building', `All members of ${curWs().name} can find and cite it.`] : ['users', `People with access to ${kb?.name} can find and cite it.`];
   const file = `<div class="chat-ctx">${fileIcon(a.type)}<div class="grow"><div class="chat-ctx__title truncate" translate="no">${esc(a.title)}</div><div class="t-xs muted truncate">Version ${l.n} · ${FMT[a.type] || a.type.toUpperCase()} · ${fmtSize(l.size)}</div></div></div>`;
   return { title: existing ? 'Update saved copy' : 'Save to knowledge', icon: existing ? 'refresh' : 'book',
     desc: existing ? `Replace version ${existing.rev} in ${esc(kb.name)} with version ${l.n}.` : 'Turn this file into a document people can find, read and ask about.',
@@ -556,21 +586,35 @@ A['wk-pub-save'] = async () => {
 /* ═══════════════ Attachments ═══════════════ */
 const BLOCKED = /\.(mp4|mov|avi|mkv|exe|dmg|iso|app|msi)$/i;
 const MAX = 5, MAXB = 100 * 1048576;
-/** f.proj: a project document pre-attached to a new chat in the project (its × leaves it out of this chat only). */
+/** File card (`.file-card`): one small box per attached file — on top the document itself (`X.res.media`: its cover, the
+    first page, slide, sheet or picture, made when the content arrives; the type tile until then), under it the name (the
+    full name in its tooltip) and one muted line (the state while it isn't ready, else the type · the collection of a
+    reference or the size); × in the corner while it can be removed (`x`); selecting it opens the document preview once
+    the file is stored (`doc`). Shared by Ask's composer, the job composer, sent messages and a run's request. */
+function fileCard({ name, type, doc, meta = '', state = '', busy, pct = 0, bad, err, locked, ref, draft, x = '', tip = '' }) {
+  const t = type || name.split('.').pop().toLowerCase();
+  const shown = name.toLowerCase().endsWith('.' + t) ? bareName(name) : name;
+  const open = doc && !locked && !busy && !err;
+  const d = doc && docById(doc);
+  const tile = (tone, icon) => `<div class="${cx('doc-thumb doc-thumb--blank', tone && 'doc-thumb--' + tone)}" aria-hidden="true">${icon}</div>`;
+  const media = err ? tile('danger', ic('alert-circle', 'file-card__warn')) : locked ? tile('', ic('lock')) : d && !busy ? X.res.media(d) : tile('', fileIcon(t, 'lg'));
+  const lead = busy === 'prep' ? spinner('sm') : bad ? ic('alert', 'i-xs file-card__warn') : '';
+  const line = state ? `<span class="truncate">${esc(state)}</span>` : `<span class="truncate" translate="no">${esc([t.toUpperCase().slice(0, 4), meta].filter(Boolean).join(' · '))}</span>`;
+  const cls = cx('file-card', open && 'is-open', busy && 'is-busy', bad && 'is-bad', err && 'is-err', locked && 'is-locked', ref && 'is-ref', draft && 'is-draft');
+  return `<div class="${cls}" role="group" aria-label="${esc([name, meta, state].filter(Boolean).join(', '))}" ${tip ? `data-tip="${esc(tip)}"` : ''}><div class="file-card__media">${media}</div><span class="file-card__body"><span class="file-card__name truncate" translate="no">${esc(shown)}</span><span class="file-card__meta num">${lead}${line}</span></span>${open ? `<button type="button" class="file-card__open" data-act="doc-preview" data-id="${esc(doc)}" aria-label="Open ${esc(name)}"></button>` : ''}${x}${busy === 'upload' ? `<span class="file-card__bar" style="width:${pct}%"></span>` : ''}</div>`;
+}
+/** An attachment as its card. f.proj: a project document pre-attached to a new chat in the project (its × leaves it out of this chat only). */
 function chipHtml(f, i, inComposer) {
-  const t = f.type || f.name.split('.').pop().toLowerCase();
   const doc = f.doc && docById(f.doc); const locked = f.kind === 'ref' && doc && !C().canDoc(doc);
   const x = !inComposer || !(f.ready || f.error) ? ''
-    : f.proj ? `<button type="button" class="wk-chip__x" data-act="wk-unref" data-doc="${esc(f.doc)}" aria-label="Leave ${esc(f.name)} out of this chat" data-tip="Leave out of this chat">${ic('x', 'i-xs')}</button>`
-    : `<button type="button" class="wk-chip__x" data-act="wk-unattach" data-i="${i}" aria-label="Remove ${esc(f.name)}" data-tip="Remove">${ic('x', 'i-xs')}</button>`;
-  if (f.error) return `<span class="wk-chip is-err" role="group" aria-label="${esc(f.name)}: ${esc(f.error)}" data-tip="${esc(f.error)}">${ic('alert-circle', 'i-sm')}<span class="wk-chip__name truncate">${esc(f.name)}</span><span class="wk-chip__meta">Can’t attach</span>${x}</span>`;
+    : f.proj ? `<button type="button" class="file-card__x" data-act="wk-unref" data-doc="${esc(f.doc)}" aria-label="Leave ${esc(f.name)} out of this chat" data-tip="Leave out of this chat">${ic('x', 'i-xs')}</button>`
+    : `<button type="button" class="file-card__x" data-act="wk-unattach" data-i="${i}" aria-label="Remove ${esc(f.name)}" data-tip="Remove">${ic('x', 'i-xs')}</button>`;
+  if (f.error) return fileCard({ name: f.name, type: f.type, err: true, state: 'Can’t attach', x, tip: f.error });
   const uploading = f.progress != null && f.progress < 100;
-  const state = uploading ? `<span class="wk-chip__meta num">${Math.round(f.progress)}%</span>` : !f.ready && inComposer ? '<span class="wk-chip__meta">Reading…</span>' : '';
-  const meta = f.proj ? '<span class="wk-chip__meta">Project</span>' : f.kind === 'ref' ? `<span class="wk-chip__meta truncate">${locked ? 'No access' : esc(kbById(doc?.kb)?.name || 'Knowledge')}</span>` : '';
-  const inner = `${locked ? ic('lock', 'i-sm') : fileIcon(t, 'sm')}<span class="wk-chip__name truncate">${esc(f.name)}</span>${meta}${state}${x}${uploading ? `<span class="wk-chip__bar" style="width:${f.progress}%"></span>` : ''}`;
-  const cls = cx('wk-chip', f.kind === 'ref' && 'is-ref', locked && 'is-locked');
-  const tip = f.proj ? 'Project document — every new chat here starts with it' : f.kind === 'ref' ? 'From knowledge — read in place, not copied' : 'Saved to My files';
-  return !inComposer && doc && !locked ? `<a class="${cls}" href="#/doc/${doc.id}" data-tip="${tip}">${inner}</a>` : `<span class="${cls}" ${f.ready ? `data-tip="${tip}"` : ''}>${inner}</span>`;
+  const state = uploading ? `Uploading ${Math.round(f.progress)}%` : !f.ready && inComposer ? 'Reading…' : '';
+  const size = f.size || doc?.size;
+  const meta = f.proj ? 'Project' : f.kind === 'ref' ? (locked ? 'No access' : kbById(doc?.kb)?.name || 'Knowledge') : size ? fmtSize(size) : '';
+  return fileCard({ name: f.name, type: f.type, doc: f.ready || !inComposer ? doc?.id : null, meta, state, busy: uploading ? 'upload' : state ? 'prep' : null, pct: f.progress, locked, ref: f.kind === 'ref', x, tip: f.name });
 }
 function paintFiles(key) {
   if (C().composerKey() !== key) return;
@@ -620,7 +664,7 @@ document.addEventListener('drop', e => {
   e.preventDefault(); const fs = [...(e.dataTransfer?.files || [])].map(f => ({ name: f.name, size: f.size })); if (fs.length) addFiles(fs, zone.dataset.drop);
 });
 
-/* Add from knowledge: reference documents instead of re-uploading — to this message, or (wkPick.project) to a project.
+/* Add from knowledge: reference documents instead of re-uploading — to this message or (wkPick.project) to a project.
    One scrollable option list grouped by collection; long groups show the newest few until expanded or searched. */
 const PICK_FEW = 5;
 function openPicker() { S.ui.wkPick = { q: '', sel: {}, more: {} }; openModal('wk-pick'); }
@@ -663,5 +707,5 @@ A['wk-pick-add'] = () => {
   closeModal(); refresh(); C().focusComposer();
 };
 
-X.chatFiles = { plan, afterStream, migrate, cards, panel, chip: chipHtml, after, leaveEdit, openFile, editTarget, ctxChip, quickAsks };
+X.chatFiles = { addFiles, plan, afterStream, migrate, cards, panel, chip: chipHtml, fileCard, after, leaveEdit, openFile, editTarget, ctxChip, quickAsks, openPicker };
 })();

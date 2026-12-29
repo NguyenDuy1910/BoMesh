@@ -3,6 +3,7 @@
 import { Button } from "@heroui/react";
 import { Building2, ChevronRight, Pause, Play, Shield, User as UserIcon, Users } from "lucide-react";
 
+import { AdminHeader } from "@/components/admin";
 import {
   ClearFilters,
   confirm,
@@ -15,9 +16,7 @@ import {
   ListItem,
   NoMatches,
   Page,
-  PageHeader,
   Pager,
-  PreviewChip,
   SearchInput,
   SkeletonRows,
   StatusChip,
@@ -229,8 +228,8 @@ export function UsersPage() {
   const users = useUserPages(userFilter({ search, platformRole: role, state: status }), PAGE);
 
   return (
-    <Page width="wide">
-      <PageHeader title={m.nav.users} chips={<PreviewChip tooltip={t.shared.previewTip} />} />
+    <Page width="admin">
+      <AdminHeader title={m.nav.users} />
       <Gate
         query={users}
         skeleton={<SkeletonRows rows={8} />}

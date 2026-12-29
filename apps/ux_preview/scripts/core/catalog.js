@@ -381,9 +381,9 @@ const canReadFolder = id => { const b = accessFolder(id); return !b || isAdmin()
 /** What each level is: one icon per kind (identity), wherever it sits — the knowledge map and the Studio's Contents share it. */
 const LEVEL_ICON = {
   Faculty: 'building', 'Academic department': 'network', 'Program group': 'layers', Major: 'graduation', 'Administrative office': 'briefcase', Forms: 'clipboard',
-  Area: 'library', Section: 'layers', Subsection: 'network', Folder: 'folder',
+  Area: 'library', Section: 'folder', Subsection: 'folder', Folder: 'folder',
 };
-const DEPTH_ICON = ['landmark', 'building', 'network', 'layers', 'folder'];
+const DEPTH_ICON = ['landmark', 'building', 'network', 'folder', 'folder'];
 /** The label of a container at a depth (root collection = 1): its own level when it names one of the workspace's levels, else its depth's. */
 function levelOf(node, depth) {
   const lv = mapLevels();

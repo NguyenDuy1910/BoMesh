@@ -185,6 +185,16 @@ class StructureStore:
                 cache_control=IMMUTABLE_CACHE_CONTROL,
             )
         # Pictures first: a stored document never names a missing picture.
+        await self.put(ref, data)
+        manifest = _manifest(parsed, fingerprint=ref.fingerprint, size_bytes=len(data))
+        del data
+        await self._record(revision, manifest)
+        return ParsedStructure(ref, manifest, parsed)
+
+    async def put(self, ref: StructureRef, data: bytes) -> None:
+        """Store an encoded Structured Document as ``ref`` (one parsed here, or shipped with a
+        sample); the revision that shows its content names it in ``exports.structure``."""
+
         await asyncio.to_thread(
             self._storage.put_bytes,
             data,
@@ -192,10 +202,6 @@ class StructureStore:
             content_type=MEDIA_TYPE,
             cache_control=IMMUTABLE_CACHE_CONTROL,
         )
-        manifest = _manifest(parsed, fingerprint=ref.fingerprint, size_bytes=len(data))
-        del data
-        await self._record(revision, manifest)
-        return ParsedStructure(ref, manifest, parsed)
 
     async def document(self, ref: StructureRef) -> DoclingDocument:
         """The validated ``DoclingDocument`` of ``ref`` (for chunking and serializers)."""

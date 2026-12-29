@@ -2,13 +2,22 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import Field
 
 from api.aip.fieldmask import FieldMask
-from api.aip.filtering import FilterSchema, enum, resource_name, string
+from api.aip.filtering import (
+    FilterSchema,
+    Operator,
+    Restriction,
+    enum,
+    filter_error,
+    parse,
+    resource_name,
+    string,
+)
 from api.aip.messages import Int64, ProtoMessage, Timestamp
 from api.aip.ordering import OrderSchema
 from api.dto.conversations import CitationMessage, citation_message
@@ -18,6 +27,9 @@ from bomesh.db.models import Artifact, Item
 from bomesh.errors import InvalidArgument
 from bomesh.services.artifacts.artifact_store import ARTIFACT_STATE, artifact_name
 from bomesh.services.artifacts.artifacts import KIND
+from bomesh.services.artifacts.quiz import LETTERS
+from bomesh.services.artifacts.quiz_draft import DraftQuestion, QuestionEdit, QuizDraft
+from bomesh.services.artifacts.quiz_paper import QuizAnswer, QuizGradesRecord, QuizPaperRecord
 from bomesh.services.artifacts.records import (
     ArtifactRecord,
     ArtifactUpdate,
@@ -29,6 +41,7 @@ from bomesh.services.artifacts.records import (
     RevisionRecord,
 )
 from bomesh.services.artifacts.support import revision_name
+from bomesh.services.artifacts.templates import TEMPLATE_KINDS, ArtifactTemplate, TemplateKind
 from bomesh.services.collaboration.membership import space_id_by_code
 from bomesh.services.collaboration.support import parse_space_name
 from bomesh.services.conversations.references import (
@@ -74,6 +87,46 @@ class EvidenceReviewMessage(ProtoMessage):
     synthesis_available: bool | None = None
 
 
+class ArtifactOutlineMessage(ProtoMessage):
+    question_count: int | None = None
+    topics: list[str] | None = None
+    title: str | None = None
+    type_label: str | None = None
+    chapter_count: int | None = None
+
+
+Choice = Literal["A", "B", "C", "D"]
+
+
+class QuizSourceMessage(ProtoMessage):
+    label: str
+    uri: str
+
+
+class QuizDraftQuestionMessage(ProtoMessage):
+    key: str
+    state: Literal["WAITING", "WRITING", "CHECKING", "DONE", "FAILED"]
+    topic: str | None = None
+    text: str | None = None
+    options: list[str] | None = None
+    correct_choice: Choice | None = None
+    explanation: str | None = None
+    source: QuizSourceMessage | None = None
+    edited: bool | None = None
+    rewrite_requested: bool | None = None
+    rewrite_failed: bool | None = None
+
+
+class QuizDraftMessage(ProtoMessage):
+    """``QuizDraft``: a quiz's questions while they are written. Output only."""
+
+    version: int
+    requested_count: int | None = None
+    difficulty: Literal["EASY", "BALANCED", "HARD"] | None = None
+    parts: list[str] | None = None
+    questions: list[QuizDraftQuestionMessage]
+
+
 class ArtifactMessage(ProtoMessage):
     """``Artifact``. Output-only fields sent on input are ignored."""
 
@@ -95,6 +148,9 @@ class ArtifactMessage(ProtoMessage):
     update_time: Timestamp | None = None
     delete_time: Timestamp | None = None
     purge_time: Timestamp | None = None
+    library_item: str | None = None
+    outline: ArtifactOutlineMessage | None = None
+    quiz_draft: QuizDraftMessage | None = None
     generation_instructions: str | None = None
 
 
@@ -102,6 +158,84 @@ class ListArtifactsResponse(ProtoMessage):
     artifacts: list[ArtifactMessage]
     next_page_token: str | None = None
     total_size: int | None = None
+
+
+# -- ArtifactTemplate ----------------------------------------------------------------------
+
+
+class ChapterRange(ProtoMessage):
+    min: int
+    max: int
+
+
+class OutlineMessage(ProtoMessage):
+    """``ArtifactTemplate.outline``: the parts of a DRAFT template's document."""
+
+    cover: list[str]
+    front: list[str]
+    chapters: ChapterRange
+
+
+class ArtifactTemplateMessage(ProtoMessage):
+    """``ArtifactTemplate``. Output only."""
+
+    name: str
+    kind: TemplateKind
+    key: str
+    title: dict[str, str]
+    description: dict[str, str]
+    instructions: str
+    examples: list[dict[str, str]]
+    icon: str | None = None
+    tone: str | None = None
+    outline: OutlineMessage | None = None
+    options: dict[str, str] | None = None
+
+
+class ListArtifactTemplatesResponse(ProtoMessage):
+    artifact_templates: list[ArtifactTemplateMessage]
+    next_page_token: str | None = None
+
+
+def artifact_template_message(workspace_id: UUID, template: ArtifactTemplate) -> ArtifactTemplateMessage:
+    outline = template.outline
+    return ArtifactTemplateMessage(
+        name=f"workspaces/{workspace_id}/artifactTemplates/{template.id}",
+        kind=template.kind,
+        key=template.key,
+        title=dict(template.title),
+        description=dict(template.description),
+        instructions=template.instructions,
+        examples=[dict(example) for example in template.examples],
+        icon=template.icon,
+        tone=template.tone,
+        outline=(
+            OutlineMessage(
+                cover=list(outline.cover),
+                front=list(outline.front),
+                chapters=ChapterRange(min=outline.chapters[0], max=outline.chapters[1]),
+            )
+            if outline is not None
+            else None
+        ),
+        options=dict(template.options) if template.options is not None else None,
+    )
+
+
+def template_kind_filter(filter: str | None) -> TemplateKind | None:
+    """``filter`` of ListArtifactTemplates: ``kind = DRAFT`` or ``kind = QUIZ``, or nothing.
+
+    The list is a handful of static entries, so the filter is one equality on
+    ``kind``; anything else is INVALID_ARGUMENT like an unknown field would be.
+    """
+    node = parse(filter)
+    if node is None:
+        return None
+    if not isinstance(node, Restriction) or node.field != "kind" or node.operator is not Operator.EQ:
+        raise filter_error("only 'kind = DRAFT' or 'kind = QUIZ' is supported")
+    if node.value.text not in TEMPLATE_KINDS:
+        raise filter_error(f"invalid value for kind: expected one of {', '.join(TEMPLATE_KINDS)}")
+    return node.value.text  # type: ignore[return-value]
 
 
 def artifact_message(record: ArtifactRecord) -> ArtifactMessage:
@@ -134,6 +268,58 @@ def artifact_message(record: ArtifactRecord) -> ArtifactMessage:
         update_time=record.update_time,
         delete_time=record.delete_time,
         purge_time=record.purge_time,
+        library_item=(
+            item_name(ws, record.library_item) if record.library_item is not None else None
+        ),
+        outline=(
+            ArtifactOutlineMessage(
+                question_count=record.outline.question_count,
+                topics=list(record.outline.topics) or None,
+                title=record.outline.title,
+                type_label=record.outline.type_label,
+                chapter_count=record.outline.chapter_count,
+            )
+            if record.outline is not None
+            else None
+        ),
+        quiz_draft=quiz_draft_message(record.quiz_draft) if record.quiz_draft is not None else None,
+    )
+
+
+def quiz_draft_message(draft: QuizDraft) -> QuizDraftMessage:
+    return QuizDraftMessage(
+        version=draft.version,
+        requested_count=draft.asked,
+        difficulty=draft.difficulty.upper() if draft.difficulty else None,  # type: ignore[arg-type]
+        parts=list(draft.parts),
+        questions=[_draft_question(entry) for entry in draft.shown],
+    )
+
+
+def _draft_question(entry: DraftQuestion) -> QuizDraftQuestionMessage:
+    message = QuizDraftQuestionMessage(
+        key=entry.id,
+        state=entry.state.upper(),  # type: ignore[arg-type]
+        edited=entry.edited or None,
+        rewrite_requested=entry.rewrite or None,
+        rewrite_failed=entry.kept or None,
+    )
+    question = entry.question
+    if question is None:
+        return message
+    return message.model_copy(
+        update={
+            "topic": question.topic or None,
+            "text": question.text,
+            "options": list(question.options),
+            "correct_choice": LETTERS[question.answer],
+            "explanation": question.explanation,
+            "source": (
+                QuizSourceMessage(label=question.source.label, uri=question.source.href)
+                if question.source is not None
+                else None
+            ),
+        }
     )
 
 
@@ -251,6 +437,28 @@ class CommitArtifactRequest(ProtoMessage):
     etag: str | None = None
 
 
+class EditQuizQuestionRequest(ProtoMessage):
+    question: str
+    text: str = Field(max_length=4000)
+    options: list[Annotated[str, Field(max_length=2000)]]
+    correct_choice: Choice
+    explanation: str = Field(default="", max_length=4000)
+
+    def edit(self) -> QuestionEdit:
+        return QuestionEdit(
+            text=self.text,
+            options=tuple(self.options),
+            answer=LETTERS.index(self.correct_choice),
+            explanation=self.explanation,
+        )
+
+
+class RewriteQuizQuestionRequest(ProtoMessage):
+    question: str
+    note: str = Field(default="", max_length=500)
+    overwrite_edited: bool = False
+
+
 class PublishArtifactRequest(ProtoMessage):
     collection: str
     etag: str | None = None
@@ -319,6 +527,98 @@ def parse_revision(value: str, workspace_id: UUID, artifact_id: UUID, *, field: 
     return int(number)
 
 
+# -- Taking a quiz ------------------------------------------------------------------------------
+
+#: An option of a quiz question by its letter.
+class QuizPaperQuestionMessage(ProtoMessage):
+    """``QuizPaperQuestion``. Output only."""
+
+    number: int
+    topic: str | None = None
+    text: str
+    options: list[str]
+    cited: bool
+
+
+class QuizPaperMessage(ProtoMessage):
+    """``QuizPaper`` (ReadQuizPaper). Output only."""
+
+    revision: str
+    questions: list[QuizPaperQuestionMessage]
+
+
+class QuizAnswerMessage(ProtoMessage):
+    question: int = Field(ge=1)
+    choice: Choice | None = None
+
+
+class GradeQuizRequest(ProtoMessage):
+    revision: str
+    answers: list[QuizAnswerMessage]
+
+
+class QuizGradeMessage(ProtoMessage):
+    """``QuizGrade``. Output only."""
+
+    question: int
+    correct: bool
+    correct_choice: Choice
+    explanation: str
+    source: QuizSourceMessage | None = None
+
+
+class GradeQuizResponse(ProtoMessage):
+    revision: str
+    grades: list[QuizGradeMessage]
+
+
+def quiz_paper_message(record: QuizPaperRecord) -> QuizPaperMessage:
+    return QuizPaperMessage(
+        revision=revision_name(record.workspace_id, record.artifact_id, record.revision),
+        questions=[
+            QuizPaperQuestionMessage(
+                number=question.number,
+                topic=question.topic or None,
+                text=question.text,
+                options=list(question.options),
+                cited=question.cited,
+            )
+            for question in record.questions
+        ],
+    )
+
+
+def quiz_answers(request: GradeQuizRequest) -> list[QuizAnswer]:
+    """GradeQuiz's answers as typed input: a choice becomes its option index."""
+    return [
+        QuizAnswer(
+            question=answer.question,
+            choice=LETTERS.index(answer.choice) if answer.choice is not None else None,
+        )
+        for answer in request.answers
+    ]
+
+
+def grade_quiz_response(record: QuizGradesRecord) -> GradeQuizResponse:
+    return GradeQuizResponse(
+        revision=revision_name(record.workspace_id, record.artifact_id, record.revision),
+        grades=[
+            QuizGradeMessage(
+                question=grade.question,
+                correct=grade.correct,
+                correct_choice=LETTERS[grade.correct_choice],  # type: ignore[arg-type]
+                explanation=grade.explanation,
+                source=(
+                    QuizSourceMessage(label=grade.source.label, uri=grade.source.href)
+                    if grade.source is not None
+                    else None
+                ),
+            )
+            for grade in record.grades
+        ],
+    )
+
+
 # -- Filters and orderings ---------------------------------------------------------------------
 
 
@@ -368,19 +668,29 @@ __all__ = [
     "ARTIFACT_ORDER",
     "ArtifactMessage",
     "ArtifactRevisionMessage",
+    "ArtifactTemplateMessage",
     "CommitArtifactRequest",
+    "GradeQuizRequest",
+    "GradeQuizResponse",
     "ListArtifactRevisionsResponse",
+    "ListArtifactTemplatesResponse",
     "ListArtifactsResponse",
     "PublishArtifactRequest",
     "PublishArtifactResponse",
+    "QuizPaperMessage",
     "ReviseArtifactRequest",
     "RollbackArtifactRequest",
     "UndeleteArtifactRequest",
     "View",
     "artifact_filters",
     "artifact_message",
+    "artifact_template_message",
     "artifact_update",
+    "grade_quiz_response",
     "new_artifact",
     "parse_revision",
+    "quiz_answers",
+    "quiz_paper_message",
     "revision_message",
+    "template_kind_filter",
 ]

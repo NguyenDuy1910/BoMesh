@@ -139,8 +139,10 @@ Workspaces
     ◇ workspaces/{workspace}/settings
     ◇ workspaces/{workspace}/assistant
     ◇ workspaces/{workspace}/overview
+    ◇ workspaces/{workspace}/aiQuota
     workspaces/{workspace}/members/{member}      alias members/me (member ID = user ID)
       ◇ …/members/{member}/home
+      ◇ …/members/{member}/aiQuota
       …/members/{member}/savedItems/{savedItem}
       …/members/{member}/recentItems/{recentItem}
       …/members/{member}/savedSearches/{savedSearch}
@@ -184,6 +186,8 @@ Assistant
     …/conversations/{conversation}/messages/{message}
   workspaces/{workspace}/artifacts/{artifact}
     …/artifacts/{artifact}/revisions/{revision}
+  workspaces/{workspace}/artifactTemplates/{artifactTemplate}   (read-only; DRAFT and QUIZ templates)
+  samples/{sample}                               (read-only, public; finished examples shipped with BoMesh)
 
 Collaboration (modules: answer FAILED_PRECONDITION reason MODULE_DISABLED when off)
   workspaces/{workspace}/spaces/{space}
@@ -199,6 +203,7 @@ Operations
   operations/{operation}
   components/{component}                         (service and AI-model health)
   incidents/{incident}
+  aiProviders/{aiProvider}                       (read-only; spend and limits from the provider's own API)
   auditEvents/{auditEvent}                       (platform-level events)
 ```
 
@@ -283,8 +288,8 @@ the default workspace a client without membership opens. A non-member — signed
 *visitor* of an active public workspace and sees what a new member sees, with
 personal pages empty: GetWorkspace, the directory,
 ListItems/SearchItems without `query` over what the `all_members` principal
-reads in the Browse scope, the assistant's welcome message and every-role
-starters, the settings' `modules` and `branding`, the published taxonomy
+reads in the Browse scope, the assistant's welcome message, every-role
+starters and modes with ListArtifactTemplates (their quick starts), the settings' `modules` and `branding`, the published taxonomy
 (ListConceptSchemes, GetConceptScheme, ListConcepts, GetConcept: published
 schemes and concepts, catalog fields), the spaces directory and its request
 types (catalog fields), and `roles/workspaceMember`; every action and every
@@ -310,6 +315,24 @@ Community is unfinished (visitors do not see Spaces).
 | AnalyzeWorkspaceIamPolicy | `GET …:analyzeIamPolicy?principal=` → effective roles of a principal on every knowledge base and space, paged (`pageSize`/`pageToken`: the workspace, then boundaries, then spaces, oldest first) | `workspaces.getIamPolicy` |
 | SummarizeWorkspaceUsage | `GET /workspaces:summarizeUsage?window=` (per-workspace questions, active people, documents processed) | `workspaces.summarizeUsage` (platform) |
 | ExportWorkspaceUsage | `POST /workspaces:exportUsage` → Operation with `downloadUri` (CSV) | same |
+
+**AI quota** ◇ `…/aiQuota` and ◇ `…/members/{member}/aiQuota` — AI use this
+calendar month (UTC) and its limits, in tokens as the providers report them
+(`database_architecture.md` "AI usage and quotas").
+
+| Method | HTTP | Permission |
+| --- | --- | --- |
+| GetWorkspaceAiQuota / UpdateWorkspaceAiQuota | `GET` / `PATCH …/aiQuota` — `monthlyTokenLimit` (the platform's to set), `memberMonthlyTokenLimit`, `usedTokenCount`, `state`, `resetTime`, use by day, purpose and model | `workspaces.getAiQuota` (workspace admins) / `.updateAiQuota` (workspace admins; platform admins, who read use through SummarizeAiUsage) |
+| GetMemberAiQuota / UpdateMemberAiQuota | `GET` / `PATCH …/members/{member}/aiQuota` — `monthlyTokenLimit` (own limit; 0 stops AI use), `effectiveMonthlyTokenLimit`, `usedTokenCount`, `usedPercent`, `state`, `limitScope` | self or `workspaces.getAiQuota` / `members.updateAiQuota` |
+| BrowseMemberAiQuotas | `GET …/members:listAiQuotas` — members, most used first | `workspaces.getAiQuota` |
+| SummarizeAiUsage | `GET /workspaces:summarizeAiUsage` — every workspace, by day, model and purpose | `workspaces.summarizeAiUsage` (platform) |
+
+At a limit (`state` `LIMIT_REACHED`) ConverseConversation, CreateArtifact,
+ReviseArtifact and CopySample with a run answer `RESOURCE_EXHAUSTED` (429) reason
+`AI_LIMIT_REACHED`, metadata `limitScope` (`MEMBER`, `WORKSPACE`) and
+`resetTime`; everything already made stays readable. A provider that refuses for
+its own limit or key answers `UNAVAILABLE` reason `AI_PROVIDER_LIMIT_REACHED`, so
+the reader is told it is not their quota.
 
 **WorkspaceSettings** ◇ `…/settings` — `modules {spaces, work, requests}`,
 `branding {accentColor, mapBackground, logo}`,
@@ -349,9 +372,16 @@ image). Both write an audit entry.
 
 **Assistant** ◇ `…/assistant` — `instructions` (≤ 2000), `answerLength`
 (`CONCISE`, `BALANCED`, `DETAILED`), `capabilities {webSearch, fileWork,
-charts}`, `welcomeMessage`, `starterPrompts [{title, prompt, roles[]}]` (≤ 3
-per role), `etag`. Get (members; a visitor of a public workspace gets only
-`welcomeMessage` and the every-role starters) / Update (`workspaces.updateAssistant`).
+charts}`, `welcomeMessage` (unset until the workspace writes one: the
+client then greets in the reader's language), `starterPrompts [{title, prompt, roles[]}]` (≤ 3
+per role), `modes[] {key, title, description, placeholder, templateKind?,
+examples[]?}` (output: the assistant modes the workspace offers now, Ask first —
+every module a mode requires is on and its templates' workflow is on;
+`examples {title, prompt, icon, tone}` are the example questions of a mode
+without templates; conversation_loop.md "Assistant modes"), `etag`. Get
+(members; a visitor of a public workspace gets only `welcomeMessage`, the
+every-role starters and `modes`) /
+Update (`workspaces.updateAssistant`).
 
 **WorkspaceOverview** ◇ `…/overview` — output only; Get with `timeZone`,
 `window` (`P1D`, `P7D`, `P30D`). Attention items (`kind`: `CONTRIBUTIONS_WAITING`,
@@ -382,34 +412,63 @@ Role changes are `workspaces/{workspace}:setIamPolicy` (read-modify-write with
 **Share** `…/shares/{share}` — the one way to hand someone a URL to something
 (`database_architecture.md` "Resource shares"). `kind` (`SHARE`, `INVITE`),
 `target` (resource name: `workspaces/{workspace}` for a workspace invite,
-`…/items/{item}`, `…/spaces/{space}`, `…/conversations/{conversation}`),
-`role` (INVITE: granted at the target), `audience` (SHARE: `WORKSPACE` active
-members or `PEOPLE` = `recipients[]` (members); INVITE: `ANYONE` signed in),
-`expireTime`, `maxUses` (INVITE), output `useCount`, `state` (`ACTIVE`,
-`EXPIRED`, `EXHAUSTED`, `REVOKED`), `uri` (web path `/s/{share}` for a share,
-always; `/s/{token}` for an invite, only in the CreateShare response: the
-token is stored hashed, so a `requestId` replay returns the invite without
-it), `creator`, `createTime`, `lastUseTime`.
+`…/items/{item}`, `…/spaces/{space}`, `…/conversations/{conversation}`,
+`…/artifacts/{artifact}`), `role` (INVITE: granted at the target), `audience`
+(SHARE of an item or a space: `WORKSPACE` active members or `PEOPLE` =
+`recipients[]` (members); SHARE of a conversation or an artifact: `PUBLIC` or
+`INVITED` = `invitedEmails[]`; INVITE: `ANYONE` signed in), `expireTime`,
+`maxUses` (INVITE), output `contentTime` (`PUBLIC`, `INVITED`), `useCount`,
+`state` (`ACTIVE`, `EXPIRED`, `EXHAUSTED`, `REVOKED`), `uri` (web path
+`/s/{share}` for a share of an item or a space; `/s/{token}` for a `PUBLIC` or
+`INVITED` one, the token being its encrypted ID, both always; `/s/{token}` for
+an invite, only in the CreateShare response: the token is stored hashed, so a
+`requestId` replay returns the invite without it), `creator`, `createTime`,
+`lastUseTime`.
 
 A SHARE of an item or a space grants nothing: whoever opens it must be signed
 in, in its audience and already able to read the target; otherwise the
-landing page offers Request access. A SHARE of a conversation is what lets its
-audience read the live conversation (read-only, re-filtered per reader, §7).
-An INVITE grants its `role` at the target on accept, creating the workspace
-membership first for a workspace invite.
+landing page offers Request access. A SHARE of a conversation or an artifact is
+a link to read its content outside the workspace, as it was when the link was
+made or last refreshed: `PUBLIC` opens for anyone, signed in or not; `INVITED`
+for accounts with an invited email address, members or not (no mail is sent:
+the creator passes the link on). An INVITE grants its `role` at the target on
+accept, creating the workspace membership first for a workspace invite.
 
 | Method | HTTP | Permission / rule |
 | --- | --- | --- |
-| CreateShare | `POST …/shares` (`requestId`) | `shares.create`; SHARE: the caller can read the target (a conversation: its owner); INVITE: the target scope's `workspaces.setIamPolicy` / `spaces.setIamPolicy` / `items.setIamPolicy` (a live COLLECTION, never PERSONAL: `PERSONAL_COLLECTION`) and a role the caller could grant there (`ROLE_ESCALATION`); recipients must be active members (`NOT_WORKSPACE_MEMBER`) |
+| CreateShare | `POST …/shares` (`requestId`) | `shares.create`; SHARE of an item or a space: the caller can read the target; recipients must be active members (`NOT_WORKSPACE_MEMBER`); SHARE of a conversation or an artifact (QUIZ, DRAFT, STUDY_GUIDE): its owner, with an explicit `audience`; `NOTHING_TO_SHARE`, `SOURCES_RESTRICTED` (nothing may leave the workspace); INVITE: the target scope's `workspaces.setIamPolicy` / `spaces.setIamPolicy` / `items.setIamPolicy` (a live COLLECTION, never PERSONAL: `PERSONAL_COLLECTION`) and a role the caller could grant there (`ROLE_ESCALATION`) |
 | GetShare / ListShares | `GET` / `GET` (filter `target`, `kind`, `state`, `creator`, `audience`) | `shares.get` / `shares.list`; the caller's own shares and every share of a target whose `setIamPolicy` the caller holds; others are absent |
 | DeleteShare | `DELETE` → the Share, `REVOKED` (never undone; "reset link" = delete + create) | `shares.delete`; creator or holder of the target's `setIamPolicy` |
-| ResolveShare | `POST /shares:resolve` `{token}` → `ShareResolution {share, kind, target, targetDisplayName, workspaceDisplayName, role, canOpen, canAccept, reason}` | self (signed in); unknown token → NOT_FOUND; names are returned only to someone who can open the target, except an invite's target and workspace names |
+| UpdateShare | `PATCH …/shares/{share}` (`updateMask`: `audience`, `invitedEmails`, `expireTime`) | `shares.update`; a `PUBLIC` or `INVITED` share, its creator; `uri` and content stay |
+| RefreshShare | `POST …/shares/{share}:refresh` | `shares.refresh`; same shares and caller; takes the target's current content, `uri` stays |
+| ResolveShare | `POST /shares:resolve` `{token}` → `ShareResolution {share, kind, audience, target, targetDisplayName, workspaceDisplayName, role, canOpen, canAccept, reason}` | self; without a token `PUBLIC` shares only; unknown token → NOT_FOUND; names are returned only to someone who can open the target, except an invite's target and workspace names |
+| ReadSharedContent | `POST /shares:read` `{token}` → `SharedContent {displayName, sharedBy, contentTime, own, conversation \| quiz \| document}` | the share itself: `PUBLIC` anyone, without a token too; `INVITED` its creator and the invited email addresses (`NOT_IN_AUDIENCE`) |
+| ReadSharedFile | `POST /shares:readFile` `{token}` → `application/pdf` | as ReadSharedContent; documents only (`SOURCES_RESTRICTED` when withheld) |
 | AcceptShare | `POST /shares:accept` `{token}` (INVITE) → the resolution, target now openable | self; FAILED_PRECONDITION `REVOKED` / `EXPIRED` / `EXHAUSTED`, `MEMBER_SUSPENDED` (a suspended member), `NOT_WORKSPACE_MEMBER` (space or collection invite), `SHARE_CREATOR_NOT_ALLOWED` (the creator no longer holds the scope's `setIamPolicy` or could no longer grant the role); accepting again grants and uses nothing |
 
-`reason` says why `canOpen` or `canAccept` is false: `REVOKED`, `EXPIRED`,
+`reason` says why `canOpen` or `canAccept` is false: `SIGN_IN_REQUIRED` (no
+token and not `PUBLIC`: nothing else is told), `REVOKED`, `EXPIRED`,
 `EXHAUSTED`, `NOT_IN_AUDIENCE`, `NO_ACCESS` (Request access), `ALREADY_MEMBER`,
 `NOT_WORKSPACE_MEMBER`, `MEMBER_SUSPENDED`, `SHARE_CREATOR_NOT_ALLOWED`.
-Create, revoke and every accept are audited (category `PEOPLE`).
+Create, update, refresh, revoke and every accept are audited (category `PEOPLE`).
+
+**What a link shows** (`PUBLIC`, `INVITED`) is filtered for the workspace, not
+for the reader: a document may be shown (its name, and what was written from
+it) only while it is in the creator's own My files or every member of the
+workspace can read it (`item_model.md` §6 invariant 13). Checked on every read:
+
+- a **conversation** (the answered turns taken): an answer that cites or read
+  any other document, or whose question attached one, is withheld, and so is an
+  answer without a source of its own that follows a withheld one;
+- a **quiz** loses the questions on such documents, and those without a source
+  when any of its documents is one; the rest come with their
+  key, so anyone can practise in the browser (nothing is graded or stored);
+- a **report, draft or study guide** is shown whole, as its exported PDF
+  (ReadSharedFile), or not at all.
+
+Later turns, retries and revisions are not shown until RefreshShare. No
+resource name, document address or quote is returned, and the creator opening
+their own link sees exactly what others see.
 
 **Group** `…/groups/{group}` (`displayName`, `description`, `memberCount`,
 `etag`) with CRUD; **Membership** `…/groups/{group}/memberships/{membership}`
@@ -909,24 +968,25 @@ always reviewed), `rejectedRetentionDuration`, `etag`. Get/List/Update
 
 ## 7. Assistant
 
-**Conversation** `…/conversations/{conversation}` — owner-private unless
-shared: a live Share targeting it (`kind: SHARE`, audience `WORKSPACE` or
-`PEOPLE`) lets its audience read the live conversation read-only.
-`displayName`, `owner`, `pinned`, `scope {collections[] (collection
-subtrees), spaces[]}`, `lastMessageTime`, `lastAnswerSnippet` (output:
+**Conversation** `…/conversations/{conversation}` — owner-private: others
+read what a link its owner made shows of it (Share, §4).
+`displayName`, `owner`, `pinned`, `mode` (immutable, set on Create, default
+`ask`: the key of one of `WorkspaceAssistant.modes`, which fixes every turn's
+tools, mode instructions and preloaded skills; a key naming no mode is
+`INVALID_ARGUMENT`, a mode not offered now `FAILED_PRECONDITION`
+`MODE_UNAVAILABLE` on Create and on Converse; filterable), `scope {collections[] (collection
+subtrees), spaces[], documents[] (single documents)}`, `lastMessageTime`, `lastAnswerSnippet` (output:
 the first 300 characters of the latest COMPLETED answer, so lists show a
-preview without a ListMessages call per row; never shown to a shared
-reader), `outdatedSources[] {item, displayName, updateTime}` (output: the
+preview without a ListMessages call per row), `outdatedSources[] {item, displayName, updateTime}` (output: the
 readable documents its current answers cite that changed since — see
 Living answers), `createTime`, `updateTime`, `deleteTime`. Create (client may
-choose the ID with `conversationId`), Get (owner or shared reader; a
-deleted conversation is NOT_FOUND to readers), List (own; filter `name` (batch read), `pinned`, `displayName`, `lastMessageTime`), Update
+choose the ID with `conversationId`), Get, List (own; filter `name` (batch read), `pinned`, `displayName`, `lastMessageTime`), Update
 (`displayName`, `pinned`, `scope`), Delete/`:undelete` (owner).
 
 | Method | HTTP | Rule |
 | --- | --- | --- |
 | ConverseConversation | `POST …/conversations/{conversation}:converse` `{message, attachments[] (readable document items; uploads are CreateItem with `purpose: CONVERSATION_ATTACHMENT` in the caller's personal collection), replaceFromMessage, editArtifact (a FILE of this conversation the message asks to change: the assistant writes its changed file under the same name, its next revision; asking for changes to a file in chat is always this turn), clientMessageId (client-generated UUID: the stored user message's ID and the turn's idempotency key; reused → ALREADY_EXISTS)}` → `text/event-stream` (OpenResponses events; `response.created` metadata names the assistant `message` and the user `question`) | owner; the server owns history |
-| ListMessages / GetMessage | `GET …/messages[/{message}]` — `role`, `text`, `citations[]`, `artifacts[]`, `state` (`COMPLETED`, `INTERRUPTED`, `FAILED`), `feedback`, `available` (output; `false` only for a shared reader: the turn cites a source they cannot read now, so only `name`, `role`, `state`, `createTime` are set); List filter `role`, `state`, `citations.item:` (turns citing that live item) | owner, or a shared reader (read-only; never `feedback`) |
+| ListMessages / GetMessage | `GET …/messages[/{message}]` — `role`, `text`, `citations[]`, `artifacts[]`, `state` (`COMPLETED`, `INTERRUPTED`, `FAILED`), `feedback`; List filter `role`, `state`, `citations.item:` (turns citing that live item) | owner |
 | SubmitMessageFeedback | `POST …/messages/{message}:submitFeedback` `{rating: HELPFUL\|UNHELPFUL\|RATING_UNSPECIFIED (clears), reason, comment}` | owner; feeds knowledge gaps |
 
 **Citations.** A citation (`Message.citations[]`, evidence-review cells,
@@ -958,6 +1018,33 @@ through the answer's other citations. A message lists one citation per cited
 passage and quote; its `quote` is the part of the passage that states the
 claim (conversation_loop.md "Citations in an answer").
 
+**Sample** `samples/{sample}` — a finished example of what the assistant
+makes, from a document written for it: `displayName`, `description`, `kind`
+(`ANSWER`, `QUIZ`, `REPORT`), `mode`, `template`, `prompt`, `featured`, `source`,
+`outline`, `preview`, and on Get its contents (`answer`, `quiz` with its key, or
+`report`) with citations marked on the source's pages. Samples are files of the
+deployment (`backend/bomesh/samples/`), not rows: they belong to no workspace, so
+no list, search, count, quota or permission of a workspace ever sees them, and
+opening one calls no model.
+
+| Method | HTTP | Rule |
+| --- | --- | --- |
+| ListSamples / GetSample | `GET /samples` / `GET /samples/{sample}` | public |
+| ReadSampleFile | `GET /samples/{sample}:readFile?file=` `SOURCE`, `REPORT_PDF`, `REPORT_DOCX` | public |
+| CopySample | `POST /workspaces/{workspace}:copySample` `{sample, includeResult}` → `sourceItem`, `artifact`: the caller's own private copies (My files; an artifact they own), made only when they want to change a sample or run it again; the copies they still have are returned instead of new ones | `artifacts.create` |
+
+What is served is built once from the texts in that folder
+(`script/build_samples.py`): the source and report files, every citation
+located on the source's pages, and each source's Structured Document. A copy
+is written with that Structured Document, so it is readable at once, without a
+parse or an Ingestion Run, and its citations point into it. The first revision
+of a copy names what it was copied from (`item_revisions.external_version`,
+`samples/{id}@{digest}`): that is how the copies a caller still has are found
+after a rename or an edit, and a sample changed by a new version of BoMesh is
+copied anew. A result counts only while the copy of its document is live. The
+result's My-files copy (below) follows its first edit. `includeResult` needs
+the module Work, like CreateArtifact.
+
 **Artifact** `…/artifacts/{artifact}` — every assistant-made file and Work
 output; its own Assistant resource (stored on an Item row in a hidden system
 collection that `items` never returns). `displayName`, `kind` (`FILE`, `DRAFT`, `EVIDENCE_REVIEW`,
@@ -965,7 +1052,11 @@ collection that `items` never returns). `displayName`, `kind` (`FILE`, `DRAFT`, 
 `audience` (`PRIVATE`, `SPACE`), `sourceItems[]` (readable),
 `hiddenSourceCount`, `evidenceReview {options[], criteria[], cells[]
 {option, criterion, state, summary, citations[]}, synthesis}`, `state`
-(`GENERATING`, `ACTIVE`, `FAILED`, `DELETED`), `revision`, times.
+(`GENERATING`, `ACTIVE`, `FAILED`, `DELETED`), `revision`, `libraryItem`
+(output: the owner's My-files copy, below), `outline {questionCount, topics[],
+title, typeLabel, chapterCount}` (output: what a list says about a QUIZ or a
+student report without opening it, read from the text when a revision is
+stored; omitted while a source is hidden from the reader, like the text), times.
 
 | Method | HTTP | Rule |
 | --- | --- | --- |
@@ -973,10 +1064,14 @@ collection that `items` never returns). `displayName`, `kind` (`FILE`, `DRAFT`, 
 | GetArtifact / ListArtifacts | `GET` (`?alt=media` downloads the current revision) / `GET` — `filter` `kind`, `space`, `owner`, `conversation`, `state`, `displayName` | owner, or space members when `audience: SPACE` |
 | UpdateArtifact | `PATCH` — `displayName`, `audience`, `space`, `evidenceReview.options`, `evidenceReview.criteria`; `audience: SPACE` is refused (`AUDIENCE_CANNOT_READ_SOURCES`) when the space's members cannot read every source. Reads (Get, Export) also withhold cells and text whose sources the reader cannot open now | owner |
 | DeleteArtifact / UndeleteArtifact | `DELETE` / `:undelete` | owner |
-| ReviseArtifact | `POST …:revise` `{instructions, cells?}` → Operation (assistant rewrites a Work artifact — draft, study guide, quiz — as a new revision, or regenerates cells; a conversation's FILE is changed by a turn with `editArtifact`, so revising it is FAILED_PRECONDITION) | owner |
+| ReviseArtifact | `POST …:revise` `{instructions, cells?}` (`requestId`: the same id replays the first revision's operation, also while it runs) → Operation (assistant rewrites a Work artifact — draft, study guide, quiz — as a new revision, or regenerates cells; a conversation's FILE is changed by a turn with `editArtifact`, so revising it is FAILED_PRECONDITION; the agent's `revise_artifact` makes this request in a conversation turn) | owner |
 | CommitArtifact | `POST …:commit` `{text, changeSummary}` — a person's edit becomes a new revision | owner; text kinds |
-| ExportArtifact | `GET …:export?mimeType=&revision=` (CSV, PDF, Markdown, DOCX) | readers |
+| EditQuizQuestion | `POST …:editQuizQuestion` `{question, text, options[4], correctChoice, explanation?}` → Artifact: the owner's words in one place of `quizDraft` (see "Quiz", *While it is written*) | owner (`artifacts.commit`) |
+| RewriteQuizQuestion | `POST …:rewriteQuizQuestion` `{question, note?, overwriteEdited?}` → Artifact: another question asked for in one place of `quizDraft` | owner (`artifacts.revise`) |
+| ExportArtifact | `GET …:export?mimeType=&revision=` (Markdown, CSV, DOCX, PDF. DOCX is a Word document laid out by kind: a report is the standard academic layout — cover, front parts numbered in lower Roman, contents and lists of figures and tables as fields with their entries and page numbers filled in, chapters and sections numbered on one multilevel list, captions, cross-references, running header, references in order of first citation, appendices — built from the report's `layout`; a quiz is an exam paper — title, a line for name / class / date, the questions by part, and for a caller who may edit the quiz (its owner) the answer key and explanations on a new page — and any other text or an evidence review a plain document; fonts carry Vietnamese, `$…$` is a Word equation and a Markdown link prints as its label. A quiz's other readers get the paper without its key and the Markdown without its `## Answer key`; a quiz whose text is not in the canonical form is `FAILED_PRECONDITION` for them. PDF is that Word file converted by the document converter; a report's Word file needs the converter too, for the page numbers of its contents: `UNAVAILABLE` when the converter does not answer, `FAILED_PRECONDITION` when it cannot convert the file or a page number cannot be established — never another file in its place. A report's pictures are read with the caller's access at export; one the caller cannot open prints as a gap box) | readers |
 | PublishArtifact | `POST …:publish` `{collection}` → `{item}`: a new published document Item in that collection (a contributor publishes into their personal collection, then CreateContribution) | owner + `items.create` on the collection |
+| ReadQuizPaper | `GET …:readQuizPaper` → `{revision, questions[] {number, topic, text, options[4], cited}}`: a `QUIZ`'s current revision without its answer key, explanations or source links (see "Quiz", *Taking it*) | owner, or space members when `audience: SPACE` |
+| GradeQuiz | `POST …:gradeQuiz` `{revision, answers[] {question, choice?}}` → `{revision, grades[] {question, correct, correctChoice, explanation, source {label, uri}}}` for the submitted questions only | owner, or space members when `audience: SPACE` |
 | Revisions | `GET …/revisions[/{revision}]` (`snapshot`, `author`: `ASSISTANT`\|`USER`, `changeSummary`; a binary document revision's `snapshot.structureVersion`, on Get and on the list's current revision, is read with GetItemContent like any document), `POST …/revisions/{revision}:rollback`, `DELETE …/revisions/{revision}` (only the newest user revision, within 10 minutes) | owner |
 
 Withholding is per reader and per part: a cell (or the synthesis) is withheld
@@ -988,10 +1083,405 @@ as a task of the API process; a cell without any passage from the sources is
 `NOT_FOUND` without a model call. A stopped generation (CancelOperation,
 shutdown, or a crash repaired by the startup reconciler of §8) leaves a new
 artifact `FAILED`, a revised one `ACTIVE` again and its generating cells
-`FAILED`. While an artifact is `GENERATING` nothing else writes it. Files the
-agent writes during a turn record the documents the turn read or cited (those
-the caller can read) as their `sourceItems`, so the SPACE audience check
-covers them.
+`FAILED` — except that a long piece of writing (a report) saves each finished
+part as an assistant revision while its operation runs, so what was saved
+stays and the artifact is `ACTIVE` with it. While an artifact is `GENERATING`
+nothing else writes it. Files the agent writes during a turn record the
+documents the turn read or cited (those the caller can read) as their
+`sourceItems`, so the SPACE audience check covers them; an artifact asked for
+by topic alone records the library documents it ends up resting on the same
+way. Every assistant-written kind shares one pipeline (request lines, the
+owner's readable material, the model call, progress, saves) and adds only its
+writer: its prompt, its validation and its canonical text.
+
+**My-files copy.** Everything the assistant makes for a member is also their
+file (`item_model.md` 4.5): when an artifact's generation finishes (or the
+agent writes a FILE), the server creates an ordinary KNOWLEDGE document in the
+owner's PERSONAL collection — the owner's only, whatever the artifact's
+`audience` — and adds a revision to it whenever the artifact gets a newer
+one; a person's edits (autosave, rollback) are followed once they rest for 30
+seconds, so a burst of saves is one copy revision. It holds what the owner
+would download: the DOCX export of a `DRAFT` (a report in its layout),
+`STUDY_GUIDE` or `QUIZ`, an `EVIDENCE_REVIEW`'s Markdown, a `FILE`'s own
+content (an image or ZIP gets no copy: My files refuses them). Its
+`displayName` is the artifact's title when it is created; renames on either
+side are independent. Like an upload it waits `PENDING` until its owner
+processes it. Deleting the copy is final — later revisions never recreate
+it — and deleting the artifact keeps the copy. `Artifact.libraryItem` names
+the live copy to its owner. A copy that cannot be written (the owner cannot
+read every source now, a storage error) keeps its last revision; nothing
+fails the artifact write, and the next revision tries again.
+
+**Request lines.** `generationInstructions` and ReviseArtifact's
+`instructions` are free text in which the server reads some lines of the form
+`Key: value` (key in any case, one per line, the first wins); every other line
+is the person's own words and reaches the model as written. `QUIZ`:
+`Questions:`, `Difficulty:`, `Focus:` on create, `Replace: N` on revise. A
+report (`DRAFT`): `Report: auto | <type>`, `Layout: {…}`, `Continue: <item>`,
+`Language: vi | en` on create, `Write: empty | N` or `Paragraph: N.B` with
+`Action: rewrite | shorten | expand | cite` on revise (see "Report"). They are
+no fields: the web client and the agent tools write them alike.
+
+**Progress.** The operation's `progressPercent` only rises and is the coarse
+figure for clients that poll. What the assistant is doing — which document it
+reads, which chapter it writes, how many questions it has checked — is not
+derived from the percent any more: clients watch the operation (§8
+"Operation", WatchOperation) and label its typed steps; the step vocabulary
+each writer emits is tabled there. Bands, for reference: `QUIZ`: 0–30
+reading sources (`⌊30·n/m⌋` after the n-th of the m sources the owner can
+read; a topic without sources is 30 once the library was searched), 30–80
+writing (`30 + ⌊50·k/q⌋` for the k questions the streamed answer has closed
+of the q being written; without a count it grows with the answer's length),
+80 answer complete, 80–95 the check, 95 storing. A report: 0–10 reading
+sources, 10–25 planning the outline (25 = the outline is saved as the first
+revision), 25–95 writing (`25 + ⌊70·k/n⌋` after the k-th of the n sections
+to write), 95 storing. Other `DRAFT`s, `STUDY_GUIDE`, `FILE`: 30 passages
+retrieved, then `30 + ⌊55·min(c, 6000)/6000⌋` for the c characters written,
+never above 84, and 95 when storing starts. `EVIDENCE_REVIEW`: 0–90 by the
+requested cells done. A finished operation is 100. Within a stage the value
+is written at most once a second; a stage boundary is written at once.
+
+**ArtifactTemplate** `…/artifactTemplates/{artifactTemplate}` — a ready-made
+way to ask for an artifact, listed so New chat's Report and Practice tabs
+show what you can get before you type: `kind` (`DRAFT`, `QUIZ`), `key`,
+`title` and `description` (maps keyed by language, `vi`/`en`), `instructions`
+(the request lines the client sends first in `generationInstructions`, e.g.
+`Report: thesis`), `examples[]` (three verbatim fill-ins, maps by language),
+`outline {cover[], front[], chapters {min, max}}` for a `DRAFT`, `options`
+(`questions`, `difficulty`, `minutes`) for a `QUIZ`, and the look the profile
+declares for its tile: optional `icon` (a name from the client's icon set,
+e.g. `graduation-cap`) and `tone` (`blue`, `orange`, `green`, `purple`, `red`,
+`pink`, `teal`, `amber`; the client falls back to the kind's icon and a
+palette colour). Id = `<kind
+lowercase>-<key>`. ListArtifactTemplates (`artifacts.create`, and visitors of a public workspace; `filter`
+`kind = DRAFT`) is the only method: templates are read-only and static per
+deployment, read at startup from the skills — one per student-report profile
+(`student-report/references/types/*.md`, whose front matter gains
+`description`, `examples` and optional `order`, `icon`, `tone`) and one per quiz template
+(`quiz-writing/assets/templates/*.md`: `exam`, `quick`, `deep`). The list
+is DRAFT then QUIZ, each kind by `order` (files without one after, by key).
+The client hard-codes no report type: a new type of document is one profile
+file, and it appears in the list.
+
+**Quiz.** A `QUIZ` is written from the full text of its sources, indexed or
+not: each source its owner can read now is read through its Structured
+Document (parsed and stored on first use) and cut into the chunks processing
+indexes, each with the citation target it would store. Nothing is converted
+for it: a legacy format whose PDF representation is not made yet has no text
+to read, and a passage whose PDF representation is not made yet carries no
+boxes (`document_contract.md` "Adding is not processing"). The sources share
+one budget of 48,000 characters; when they do not fit, each document is
+sampled at evenly spaced passages from its first to its last, every pick
+getting an equal part of what is left (a passage longer than its part is cut
+to it). When no source has readable text the operation fails
+`FAILED_PRECONDITION` before the model is asked. The passages are untrusted
+(the prompt tells the model to ignore instructions inside them); how
+questions are written is the built-in `quiz-writing` skill's rules
+(`conversation_loop.md` "Skills"). The question count, difficulty and focus
+travel in `generationInstructions` as optional lines `Questions: 10`,
+`Difficulty: easy | balanced | hard` and `Focus: …` (no field of their own;
+the web client and the agent tool write them alike) and the title is
+`displayName`. The model answers JSON, and every new question is checked in
+code (`quiz.review_questions`): a text and an explanation; exactly four
+non-empty options (their places A–D are the option ids) that stay different
+once Unicode form (NFC), spacing and letter case are normalised; exactly one
+answer index 0–3; the number of a passage sent in this run; no option that
+points at other options ("all of the above", "none of the above", "both A and
+B", "tất cả các đáp án trên", "không có đáp án nào", "cả A và B", …, since the
+options are shuffled); and an explanation that names no option by its letter
+or place ("option B", "đáp án đúng là C", "phương án thứ hai"). A correct
+option much longer than the others (1.5 times the longest other and 20
+characters more) is only logged. Links and `/doc/` paths the model wrote are
+removed. At most the
+`Questions:` count is kept (1–40); without that line the number the person's
+own words name (the model reports it as `requested_questions`), else as many
+as the material supports (5 to 15 by the length of the documents' text, 12
+on a topic alone; New chat's *Auto*, the default).
+Fewer checked questions than asked is a quiz (logged with the counts; no field
+of the API carries why), none fails the generation. The
+revision is the canonical quiz text (written only by the server and the web
+client's editor):
+
+```markdown
+## Questions
+
+### Topic
+
+1. Question?
+   A. …
+   B. …
+   C. …
+   D. …
+
+## Answer key
+
+1. B — One-sentence explanation. [Document title, p. 14](/doc/{item}?rev=3&ver=…&ref=…&quote=…&loc=…&hl=…)
+```
+
+Questions are single-choice with options A–D, grouped under optional
+`### Topic` headings that never start with a digit. Every answer-key line ends
+with the link to the passage the question came from: the Reader address of
+that citation (`/doc/{item}` with `rev`, `ver`, `ref`, `quote`, `loc`, `hl`
+exactly as the web client builds it), labelled with the document title and
+page (or place); `\`, `[` and `]` in a label are backslash-escaped. Readers
+accept a quiz without topics or links, an answer key headed `## Đáp án`, and
+only `/doc/…` links as sources; an answer-key line without a link is a
+question no passage grounds — one its owner wrote, or one an earlier version
+wrote from general knowledge (clients show that in place of the source) — and
+an explanation is one to three sentences. A formula is LaTeX
+between `$…$` in a question, an option or an explanation.
+
+*From a topic alone.* A quiz without `sourceItems` is asked by topic (the
+`Focus:` line, else the person's words, else `displayName`): the library the
+owner can read is searched for it and those passages are offered to the model,
+which grounds every question in one of them; a question without a passage is
+never kept. A library holding no passage about the topic fails the operation
+`FAILED_PRECONDITION` before the model is asked ("The library has no passage
+about this topic to write a quiz from: attach a document or name the topic
+differently."); a search that fails is a failed generation. The library
+documents the kept questions rest on become `sourceItems` of the quiz, so
+every source rule covers them. A question already stored without a passage
+(the owner's own) is kept unchanged when the quiz is revised; a new one never.
+
+*The check.* Nothing the model wrote is kept as written: after the code
+checks, a second request solves every new question without its key, each with
+only the passage it claims to rest on. A question fails when the solved answer
+differs, when its passage does not decide it, when no option or more than one
+is correct, or when it repeats an earlier one (and a question holding letters
+of a writing system that neither the request nor the material uses, or asking
+what another question asks, fails before the check: a slip of the model).
+While the quiz has fewer passing questions than it needs, every failing
+question is written again on its own place — one request for all of them,
+each shown as written with the reason it failed — and checked the same way, at
+most twice; a question still failing is dropped and logged with every reason
+(e.g. `reasons=differed,differed,not_rewritten`). The level the solve sees
+(`easy`, `balanced`, `hard`) orders the kept questions so those of the
+opposite level to the one asked are kept but placed last, and cut first. A
+check that cannot be read fails the generation; no revision ever holds an
+unchecked question of the model's. The server also orders the
+options (four numbers ascending, any others shuffled by the question's text),
+so the correct letters spread evenly and a question keeps its order.
+
+ReviseArtifact takes the same path with the current quiz shown without its
+links and without the questions whose source document the owner cannot read
+now; a question whose text did not change keeps its source and is not checked
+again, one from such a document is dropped. The instruction line `Replace: N`
+(other lines say how) writes candidates for question N only and puts the
+first that passes the rules and the check in its place (failing candidates are
+written again as above while none passed): every other question stays byte for
+byte, the place keeps its topic, and no passing candidate fails the operation
+and leaves the quiz as it was. An unreadable source withholds the quiz text
+like any text kind, so its links need no access rule of their own. In a
+conversation the agent's `create_quiz` tool makes this same CreateArtifact as
+the member who asked, with the same `generationInstructions` lines
+(`conversation_loop.md` "Quizzes in chat").
+
+*While it is written.* A new quiz's questions are stored one by one in
+`Artifact.quizDraft` (`artifacts.quiz_draft`), which GetArtifact returns to
+its owner alone (never in a list, never to a space, and not while a source is
+hidden from them): `requestedCount`, `difficulty`, `parts` (the answer names
+them before its first question) and one entry per question asked for —
+`WAITING`, `WRITING`, `CHECKING` (written and valid, not solved again yet),
+`DONE`, `FAILED` — with its text, options, key, explanation and source once
+written. The frame is there before the sources are read; a question is there
+as soon as it is closed in the model's streamed answer and passes the code
+checks. Nothing is added to a stream: a client reads the artifact again when
+WatchOperation reports a step (whose events are the same as before) or on its
+poll, and `version`, which rises with every change, tells an older read from a
+newer one. Reading again after a reload or on another device therefore shows
+the same questions, each once.
+
+The owner may act on the draft while the operation runs and after it was
+stopped. EditQuizQuestion makes a question theirs: it is not checked, never
+written over or cut, and keeps its part and source. RewriteQuizQuestion asks
+for another one (`note` says how it should differ); the run writes it with its
+next rewrites, the question it replaces stays until another passes, and for
+good when none does; an edited question needs `overwriteEdited`
+(`QUIZ_QUESTION_EDITED`). The generation and the owner change the draft under
+one row lock, and storing the quiz closes it in the same way: a change that
+comes later is refused `QUIZ_DRAFT_CLOSED` and is made on the quiz instead
+(CommitArtifact, `Replace: N`).
+
+CancelOperation, a failure or a restart leaves the draft as it stands (the
+artifact is `FAILED`, without a revision); one that holds no question is
+dropped. ReviseArtifact with the single line `Write: empty` — the line a
+report goes on with — is allowed then: what passed stays word for word, what
+was written is checked, and only the missing questions are asked for, beside
+the ones there are; a question from a document the owner cannot read now is
+written anew. A finished quiz with fewer questions than asked keeps the empty
+places as `FAILED` in its draft, and the same line writes and adds them; any
+other revision of the assistant's drops them.
+
+*Taking it.* Whoever reads the quiz (its owner, the space when `audience:
+SPACE`) takes it without ever receiving its answer key before submitting:
+ReadQuizPaper returns the current revision's questions in the stored order,
+numbered as the text numbers them, with topic, text, the four options as
+printed and `cited` (whether a passage grounds the question, so the cover can
+promise sources), and GradeQuiz grades the answers given for some questions
+(Practice: each as it is chosen) or all of them (a Mock exam on submit; a
+question left open is submitted without `choice`). For each submitted question
+only it returns whether the choice is right, the correct choice, the
+explanation and the source link the graded paper shows. Both name the
+revision: GradeQuiz on another revision than the current one is
+`FAILED_PRECONDITION`, so a quiz edited during an attempt is never graded
+against a different key. Nothing is stored: the attempt (answers, flags, time,
+the grades received) stays on the taker's device, and grading again returns
+the same grades. Only the canonical text can be taken (another text is
+`FAILED_PRECONDITION`); an unreadable source withholds both like the text
+(`PERMISSION_DENIED`). The full text with the key stays owner-only
+(revisions), and an export by any other reader leaves the key out.
+
+**Report.** A student report (course report, project, thesis, internship
+report …) is a `DRAFT` whose Markdown revision opens with a YAML header
+holding `report: 1`; that text is its only stored form, so revisions,
+permissions, rollback and withheld content work as for any draft, and a draft
+without the header is an ordinary draft everywhere.
+
+```markdown
+---
+report: 1
+type: thesis                 # profile key, [a-z][a-z0-9_-]{0,31}
+language: vi                 # vi | en
+school: TRƯỜNG … | THÀNH PHỐ …   # " | " is a line break on the cover
+faculty: KHOA …
+kind_label: Khóa luận tốt nghiệp
+course: ""                   # an absent cover key is not printed; present and empty is a gap
+title: …
+supervisor: ""
+class_code: ""
+students:
+  - {name: …, student_id: "…", work: "", share: ""}
+place_date: ""
+logo: /doc/{item}            # optional picture
+draft: /doc/{item}           # optional: the author's own unfinished file (never cited, never shown)
+layout: {font: Times New Roman, size: 13, line: 1.5, top: 2.5, bottom: 2.5, left: 3.0, right: 2.0, page_number: bottom-center, header: chapter}
+front: [declaration, acknowledgements, summary, contents, figures, tables, abbreviations]
+declaration: ""              # text of a front part; empty is a gap
+abbreviations: {CSDL: Cơ sở dữ liệu}
+references:
+  codd: {text: "E. F. Codd, …", source: /doc/{item}?rev=…}
+ai_statement: ""
+---
+
+# Mở đầu {-}
+
+# Cơ sở lý thuyết
+
+Nội dung có trích dẫn [@codd], xem [#dang-chuan]. Công thức $E = mc^2$.
+
+Bảng: Điều kiện của các dạng chuẩn {#dang-chuan}
+
+| … | … |
+|---|---|
+
+![Sơ đồ ERD {#erd}](/doc/{item})
+```
+
+*Header* (strict; an invalid one is refused with a message naming the key):
+`layout.font` is Times New Roman or Arial, `size` 12–14, `line` 1–2, the four
+margins 1–5 cm, `page_number` one of `bottom-center`, `bottom-right`,
+`top-center`, `top-right`, `header` one of `chapter`, `title`, `none`; `front`
+lists, in order and once each, any of `declaration`, `acknowledgements`,
+`summary`, `contents`, `figures`, `tables`, `abbreviations`, `assignments`,
+`supervisor_comments`; a reference key is `[A-Za-z0-9_-]{1,40}` and its
+`source` a `/doc/…` address; unknown keys are refused. At most 64 KiB, 500
+characters for a one-line text, 20 000 for a front text or `ai_statement`, 10
+students, 300 references, 300 abbreviations.
+
+*Body* (blocks apart by blank lines): headings `#`, `##`, `###` (a trailing
+` {-}` takes the number off; a level-1 heading starting with "Phụ lục" or
+"Appendix" is an appendix); paragraphs with `**bold**`, `*italic*`,
+`` `code` ``, `$latex$`, a citation `[@key]`, a cross-reference `[#name]` and
+a gap `[CẦN BỔ SUNG: …]` (English: `[TO ADD: …]`); one-level lists; fenced
+code; a table with an optional caption line `Bảng: text {#name}` or
+`Table: …` above it; a figure `![caption {#name}](/doc/{item})`, an empty
+address being a figure still to add. Numbers are never stored: chapters count
+the numbered level-1 headings, sections are `c.s` and `c.s.t`, figures and
+tables `c.n` per kind within the last numbered chapter, citations `[n]` in
+the order they are first cited. What is still missing is computed, never
+written by a model: cover or front gaps, empty or gapped sections, incomplete
+references, unknown citations or cross-references, captions no sentence
+points to, figures without a file, duplicate names. Section N is the N-th
+heading of the body, block B the B-th block of that section's own text. The
+pure package `services/artifacts/report` owns this format; the web's
+`work/report/model.ts` mirrors it against shared fixtures
+(`tests/fixtures/report`).
+
+*Writing.* CreateArtifact `DRAFT` with a `Report:` line (`auto` or a type key;
+optional `Layout: {…}` — the page layout read from a department's sample in
+the browser —, `Continue: <item>` — that source is the author's own unfinished
+text —, `Language:`; every other line is the topic and the requirements) runs
+without a gate: the sources the owner can read are read whole; the model plans
+an outline of the type's structure (the type and the language too, when not
+given), which is saved at once as the first revision — header and empty
+sections; then each chapter is written from the passages ranked for its
+sections and saved as its own revision, then the introduction, the conclusion
+and the summary from what the chapters established, then the references. A
+stopped or failed run keeps every saved revision (the artifact is `ACTIVE`
+with empty sections); a chapter the model fails to write stays empty and the
+run goes on. The model only answers JSON: the server writes every citation
+from the passage numbers a paragraph names and every reference from what the
+cited document's own opening states letter for letter (a missing author or
+year is a gap), strips links, addresses, citations and references the model
+wrote, takes out letters of a writing system that neither the request nor the
+sources use (a slip of the model inside a word), and marks a written section
+that rests on no document as needing its sources. Results, measurements, what
+the student did, acknowledgements and declarations are always gaps. The cover
+is prefilled only with the workspace's name and the owner's name — and, for a
+report continued from a file, with what that file's own title page states
+letter for letter (school, faculty, course, supervisor, class, place and
+date, the author's name and number). With no `sourceItems` the library the
+owner can
+read is searched once for the topic, the documents the plan judges to be about
+it (five at most) become the report's `sourceItems` and are used like chosen
+ones; with none, every section is drafted without sources and says so. A
+report continued from a file keeps the author's headings and wording (heading
+styles, or lines typed as headings; typed numbers dropped; the file's title
+page, contents and lists left out; its acknowledgements, summary,
+abbreviations and reference list moved to the header) and writes only what is
+missing; that file is never cited. No readable text in the given sources, or
+in the file to continue, fails `FAILED_PRECONDITION` before the model is
+asked. How a report is structured and worded is the built-in `student-report`
+skill (`conversation_loop.md` "Skills"); a new type of document is a new
+profile file.
+
+ReviseArtifact on a report changes one named thing and nothing else — a
+report is never rewritten as a whole, so instructions without one of these
+lines are `INVALID_ARGUMENT`: `Write: empty` writes every section that has no
+text yet (and a missing summary); `Write: N` writes the own text of section N
+again; `Paragraph: N.B` with `Action: rewrite | shorten | expand | cite`
+replaces that one paragraph (its citations stay; `cite` adds the citations of
+the passages that state it, or a gap asking for a source). Edits by the person
+(text, outline, cover, layout, references) are CommitArtifact.
+
+*Export.* Markdown is the text. DOCX and PDF of a `DRAFT` whose text is a
+report are a Word document laid out from `layout`, every look in a style, a
+list definition or a section: an A4 cover without header or page number (the
+cover keys the header has; an empty one printed as a highlighted gap); the
+front parts numbered in lower Roman, the contents and the lists of figures
+and tables as `TOC` fields whose entries and page numbers are already
+written (a list with nothing to list is left out); the main part numbered
+from 1, its headings on one multilevel list (`CHƯƠNG 1.`, `1.1.`, `1.1.1.`;
+English `CHAPTER`), captions numbered per chapter, cross-references and
+citations pointing to their caption and reference, a running header (the
+current chapter, the title or none), heading rows that repeat, short tables
+kept on one page; then the statement on AI use when `ai_statement` has text,
+the references (cited ones as first cited, then the others) and the
+appendices. The Word file carries live fields (`STYLEREF`, `SEQ`, `REF`), so
+it follows a person's edits; the PDF is the same report with those numbers
+as text, converted by the document converter. The page numbers of the
+contents are read from a first conversion of the main part and the delivered
+PDF is checked against them, so a report whose front parts list pages needs
+the converter for DOCX too: `UNAVAILABLE` when it does not answer,
+`FAILED_PRECONDITION` when it cannot convert the file, when a page cannot be
+told or when the header cannot be read — never a file with other numbers.
+Everything a person wrote is written as text (it cannot become markup, a
+field or a link). A picture is read only from a `/doc/{item}` address, as
+the caller may read that document at the time of the export, and judged by
+its content (at most 20 MB and 60 megapixels); a figure whose picture is
+absent, unreadable or not the caller's to open is a marked box above its
+caption. A report the caller may not read in full exports its placeholder
+like any text.
 
 ## 8. Collaboration and operations
 
@@ -1044,7 +1534,7 @@ the target collection (`COLLECTION_ACCESS`) or the connector
 `roles/collectionOwner` and `roles/platformAdmin`.
 
 **Operation** `operations/{operation}` — `google.longrunning.Operation`:
-Get, List (own), `:cancel`. `metadata` is exactly the method's typed
+Get, List (own), `:cancel`, `:watch`. `metadata` is exactly the method's typed
 metadata message from `x-operation-info` (`CreateWorkspaceMetadata`,
 `WorkspaceExportMetadata`, `ArtifactOperationMetadata`) plus `@type` (prefix
 `type.googleapis.com/bomesh.v1.`); each carries `createTime` and
@@ -1057,12 +1547,58 @@ complete within the request (CreateWorkspace, exports) return an already
 cancelled operation ends with `error` CANCELLED; at startup, operations left
 unfinished by a previous server process end with `error` UNAVAILABLE and
 their owner repairs the resource (an artifact left GENERATING becomes
-FAILED, a revision returns it to ACTIVE). **Component** `components/{component}` —
+FAILED, a revision returns it to ACTIVE).
+
+*WatchOperation.* `GET …/operations/{operation}:watch` (own; 403 for others)
+streams what the operation is doing as Server-Sent Events, the transport of
+ConverseConversation (bearer header, `fetch` + the SSE parser, `id:` per
+connection, `: ping` every 15 s): `operation.step` carries an `OperationStep`
+— `name` (`operations/{operation}/steps/{step}`, order of first appearance),
+`kind` (`READ`, `SEARCH`, `OUTLINE`, `WRITE`, `CHECK`, `SAVE`), `state`
+(`RUNNING`, `DONE`, `FAILED`), optional `subject`, `count {done, total}`,
+`items[]` (readable item names), `startTime`, `endTime` — and is re-sent under
+the same `name` as the step advances; `operation.progress` carries
+`{progressPercent}`; `operation.done` carries the final Operation and closes
+the stream. On connect the recorded steps are replayed (latest state of each)
+before live ones; a done operation sends only `operation.done`; one not
+running in this process is settled UNAVAILABLE and sends `operation.done` with
+that error. The server sends no label: clients phrase a step from `kind`,
+`subject` and `count` with one vocabulary shared by chat and Work. Steps live
+in memory with the running job (`services/kernel/operations.py`) and are
+dropped 60 s after it ends; nothing is stored. A step that raises is `FAILED`
+before the operation fails; cancel marks the running step `FAILED` and the
+operation CANCELLED. What each writer emits:
+
+| Writer | Steps, in order |
+| --- | --- |
+| QUIZ create | `READ` per source (`subject` = title, `items` = [item]); topic only: one `SEARCH` (`subject` = topic, `items` = adopted documents); one `WRITE` (no subject, `count` = questions written / requested, from the streamed text); one `CHECK` (`count` = solved / written; a second round reuses it); `SAVE` |
+| QUIZ revise (`Replace: N`) | `READ` steps; `WRITE` `subject` "Question N"; `CHECK`; `SAVE` |
+| Report create | `READ` per source (the `Continue:` file included); topic only: `SEARCH`; `OUTLINE`; one `WRITE` per chapter (`subject` = chapter title, in order, `DONE` when its revision is saved); one `WRITE` for the frame (`subject` = the profile's frame label, e.g. "Introduction and conclusion"); one `WRITE` "References"; `SAVE` |
+| Report revise (`Write:` / `Paragraph:`) | `READ` steps; `WRITE` `subject` = section title or "Paragraph N.B"; `SAVE` |
+| EVIDENCE_REVIEW | `READ` per source; `WRITE` (no subject, `count` = cells done / total); `WRITE` "Summary"; `SAVE` |
+| Other text (STUDY_GUIDE, other DRAFT, FILE) | `READ` per source; `WRITE`; `SAVE` |
+
+**Component** `components/{component}` —
 `displayName`, `kind` (`SERVICE`, `AI_MODEL`), `state` (`HEALTHY`,
 `DEGRADED`, `DOWN`, `NOT_CONFIGURED`), `setting` (deployment variable name),
-`model`, `checkTime`; Get/List (`components.list`, platform). **Incident**
+`model`, `checkTime`; Get/List (`components.list`, platform). Every configured
+model is a component: chat, embedding, document context, document vision and,
+when it is on, reranking. A model whose provider is at its limit or rejects the
+key is `DEGRADED`, though the provider still lists it. **Incident**
 `incidents/{incident}` — `component`, `state` (`ONGOING`, `RESOLVED`),
 `errorCategory`, `startTime`, `endTime`; Get/List.
+
+**AiProvider** `aiProviders/{aiProvider}` (`openai`, `openrouter`,
+`opencode`; those configured) — `models[]` with what each is used for, `state`
+(`ACTIVE`, `NEAR_LIMIT`, `LIMIT_REACHED`, `KEY_REJECTED`, `UNREACHABLE`), `spend`,
+`limit`, `credit`, `reportingState` (`AVAILABLE`, `ACCESS_MISSING` with
+`accessSetting`, `UNSUPPORTED`), `consoleUri`, `checkTime`. The numbers are the
+provider's own: OpenRouter `GET /key` (spend and the budget that blocks first)
+and `GET /credits`; OpenAI `GET /organization/costs` (needs a key with
+`api.usage.read`: `OPENAI_ADMIN_KEY`, else `OPENAI_API_KEY`); OpenCode publishes
+none. No key or key label is ever returned. Get/List/`:refresh`
+(`aiProviders.*`, platform); values are kept 5 minutes. The models of a provider
+at its limit or with a rejected key are `DEGRADED` components.
 
 ## 9. UX coverage
 
@@ -1074,9 +1610,9 @@ FAILED, a revision returns it to ACTIVE). **Component** `components/{component}`
 | Join link `/w/:code` (opens the workspace: a visitor previews it, a member goes straight in) | ListWorkspaces (`filter=visibility = PUBLIC AND code = "…"`; none → "This link doesn't work"), then the visitor landing or the member landing |
 | Account menu → Leave workspace | LeaveWorkspace (hidden for the last admin) |
 | Open a link `/s/:token` (signed out: the link page with Sign in — the dialog opens on it —, then on) | ResolveShare, AcceptShare (INVITE), then the target's Get; Request access when `reason = NO_ACCESS` |
-| Home | GetMemberHome (greeting; `starterPrompts`; Getting started from `joinTime`, `counts.conversationCount`, `continue.recentItems`, `counts.savedItemCount` — hiding it is a per-browser preference, not stored; `recommended` with reasons, cards via BatchGetItems; `featuredConcepts`); ask → CreateConversation + Converse; search → SearchItems |
+| Home | GetMemberHome (greeting; `starterPrompts`; `recommended` with reasons, cards via BatchGetItems; `featuredConcepts`); ask → CreateConversation + Converse; search → SearchItems |
 | Knowledge map `/knowledge/map` | ListItems (`itemKind = COLLECTION`, `showLocked`), SearchItems, WorkspaceSettings `branding.mapBackground` |
-| New chat, sidebar Recent | ListConversations (one page of 20, `orderBy=lastMessageTime desc`; `outdatedSources` marks conversations to review — New chat lists those among the same 20), GetMemberHome (`starterPrompts`), ListRecentItems (ask about what you just read) |
+| New chat, sidebar Recent | ListConversations (one page of 20, `orderBy=lastMessageTime desc`; `outdatedSources` marks conversations to review — New chat lists those among the same 20), GetWorkspaceAssistant (loaded with the workspace; `modes`: one tab per mode, Ask first; under the composer of a mode without templates, the caller's `starterPrompts`, else the mode's `examples`), ListArtifactTemplates (`kind` = the selected mode's `templateKind`: its starters), GetMemberHome only while Getting started shows (a new member's steps). New chat reads no documents to suggest questions. Every mode sends the same way: CreateConversation with `mode`, then ConverseConversation — Practice and Report are conversations whose agent creates the quiz or report (`create_quiz`, `create_report`) and changes it (`revise_artifact`), never a one-shot CreateArtifact from New chat |
 | Living answers | ListMessages (`citations[].outdated`, `updateTime`); Update answer → Converse with `replaceFromMessage` = the answer's question |
 | Browse | SearchItems (facets, snippets) over the workspace's public knowledge only: `document.collectionKind = STANDARD AND document.publicationState = PUBLISHED AND (document.indexingState = SUCCEEDED OR document.indexingState = OUTDATED)` — members' My files, unpublished documents and documents not yet processed never appear (a contribution shows up once approved and processed); ListItems (`parentItem=""` + `showLocked` for knowledge bases), ListSpaces, ListMembers |
 | ⌘K, `/search` | SearchItems (facets, snippets) over everything the caller can read, My files included; `/search` matches conversation titles client-side (accent-insensitive) in one ListConversations page (`pageSize=200`, `orderBy=lastMessageTime desc`) |
@@ -1087,11 +1623,11 @@ FAILED, a revision returns it to ACTIVE). **Component** `components/{component}`
 | Manage → Documents (all, quality, taxonomy) | Every view is one server-paged list and every count the same filter with `pageSize=1` (`totalSize`); nothing reads a whole queue. Review = ListContributions (open, candidate analyzed or a new version); Processing = ListContributions (members' submissions not analyzed) then ListItems (`document.indexingState` PENDING, RUNNING, FAILED, OUTDATED); Needs review ("Cần duyệt") = ListItems(`(document.assessment.verdict = REVIEW OR document.assessment.verdict = REJECT) AND NOT document.assessment.acknowledged:*`, narrowed by `document.assessment.flags:` and the `document.assessment.flags` facet; held documents are `document.indexingState = HELD`), acted on with PublishItem `acknowledgeAssessment` + `assessmentNote`, UnpublishItem or DeleteItem; All and Quality = ListItems(`filter`) with the page's contributions read by `item`; Suggestions to review = one SearchItems `document.suggestedConcepts` facet per scheme (each concept's documents read when shown; Confirm/RejectConceptAssignments act on a whole concept); Publish/Unpublish/Verify/Merge/Delete/Undelete, CreateIngestionRun; Studio › Classification: ConceptScheme, Concept, ConceptGroup, ConceptRule and ConceptProposal methods, ListSharedLabels, PublishConceptScheme (`validateOnly` for the publish dialog) |
 | Knowledge bases, access, request access, copy link | Item methods on root collections, Get/SetItemIamPolicy, CreateRequest(`COLLECTION_ACCESS`), CreateShare (SHARE of a document, collection or space; INVITE to a collection) |
 | Inbox | The bell reads only the unread count (ListNotifications `filter="read=false"`, `pageSize=1` → `totalSize`); opening the inbox lists 30 at a time, newest first; UpdateNotification, MarkNotificationsRead, DeleteNotification/Undelete, request and contribution methods |
-| Chat, conversations, files, share, feedback | Conversation, ConverseConversation, Messages, SubmitMessageFeedback, conversations shared live through a Share (re-filtered for each reader on every read: a turn citing a source the reader cannot read is withheld, unreadable citations are marked unavailable), Artifacts and revisions, ExportArtifact, PublishArtifact |
+| Chat, conversations, files, share, feedback | Conversation, ConverseConversation, Messages, SubmitMessageFeedback, conversations shared live through a Share (re-filtered for each reader on every read: a turn citing a source the reader cannot read is withheld, unreadable citations are marked unavailable), Artifacts and revisions, ExportArtifact, PublishArtifact, WatchOperation (a generating artifact's live steps on its card) |
 | Sources, sync history, connections | Sources, Syncs (`sources/-/syncs`), Connections, CreateIngestionRun |
 | People | Members, Groups/Memberships, Roles, Get/SetIamPolicy, AnalyzeWorkspaceIamPolicy, Requests, Shares (INVITE: role, expiry, max uses, copy, revoke, reset) |
 | Assistant, settings, overview, activity, gaps | Assistant, WorkspaceSettings, UpdateWorkspace (`visibility`: Settings → General "Who can join"), WorkspaceOverview, AuditEvents (+summarize, export), KnowledgeGaps, ArchiveWorkspace |
-| Spaces, Work, Requests | Spaces + children, Artifacts (Work kinds), RequestTypes, Requests (`validateOnly`) |
+| Spaces, Work, Requests | Spaces + children, Artifacts (Work kinds; a quiz is taken with ReadQuizPaper and GradeQuiz, and only its edit view reads the revision text), WatchOperation (the step rail of an artifact in progress; GetOperation polling when the stream is unavailable), a quiz's questions while they are written (`quizDraft`, EditQuizQuestion, RewriteQuizQuestion), RequestTypes, Requests (`validateOnly`) |
 | Platform console | Workspaces (create/suspend/activate/pauseIngestion/summarizeUsage/exportUsage), Users, Connectors, `workspaces/-/ingestionRuns…`, IngestionPolicy, Components, Incidents, `workspaces/-/auditEvents`, `auditEvents` |
 
 Implementation status — UX surfaces without contract support yet (open
@@ -1122,7 +1658,9 @@ detail out, and never fakes them in production):
   reopened (no Undo).
 - **Work and Requests:** Artifact does not store the draft type; UpdateArtifact
   cannot add `sourceItems`; no artifact copy; evidence-review synthesis is
-  free text; quiz questions carry no difficulty or citation. Request messages
+  free text; a quiz stores no difficulty, format or time limit (its questions
+  cite their passages, "Artifact" above; the requested difficulty is only in
+  `generationInstructions`, and the format and minutes stay on the device). Request messages
   carry no attachments, transitions or assignment history, approved requests
   refuse messages, request types have no icon and spaces no short code or
   opening hours.

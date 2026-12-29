@@ -152,6 +152,24 @@ PERMISSIONS: tuple[Permission, ...] = (
         _P,
     ),
     _permission(
+        "workspaces.getAiQuota",
+        "Get AI quota",
+        "Read the workspace's and its members' AI use this month and their limits.",
+        _W,
+    ),
+    _permission(
+        "workspaces.updateAiQuota",
+        "Set AI limits",
+        "Set the members' default AI limit; on the platform, the workspace's too.",
+        _WP,
+    ),
+    _permission(
+        "workspaces.summarizeAiUsage",
+        "Summarize AI use",
+        "Read every workspace's AI use this month.",
+        _P,
+    ),
+    _permission(
         "workspaces.summarizeUsage",
         "Summarize workspace usage",
         "Read per-workspace usage counts.",
@@ -262,6 +280,15 @@ PERMISSIONS: tuple[Permission, ...] = (
         _W,
     ),
     _permission("members.getHome", "Get Home", "Read one's own Home.", _W),
+    _permission(
+        "members.getAiQuota", "Get own AI quota", "Read one's own AI use and limit.", _W
+    ),
+    _permission(
+        "members.updateAiQuota",
+        "Set a member's AI limit",
+        "Give one member their own monthly AI limit.",
+        _W,
+    ),
     _permission("groups.create", "Create groups", "Create a group.", _W),
     _permission("groups.get", "Get groups", "Read a group.", _W),
     _permission("groups.list", "List groups", "List groups.", _W),
@@ -836,6 +863,18 @@ PERMISSIONS: tuple[Permission, ...] = (
         _W,
     ),
     _permission(
+        "shares.update",
+        "Change shared links",
+        "Change who can open a link one made to a conversation or an artifact.",
+        _W,
+    ),
+    _permission(
+        "shares.refresh",
+        "Refresh shared links",
+        "Show the current content behind a link one made to a conversation or an artifact.",
+        _W,
+    ),
+    _permission(
         "shares.delete",
         "Revoke shares",
         "Revoke one's own shares and those of targets one manages.",
@@ -1099,6 +1138,21 @@ PERMISSIONS: tuple[Permission, ...] = (
         "List platform components and their health.",
         _P,
     ),
+    _permission(
+        "aiProviders.get", "Get AI providers", "Read an AI provider's spend and limits.", _P
+    ),
+    _permission(
+        "aiProviders.list",
+        "List AI providers",
+        "List the AI providers in use with their spend and limits.",
+        _P,
+    ),
+    _permission(
+        "aiProviders.refresh",
+        "Refresh AI providers",
+        "Ask an AI provider for its numbers again.",
+        _P,
+    ),
     _permission("incidents.get", "Get incidents", "Read a platform incident.", _P),
     _permission("incidents.list", "List incidents", "List platform incidents.", _P),
 )
@@ -1225,6 +1279,7 @@ _WORKSPACE_MEMBER = frozenset(
         "members.get",
         "members.list",
         "members.getHome",
+        "members.getAiQuota",
         "groups.get",
         "groups.list",
         # Knowledge: list/search apply the visibility rule (items.get comes from
@@ -1281,6 +1336,8 @@ _WORKSPACE_MEMBER = frozenset(
         "shares.create",
         "shares.get",
         "shares.list",
+        "shares.update",
+        "shares.refresh",
         "shares.delete",
         "artifacts.create",
         "artifacts.get",
@@ -1323,6 +1380,10 @@ _PLATFORM_OPERATOR = frozenset(
         "workspaces.resumeIngestion",
         "workspaces.summarizeUsage",
         "workspaces.exportUsage",
+        "workspaces.summarizeAiUsage",
+        "aiProviders.get",
+        "aiProviders.list",
+        "aiProviders.refresh",
         "auditEvents.get",
         "auditEvents.list",
         "auditEvents.export",
@@ -1357,6 +1418,7 @@ _PLATFORM_ADMIN = (
         "workspaces.suspend",
         "workspaces.activate",
         "workspaces.archive",
+        "workspaces.updateAiQuota",
         "connectors.update",
         "connectors.enable",
         "connectors.disable",

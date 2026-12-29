@@ -18,18 +18,16 @@ from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bomesh.db.engine import SessionFactory, transaction_scope
-from bomesh.db.models import Conversation, Message, MessageItem
+from bomesh.db.models import Artifact, Conversation, Item, Message, MessageItem
 from bomesh.errors import FailedPrecondition, InvalidArgument, NotFound
 from bomesh.iam.authorizer import WorkspaceRef
 from bomesh.services.conversations.citations import (
     citation_record,
     current_revisions,
     message_citations,
-    readable_source,
 )
 from bomesh.services.conversations.conversations import (
     load_conversation,
-    readable_conversation,
     require_live,
 )
 from bomesh.services.conversations.records import (
@@ -64,23 +62,23 @@ class MessageService:
     async def list(
         self, ctx: RequestContext, workspace_id: UUID, code: str, query: ListQuery
     ) -> tuple[list[MessageRecord], int]:
-        """Active messages of the caller's conversation (or one shared with them), and their total."""
+        """Active messages of the caller's conversation, and their total."""
         await self._resolver.open(ctx, WorkspaceRef(workspace_id), "messages.list", write=False)
         async with transaction_scope(self._sessions) as session:
-            conversation, owner = await readable_conversation(session, ctx, workspace_id, code)
+            conversation = await load_conversation(session, ctx, workspace_id, code)
             statement = _active(conversation.id)
             rows = list(await session.scalars(query.apply(statement)))
             total = int(await session.scalar(query.count(statement)) or 0)
-            return await _records(session, ctx, conversation, rows, owner=owner), total
+            return await _records(session, ctx, conversation, rows), total
 
     async def get(
         self, ctx: RequestContext, workspace_id: UUID, code: str, message_id: UUID
     ) -> MessageRecord:
         await self._resolver.open(ctx, WorkspaceRef(workspace_id), "messages.get", write=False)
         async with transaction_scope(self._sessions) as session:
-            conversation, owner = await readable_conversation(session, ctx, workspace_id, code)
+            conversation = await load_conversation(session, ctx, workspace_id, code)
             row = await _message(session, conversation, message_id)
-            return (await _records(session, ctx, conversation, [row], owner=owner))[0]
+            return (await _records(session, ctx, conversation, [row]))[0]
 
     async def submit_feedback(
         self,
@@ -151,12 +149,9 @@ async def _records(
     ctx: RequestContext,
     conversation: Conversation,
     rows: Sequence[Message],
-    *,
-    owner: bool = True,
 ) -> list[MessageRecord]:
-    """``rows`` for the caller; a shared reader (``owner=False``) never sees feedback,
-    and a turn citing a source they cannot read now is withheld (``available=False``)."""
-    artifacts = await _artifacts(session, [row.id for row in rows])
+    """``rows`` for their owner; a citation they can no longer open is unavailable."""
+    artifacts = await _artifacts(session, ctx, conversation.tenant_id, [row.id for row in rows])
     stored = await message_citations(session, (row.id for row in rows))
     summaries = await get_item_summaries(
         session,
@@ -169,42 +164,44 @@ async def _records(
     records: list[MessageRecord] = []
     for row in rows:
         cited = stored.get(row.id, ())
-        available = owner or all(readable_source(summaries, c.target.item_id) for c in cited)
         records.append(
             MessageRecord(
                 workspace_id=conversation.tenant_id,
                 conversation_code=conversation.code,
                 id=row.id,
                 role="ASSISTANT" if row.role == "assistant" else "USER",
-                text=row.content if available else "",
+                text=row.content,
                 citations=tuple(
                     replace(
                         citation_record(conversation.tenant_id, citation.target, summaries, current=current),
                         markers=citation.markers,
                     )
                     for citation in cited
-                )
-                if available
-                else (),
-                artifacts=artifacts.get(row.id, ()) if available else (),
+                ),
+                artifacts=artifacts.get(row.id, ()),
                 state=row.generation_state.upper(),  # type: ignore[arg-type]
-                feedback=_feedback(row) if owner else None,
+                feedback=_feedback(row),
                 created_at=row.created_at,
-                available=available,
             )
         )
     return records
 
 
-async def _artifacts(session: AsyncSession, message_ids: Sequence[UUID]) -> dict[UUID, tuple[UUID, ...]]:
+async def _artifacts(
+    session: AsyncSession, ctx: RequestContext, workspace_id: UUID, message_ids: Sequence[UUID]
+) -> dict[UUID, tuple[UUID, ...]]:
+    """Each message's artifacts that still exist as the caller's, in order."""
     if not message_ids:
         return {}
     rows = await session.execute(
         select(MessageItem.message_id, MessageItem.item_id)
+        .join(Item, Item.id == MessageItem.item_id)
+        .join(Artifact, Artifact.item_id == MessageItem.item_id)
         .where(
             MessageItem.message_id.in_(message_ids),
             MessageItem.relation_type == "artifact",
             MessageItem.deleted_at.is_(None),
+            Item.owner_user_id == ctx.user_id,
         )
         .order_by(MessageItem.message_id, MessageItem.position)
     )

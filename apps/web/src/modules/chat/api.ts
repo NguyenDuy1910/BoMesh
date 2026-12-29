@@ -9,9 +9,9 @@ import type { QueryClient } from "@tanstack/react-query";
 
 import { chatText } from "@/i18n/messages/chat";
 import { api, call, rawFetch, requestId, type Schema } from "@/lib/api/client";
+import { SseDecoder, parseFrame, type SseFrame } from "@/lib/api/sse";
 import { textOf } from "@/lib/i18n";
 
-import { SseDecoder, parseFrame, type SseFrame } from "./sse.ts";
 import { emptyTurn, endTurn, isTerminalEvent, reduceTurn, type StreamEvent, type Turn } from "./turn.ts";
 
 export type Conversation = Schema<"Conversation">;
@@ -38,20 +38,6 @@ export function getAssistant(workspace: string): Promise<Assistant> {
   return call(api.GET("/api/v1/workspaces/{workspace}/assistant", { params: { path: { workspace } } }));
 }
 
-/** Matches the share picker reads: it shows five, after leaving out you and the people already added. */
-const MEMBER_CANDIDATES = 10;
-
-/** Active members whose name or email contains `q` (ListMembers, case-insensitive), by name. */
-export async function listMemberCandidates(workspace: string, q: string): Promise<Schema<"Member">[]> {
-  const term = JSON.stringify(`*${q}*`);
-  const page = await call(
-    api.GET("/api/v1/workspaces/{workspace}/members", {
-      params: { path: { workspace }, query: { filter: `state = ACTIVE AND (displayName = ${term} OR email = ${term})`, orderBy: "displayName", pageSize: MEMBER_CANDIDATES } },
-    }),
-  );
-  return page.members ?? [];
-}
-
 /* ═══════════════ Conversations ═══════════════ */
 
 /** A conversation ID chosen by the client (`conversationId`, AIP-133), shaped like the server's own. */
@@ -74,7 +60,8 @@ export function trackCreation(id: string, creation: Promise<unknown>) {
   });
 }
 
-export function createConversation(workspace: string, body: { displayName?: string; scope?: ConversationScope }, conversationId?: string): Promise<Conversation> {
+/** CreateConversation; `mode` (an assistant mode's key, immutable) is omitted for the server's default. */
+export function createConversation(workspace: string, body: Pick<Conversation, "displayName" | "scope" | "mode">, conversationId?: string): Promise<Conversation> {
   return call(
     api.POST("/api/v1/workspaces/{workspace}/conversations", {
       params: { path: { workspace }, query: { requestId: requestId(), ...(conversationId ? { conversationId } : {}) } },

@@ -17,7 +17,7 @@ applies only to GetItem, GetItemPreview and ``alt=media``.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
@@ -59,6 +59,11 @@ class ItemVisibility:
     restorable: frozenset[UUID] = frozenset()
     restorable_editable: frozenset[UUID] = frozenset()
     visitor: bool = False
+    #: :meth:`clause` per ``item``, built once: building it walks SQLAlchemy constructs
+    #: (about 1.5 ms of CPU), and a request reuses one visibility in many statements.
+    _clauses: dict[Any, ColumnElement[bool]] = field(
+        default_factory=dict, init=False, repr=False, compare=False
+    )
 
     def clause(self, item: Any = Item) -> ColumnElement[bool]:
         """Predicate over ``item`` (the ``Item`` entity or an alias) selecting visible items.
@@ -71,6 +76,12 @@ class ItemVisibility:
         parent is not a collection of the workspace (a CHILD/ATTACHMENT
         document, rare) walks up to its governing collection.
         """
+        built = self._clauses.get(item)
+        if built is None:
+            built = self._clauses[item] = self._build(item)
+        return built
+
+    def _build(self, item: Any) -> ColumnElement[bool]:
         if not self.readable and not self.restorable:
             return false()
         return or_(

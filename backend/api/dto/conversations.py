@@ -38,6 +38,7 @@ Role = Literal["USER", "ASSISTANT"]
 class ConversationScopeMessage(ProtoMessage):
     collections: list[str] | None = None
     spaces: list[str] | None = None
+    documents: list[str] | None = None
 
 
 class OutdatedSourceMessage(ProtoMessage):
@@ -53,6 +54,7 @@ class ConversationMessage(ProtoMessage):
     display_name: str | None = None
     owner: str | None = None
     pinned: bool | None = None
+    mode: str | None = None
     scope: ConversationScopeMessage | None = None
     last_message_time: Timestamp | None = None
     last_answer_snippet: str | None = None
@@ -87,8 +89,11 @@ def conversation_message(record: ConversationRecord) -> ConversationMessage:
         display_name=record.display_name,
         owner=member_name(record.workspace_id, record.owner_user_id),
         pinned=record.pinned,
+        mode=record.mode,
         scope=ConversationScopeMessage(
-            collections=list(record.scope_collections), spaces=list(record.scope_spaces)
+            collections=list(record.scope_collections),
+            spaces=list(record.scope_spaces),
+            documents=list(record.scope_documents),
         ),
         last_message_time=record.last_message_at,
         last_answer_snippet=record.last_answer_snippet,
@@ -109,7 +114,9 @@ def conversation_message(record: ConversationRecord) -> ConversationMessage:
     )
 
 
-CONVERSATION_FIELDS = MutableFields(("displayName", "pinned", "scope.collections", "scope.spaces"))
+CONVERSATION_FIELDS = MutableFields(
+    ("displayName", "pinned", "scope.collections", "scope.spaces", "scope.documents")
+)
 
 
 def conversation_filters(workspace_id: UUID) -> FilterSchema:
@@ -121,6 +128,7 @@ def conversation_filters(workspace_id: UUID) -> FilterSchema:
                 lambda name: parse_conversation_name(name, workspace_id, field="filter"),
             ),
             "pinned": filtering.boolean(Conversation.pinned),
+            "mode": filtering.string(Conversation.mode),
             "displayName": filtering.string(Conversation.conversation_name),
             "lastMessageTime": filtering.timestamp(Conversation.last_message_at),
         }
@@ -175,7 +183,6 @@ class ChatMessage(ProtoMessage):
     state: Literal["COMPLETED", "INTERRUPTED", "FAILED"] | None = None
     feedback: MessageFeedbackMessage | None = None
     create_time: Timestamp | None = None
-    available: bool | None = None
 
 
 class ListMessagesResponse(ProtoMessage):
@@ -211,14 +218,6 @@ def citation_message(record: CitationRecord) -> CitationMessage:
 
 
 def chat_message(record: MessageRecord) -> ChatMessage:
-    if not record.available:
-        return ChatMessage(
-            name=record.name,
-            role=record.role,
-            state=record.state,
-            create_time=record.created_at,
-            available=False,
-        )
     return ChatMessage(
         name=record.name,
         role=record.role,

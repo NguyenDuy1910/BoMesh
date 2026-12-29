@@ -7,28 +7,31 @@ import { useState, type Key } from "react";
 
 import { Callout, EmptyState, ErrorState, IconButton, SkeletonRows, toast } from "@/components/ui";
 import { workText } from "@/i18n/messages/work";
-import { resourceId } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
+import { useModeHref } from "@/modules/chat/queries";
 
-import { isSpaceStaff, newWorkHref, workflowsFor } from "../kinds";
+import { isSpaceStaff, workflowsFor } from "../kinds";
 import { guideSections } from "../model";
 import { useArtifactText } from "../queries";
 import type { WorkViewProps } from "./WorkItemPage";
 import { WorkMarkdown } from "./WorkMarkdown";
 
-/** "Practice quiz from this" + Download (preview `guideActions`). */
+/** "Practice quiz from this" (New chat's mode that makes quizzes, with the guide's documents and space) + Download
+ *  (preview `guideActions`). In a space the quiz workflow must fit it; outside one, there is no space to fit. */
 export function GuideActions({ artifact: a, space, actions }: WorkViewProps) {
   const router = useRouter();
   const { settings, hasModule } = useWorkspace();
   const g = useMessages(workText).guide;
-  const quiz = (space ? workflowsFor(settings, space) : hasModule("spaces") ? [] : workflowsFor(settings)).find((f) => f.id === "QUIZ");
+  const modeHref = useModeHref();
+  const fits = (space ? workflowsFor(settings, space) : hasModule("spaces") ? [] : workflowsFor(settings)).some((f) => f.id === "QUIZ");
+  const quizHref = fits ? modeHref("QUIZ", { docs: a.sourceItems, space: a.space }) : null;
   const label = isSpaceStaff(space) ? g.staffQuiz : g.practiceQuiz;
   const onDownload = (key: Key) => void actions.download(key === "word" ? "word" : "pdf");
   return (
     <>
-      {quiz ? (
-        <Button variant="tertiary" onPress={() => router.push(newWorkHref({ workflow: "QUIZ", space: a.space ? resourceId(a.space) : undefined, docs: a.sourceItems }))}>
+      {quizHref ? (
+        <Button variant="tertiary" onPress={() => router.push(quizHref)}>
           <Target className="i" aria-hidden />
           {label}
         </Button>

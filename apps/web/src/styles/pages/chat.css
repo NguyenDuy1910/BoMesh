@@ -1,22 +1,18 @@
 /*
- * Chat: New chat (composer, what you just read, conversations to update), threads, living answers, scope picker, citation
+ * Chat: New chat (composer, example questions, conversations to update), threads, living answers, scope picker, citation
  * panel, share, product tour (chat-*), file work: artifacts, file panel, attachments (wk-*), the "⟳ changed" line (conv-stale).
  * Built on HeroUI tokens and components; colors come from tokens only.
  * Direction: calm and soft — one surface per region, quiet chrome, 4 px spacing scale.
  */
 
-/* ───── New chat (/chat): the composer, centred, with what you just read and the conversations to update ───── */
+/* ───── New chat (/chat): the composer, centred, with example questions and the conversations to update ───── */
 .chat-canvas { position: relative; flex: 1 1 auto; min-width: 0; min-height: 0; overflow-y: auto; display: flex; justify-content: center; padding: clamp(32px, 12vh, 120px) var(--space-6) var(--space-14); }
 .chat-canvas__inner { display: flex; flex-direction: column; gap: 16px; width: 100%; max-width: var(--layout-conversation); }
 .chat-canvas__title { margin: 0 0 8px; text-align: center; font-size: var(--text-2xl); line-height: var(--leading-2xl); font-weight: var(--weight-semibold); letter-spacing: -0.015em; text-wrap: balance; }
-/* The new-chat box (#chat-ask, the product tour's first target): composer, then its suggestions; the whole box takes dropped files. */
+.chat-canvas__lead { margin: -16px 0 8px; text-align: center; font-size: 15px; line-height: 1.55; color: var(--muted); text-wrap: pretty; }
+@container app (max-width: 679px) { .chat-canvas__lead { font-size: 14px; } }
+/* The new-chat box (#chat-ask, the product tour's first target): the mode tabs and the composer; the whole box takes dropped files. */
 .chat-start { position: relative; display: flex; flex-direction: column; gap: 16px; }
-.chat-context { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; margin-top: 8px; }
-.chat-context__label { flex-basis: 100%; text-align: center; font-size: 12px; color: var(--muted); }
-.chat-context__doc { display: inline-flex; align-items: center; gap: 6px; max-width: 240px; height: 30px; padding: 0 8px 0 6px; border-radius: var(--radius-lg); background: transparent; box-shadow: inset 0 0 0 1px var(--separator); font-size: 12.5px; color: var(--foreground); transition: background-color var(--dur-fast); }
-.chat-context__doc:hover { background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); }
-.chat-context__doc > .i { flex: none; color: var(--muted); }
-.chat-context__doc:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .chat-review { display: flex; flex-direction: column; gap: 2px; margin-top: 16px; padding: 10px 6px 6px; border-radius: var(--radius-xl); background: color-mix(in oklab, var(--warning-soft) 45%, var(--surface)); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--warning) 22%, transparent); }
 .chat-review__title { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; padding: 0 8px; font-size: 13px; line-height: 18px; font-weight: 600; }
 .chat-review__title > .i { flex: none; color: var(--warning-soft-foreground); }
@@ -30,18 +26,23 @@
 .conv-stale { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; font-size: 12px; color: var(--warning-soft-foreground); }
 .conv-stale > .i { flex: none; }
 
-/* ───── Suggestions under the composer: short labels (the question or workflow shows on hover) ───── */
-.chat-starters { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-.chat-starter {
-  display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 34px; padding: 0 14px;
-  border-radius: var(--radius-full); background: var(--surface); box-shadow: inset 0 0 0 1px var(--border);
-  font-size: var(--text-sm); font-weight: 500; color: var(--foreground); white-space: nowrap;
-  transition: background-color var(--dur-fast), box-shadow var(--dur-fast);
+/* ───── Example questions under the composer (preview `cx-q`): compact cards in even columns — the icon in its tone's tint
+   and what the question does on one line, the question under them. The whole card is the press; it fills the box. ───── */
+.ask-examples { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.ask-examples__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.ask-example { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 102px; padding: 12px 14px 14px; border-radius: var(--radius-xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); text-align: left; color: var(--foreground); transition: box-shadow var(--dur-fast); }
+.ask-example:not(.ask-example--skel):hover { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 22%, transparent); }
+.ask-example:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ask-example__head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ask-example__icon { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: var(--radius-lg); background: var(--tone-bg); color: var(--tone-fg); }
+.ask-example__title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-sm); line-height: var(--leading-sm); font-weight: var(--weight-semibold); }
+.ask-example__text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--muted); }
+.ask-example--skel { background: none; box-shadow: none; }
+@media (max-width: 720px) {
+  .ask-examples__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .ask-example { min-height: 118px; padding: 10px 12px 12px; }
+  .ask-example__text { -webkit-line-clamp: 3; }
 }
-.chat-starter .i { flex: none; color: var(--muted); transition: color var(--dur-fast); }
-.chat-starter:hover { background: var(--surface-secondary); }
-.chat-starter:hover .i { color: var(--accent); }
-.chat-starter:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 /* ───── Composer (HeroUI TextArea in a surface card) ───── */
 .chat-composer { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 10px 10px 8px 14px; border-radius: var(--radius-3xl); background: var(--surface); box-shadow: var(--surface-shadow), inset 0 0 0 1px var(--field-border); transition: box-shadow var(--dur-fast); }
@@ -55,10 +56,41 @@
 .chat-composer__bar { display: flex; align-items: center; gap: 4px; margin-left: -6px; min-width: 0; }
 .chat-composer__send { border-radius: var(--radius-full); }
 .chat-composer__count { margin-right: 4px; }
-.chat-composer__files { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 2px; }
+.chat-composer__files { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 2px; }
 .chat-scope { max-width: 260px; --button-fg: var(--muted); }
 .chat-scope > span { overflow: hidden; text-overflow: ellipsis; }
 .chat-scope--on { --button-bg: var(--accent-soft); --button-bg-hover: var(--accent-soft-hover); --button-fg: var(--accent-soft-foreground); }
+
+/* ───── New chat's modes (NewChatBox, preview chat-modes.js): the server's list as tabs over the one composer ─────
+   Selector: HeroUI Tabs, underline variant, centred, no rule under it, titles only — the selected mode is the darker
+   label on its underline, never a filled pill (the composer's send is the only solid shape). While the list is not
+   known its row is held at the same height. */
+.chat-modes { align-self: center; margin-bottom: -4px; }
+.chat-modes.tabs--secondary > .tabs__list-container { border-bottom: 0; }
+.chat-modes .tabs__list { gap: 2px; }
+.chat-modes .tabs__tab { height: 38px; padding: 0 12px; font-size: var(--text-md); }
+.chat-modes--skel { width: 240px; height: 38px; border-radius: var(--radius-lg); }
+/* A conversation's mode, after its title in the top row: one quiet word, no fill competing with the title. */
+.chat-mode-chip { flex: none; display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: var(--radius-full); box-shadow: inset 0 0 0 1px var(--separator); font-size: var(--text-xs); line-height: var(--leading-xs); font-weight: var(--weight-medium); color: var(--muted); white-space: nowrap; }
+/* A mode's quick starts under the composer (TemplateStrip; preview `templateStrip()`): a caption, then one row of tiles
+   that scrolls sideways and snaps; the edges fade where there is more; chevrons appear on hover while it overflows.
+   Tiles are 184px wide (148 on phones), 16px apart: four and a bit fit the 880px column, so the row says it scrolls.
+   The row's own outline is off: the tiles carry the focus ring. */
+.tpl-strip { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
+.tpl-strip__title { margin: 0; text-align: center; font-size: var(--text-xs); line-height: var(--leading-xs); font-weight: var(--weight-medium); color: var(--muted); }
+.tpl-strip__frame { position: relative; margin: 0 -4px; }
+.tpl-strip__row { display: flex; gap: 16px; padding: 4px 4px 6px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scroll-padding-inline: 4px; scrollbar-width: none; outline: none; }
+.tpl-strip__row::-webkit-scrollbar { display: none; }
+.tpl-strip__row > .tpl { flex: none; width: 184px; scroll-snap-align: start; }
+.tpl-strip__frame.can-prev > .tpl-strip__row { mask-image: linear-gradient(to right, transparent, #000 36px); }
+.tpl-strip__frame.can-next > .tpl-strip__row { mask-image: linear-gradient(to left, transparent, #000 36px); }
+.tpl-strip__frame.can-prev.can-next > .tpl-strip__row { mask-image: linear-gradient(to right, transparent, #000 36px, #000 calc(100% - 36px), transparent); }
+.tpl-strip__nav { position: absolute; top: 73px; display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--radius-full); background: var(--surface); color: var(--foreground); box-shadow: var(--lift-shadow), inset 0 0 0 1px var(--card-border); opacity: 0; pointer-events: none; transform: translateY(-50%); transition: opacity 180ms var(--ease-out); }
+.tpl-strip__nav--prev { left: 0; }
+.tpl-strip__nav--next { right: 0; }
+@media (hover: hover) {
+  .tpl-strip__frame.can-prev:hover > .tpl-strip__nav--prev, .tpl-strip__frame.can-next:hover > .tpl-strip__nav--next { opacity: 1; pointer-events: auto; }
+}
 
 /* Scope picker (Popover): one "Search in" choice; "Specific knowledge bases" reveals a checklist */
 .chat-scope-pop { display: flex; flex-direction: column; gap: 4px; min-width: min(320px, 100%); }
@@ -99,7 +131,7 @@
 .chat-msg { min-width: 0; }
 .chat-msg--user { display: flex; justify-content: flex-end; }
 .chat-user { max-width: min(80%, 600px); display: flex; flex-direction: column; align-items: flex-end; gap: 4px; min-width: 0; }
-.chat-user__files { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.chat-user__files { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .chat-bubble { padding: 10px 16px; border-radius: var(--radius-3xl); background: var(--default); color: var(--default-foreground); font-size: 15px; line-height: 22px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .chat-user__actions { display: flex; gap: 2px; opacity: 0; transition: opacity var(--dur-fast); }
 .chat-user:hover .chat-user__actions, .chat-user:focus-within .chat-user__actions { opacity: 1; }
@@ -202,29 +234,27 @@
 .chat-step.is-bad { color: var(--danger-soft-foreground); }
 .chat-step.is-live { flex-wrap: wrap; column-gap: 8px; }
 .chat-steps__q { min-width: 0; max-width: 100%; color: var(--muted); }
-/* What a search found: one slim row per document in a quiet list — type, title, where it lives and how fresh on one
-   line (its source numbers at the end once the answer cites it), the matching passage on the next. */
-.chat-docs { display: flex; flex-direction: column; max-width: 640px; margin-top: 8px; overflow: hidden; border: 1px solid var(--separator); border-radius: var(--radius-lg); background: var(--surface); }
-.chat-doc { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; align-items: center; min-width: 0; padding: 8px 12px; border: 0; border-top: 1px solid var(--separator); background: none; color: var(--foreground); font: inherit; text-align: left; cursor: pointer; transition: background-color var(--dur-fast); }
-.chat-doc:first-child { border-top: 0; }
-.chat-doc:hover { background: var(--default-soft); }
-.chat-doc:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-.chat-doc > .file-icon { grid-row: span 2; align-self: start; }
-.chat-doc__head { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.chat-doc__title { flex: 1 1 auto; min-width: 0; font-size: 13px; font-weight: 500; line-height: 20px; }
-.chat-doc__meta { flex: 0 1 auto; max-width: 45%; font-size: 12px; line-height: 20px; color: var(--muted); }
-.chat-doc__quote { overflow: hidden; font-size: 12px; line-height: 18px; color: var(--muted); white-space: nowrap; text-overflow: ellipsis; }
-.chat-doc__quote b { font-weight: 500; color: var(--foreground); }
-.chat-doc__n { display: inline-grid; flex: none; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 6px; background: var(--evidence); font-size: 11px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
-/* Narrow: the title keeps its line; where and when move under it. */
-.chat-docs { container-type: inline-size; }
-@container (max-width: 440px) {
-  .chat-doc__head { flex-wrap: wrap; row-gap: 0; }
-  .chat-doc__ns { order: 2; }
-  .chat-doc__meta { order: 3; flex-basis: 100%; max-width: none; line-height: 16px; }
-}
-.chat-doc__ns { display: inline-flex; flex: none; gap: 3px; }
 .chat-docs__more { margin-top: 6px; font-size: 12px; }
+/* The documents a step read or found: thumbnails of their first pages, the name under each, as many to a row as fit. The
+   one being read has a light passing down it; one the answer cites carries its source numbers. The last place says how
+   many more there are. */
+.chat-step--tiles.is-live { flex-wrap: nowrap; }
+.chat-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 12px 10px; max-width: 640px; margin: 8px 0 4px; padding: 0; list-style: none; }
+.chat-tiles > li { min-width: 0; }
+.chat-tile { display: flex; flex-direction: column; gap: 6px; width: 100%; min-width: 0; padding: 0; border: 0; border-radius: var(--radius-lg); background: none; color: var(--foreground); font: inherit; text-align: left; cursor: pointer; }
+.chat-tile__media { position: relative; display: block; aspect-ratio: 16 / 10; overflow: hidden; border-radius: var(--radius-lg); background: var(--surface-secondary); box-shadow: 0 0 0 1px var(--separator); transition: box-shadow var(--dur-fast); }
+.chat-tile:hover .chat-tile__media { box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 24%, transparent); }
+.chat-tile:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+.chat-tile__name { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
+.chat-tile__more { display: grid; place-items: center; color: var(--muted); font-size: 14px; font-weight: 500; }
+.chat-tile__ns { position: absolute; right: 5px; bottom: 5px; display: inline-flex; gap: 3px; }
+.chat-tile__n { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 6px; background: var(--evidence); color: var(--foreground); box-shadow: 0 0 0 1.5px var(--surface); font-size: 11px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.chat-tile__media .doc-thumb { display: block; }
+.chat-tile__media .doc-thumb--blank { display: grid; }
+.chat-tile.is-reading .chat-tile__media { box-shadow: 0 0 0 1.5px var(--accent); }
+.chat-tile.is-reading .chat-tile__media::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom, transparent, color-mix(in oklab, var(--accent) 22%, transparent) 88%, var(--accent)) no-repeat 0 0 / 100% 45%; animation: chat-scan 1.5s ease-in-out infinite; }
+@keyframes chat-scan { from { background-position: 0 -80%; } to { background-position: 0 180%; } }
+@media (prefers-reduced-motion: reduce) { .chat-tile.is-reading .chat-tile__media::after { content: none; } }
 /* New notes and cards ease in once: opacity only, never movement. */
 .is-fresh { animation: chat-in .32s cubic-bezier(.2, .7, .3, 1) both; }
 @keyframes chat-in { from { opacity: 0; } }
@@ -268,23 +298,6 @@
 /* Toasts on a thread sit above the composer instead of over it. */
 #frame:has(.chat-dock) .toast-region { bottom: calc(var(--dock-h, 96px) + 12px); }
 
-/* Share */
-.chat-share__status { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding: 8px 12px; border-radius: var(--radius-xl); background: var(--success-soft); color: var(--success-soft-foreground); font-size: 13px; line-height: 18px; }
-.chat-share__box { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 40px; padding: 6px 8px; border-radius: var(--field-radius); background: var(--field-background); box-shadow: var(--field-shadow), inset 0 0 0 1px var(--field-border); cursor: text; transition: box-shadow var(--dur-fast); }
-.chat-share__box:focus-within { box-shadow: inset 0 0 0 1px var(--focus), 0 0 0 3px var(--focus-halo); }
-.chat-share__box.is-invalid { box-shadow: inset 0 0 0 1px var(--danger); }
-.chat-share__input { flex: 1 1 160px; min-width: 120px; height: 28px; padding: 0 4px; border: 0; background: transparent; color: var(--field-foreground); font-size: 14px; }
-.chat-share__input:focus { outline: none; }
-.chat-share__input::placeholder { color: var(--field-placeholder); }
-.chat-share__chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 28px; padding: 0 2px 0 4px; border-radius: var(--radius-full); background: var(--default); color: var(--default-foreground); font-size: 13px; font-weight: 500; }
-.chat-share__x { display: grid; place-items: center; width: 22px; height: 22px; border-radius: var(--radius-full); color: var(--muted); }
-.chat-share__x:hover { background: var(--default-hover); color: var(--foreground); }
-.chat-share__opts { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; padding: 4px; border-radius: var(--radius-xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--separator); }
-.chat-share__opt { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 8px; border-radius: var(--radius-lg); text-align: left; color: var(--foreground); }
-.chat-share__opt:hover, .chat-share__opt:focus-visible { background: var(--default-soft); outline: none; }
-.chat-share__opt .grow { display: flex; flex-direction: column; min-width: 0; }
-.chat-share__name { font-size: 14px; line-height: 20px; font-weight: 500; }
-
 /* Product tour (New chat): the page hidden behind a dark scrim with a spotlight hole on the step's target (its clip path, set
    per paint); the scrim takes every pointer, wheel and touch, so nothing on the page moves or scrolls. No backdrop blur:
    Chrome blurs and dims the clipped hole with it. Web: fixed to the viewport (the preview positions them in its frame). */
@@ -307,24 +320,70 @@
 .wk-card.is-on { box-shadow: var(--surface-shadow), inset 0 0 0 1.5px var(--accent); }
 .wk-card:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--focus); }
 .wk-card__title { font-weight: 500; }
+/* Work a turn made or changed (a quiz, a report): a link to its Work page (never the file panel). While it is made, the
+   run's live step and a 2 px progress line under it; while a change is applied, Updating with a spinner; then what it
+   is, its state, and when a change asked for in the conversation landed. */
+.wk-card--work { color: var(--foreground); text-decoration: none; padding-right: 14px; }
+.wk-card--work > .grow { position: relative; min-width: 0; }
+.wk-card__meta { display: flex; align-items: center; gap: 6px; min-width: 0; height: 16px; }
+.wk-card__meta > .truncate { min-width: 0; }
+.wk-card__meta .spinner { flex: none; width: 12px; height: 12px; }
+/* Inside the card's bottom padding: it comes and goes without changing the card's height. */
+.wk-card__bar { position: absolute; left: 0; right: 0; bottom: -5px; height: 2px; border-radius: 2px; background: var(--surface-secondary); overflow: hidden; }
+.wk-card__bar > span { display: block; height: 100%; background: var(--accent); transition: width 400ms ease-out; }
+.wk-card--work > .chip { flex: none; }
+.wk-card__go { flex: none; color: var(--muted); }
 
-/* Attachments and context chips */
+/* The "Editing …" context chip above the thread composer */
 .wk-chip { position: relative; display: inline-flex; align-items: center; gap: 6px; max-width: 300px; height: 32px; padding: 0 4px; border-radius: var(--radius-xl); background: var(--surface-secondary); font-size: 12px; line-height: 16px; overflow: hidden; color: var(--foreground); }
 .wk-chip:not(:has(.wk-chip__x)) { padding-right: 10px; }
-a.wk-chip:hover { background: var(--default); }
 .wk-chip .file-icon--sm { width: 24px; height: 24px; }
-.wk-chip > .i { margin: 0 4px; color: var(--muted); }
 .wk-chip__name { font-weight: 500; }
 .wk-chip__meta { color: var(--muted); white-space: nowrap; flex: none; max-width: 140px; }
 .wk-chip__x { display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--radius-full); color: var(--muted); flex: none; }
 .wk-chip__x:hover { background: var(--default); color: var(--foreground); }
-.wk-chip__bar { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--accent); transition: width var(--dur) var(--ease-out); }
-.wk-chip.is-ref, .wk-chip--ctx { background: var(--accent-soft); }
+.wk-chip--ctx { background: var(--accent-soft); }
 .wk-chip--ctx .wk-chip__meta { order: -1; margin-left: 2px; color: var(--accent-soft-foreground); font-weight: 500; }
 .wk-chip--ctx .file-icon { order: -2; }
-.wk-chip.is-locked { opacity: 0.7; }
-.wk-chip.is-err { background: var(--danger-soft); color: var(--danger-soft-foreground); }
-.wk-chip.is-err > .i, .wk-chip.is-err .wk-chip__meta { color: var(--danger-soft-foreground); }
+/* File card (FileCard, preview chat-files.js fileCard): one small box per attached file — in Ask's composer, the job
+   composer, a sent message and a run's request. On top the document itself in a 16:10 frame (its cover from
+   resources.css's .doc-thumb: the first page, slide, sheet or picture; the type tile until the cover is made), under it
+   the name and one muted line (state, or type · collection / size); × in the corner on hover or focus (always on
+   touch); the whole card opens the document preview. 152 px wide, the same height in every state. */
+.file-card { position: relative; display: flex; flex-direction: column; flex: none; width: 152px; border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--surface); color: var(--foreground); text-align: left; overflow: hidden; transition: border-color var(--dur-fast), box-shadow var(--dur-fast); }
+.file-card__media { position: relative; border-bottom: 1px solid var(--separator); }
+:is(.file-card__media, .chat-tile__media) .doc-cover__paper { top: 8px; left: 12px; right: 12px; }
+:is(.file-card__media, .chat-tile__media) .doc-cover__slide { inset: 8px 10px; }
+:is(.file-card__media, .chat-tile__media) .doc-cover__text { font-size: 6px; line-height: 8px; }
+:is(.file-card__media, .chat-tile__media) .doc-cover__text .doc-cover__title { font-size: 8px; line-height: 10px; }
+:is(.file-card__media, .chat-tile__media) .doc-cover__grid { font-size: 7px; line-height: 10px; }
+:is(.file-card__media, .chat-tile__media) :is(.doc-cover__grid th, .doc-cover__grid td) { max-width: 48px; padding: 2px 4px; }
+:is(.file-card__media, .chat-tile__media) .doc-cover__grid th { font-size: 6px; }
+.file-card__body { display: flex; flex-direction: column; gap: 1px; min-width: 0; padding: 7px 10px 8px; }
+.file-card__name { font-size: var(--text-sm); line-height: 18px; font-weight: var(--weight-medium); }
+.file-card__meta { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--muted); }
+.file-card__meta .spinner, .file-card__meta > .i { flex: none; }
+.file-card__meta .spinner { width: 11px; height: 11px; }
+.file-card__open { position: absolute; inset: 0; border-radius: inherit; cursor: pointer; }
+.file-card__open:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.file-card.is-open:hover { border-color: color-mix(in oklab, var(--accent) 28%, var(--border)); box-shadow: var(--lift-shadow); }
+.file-card__x { position: absolute; top: 6px; right: 6px; z-index: 1; display: grid; place-items: center; width: 22px; height: 22px; border-radius: var(--radius-full); background: var(--surface); box-shadow: 0 0 0 1px var(--separator); color: var(--muted); opacity: 0; transition: opacity var(--dur-fast), background-color var(--dur-fast), color var(--dur-fast); }
+.file-card:hover .file-card__x, .file-card:focus-within .file-card__x { opacity: 1; }
+@media (hover: none) { .file-card__x { opacity: 1; } }
+.file-card__x:hover { background: var(--default); color: var(--foreground); }
+.file-card__x:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.file-card__bar { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--accent); transition: width 160ms linear; }
+.file-card.is-busy .file-card__name { color: var(--muted); }
+.file-card.is-locked { opacity: 0.7; }
+.file-card__warn { color: var(--muted); }
+/* The unfinished file a report continues from says *Your draft*; a file work can't use, why; one that can't attach, why. */
+.file-card.is-draft .file-card__body { background: var(--accent-soft); }
+.file-card.is-draft .file-card__meta { font-weight: var(--weight-medium); color: var(--accent-soft-foreground); }
+.file-card.is-bad .file-card__body { background: var(--warning-soft); }
+.file-card.is-bad .file-card__warn, .file-card.is-bad .file-card__meta { color: var(--warning-soft-foreground); }
+.file-card.is-err .file-card__body { background: var(--danger-soft); }
+.file-card.is-err .file-card__warn, .file-card.is-err .file-card__meta { color: var(--danger-soft-foreground); }
+@media (prefers-reduced-motion: reduce) { .file-card, .file-card__x, .file-card__bar { transition: none; } }
 .wk-drop { position: absolute; inset: 8px; z-index: var(--z-sticky); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border-radius: var(--radius-3xl); background: color-mix(in oklab, var(--background) 88%, transparent); box-shadow: inset 0 0 0 2px var(--accent); color: var(--accent-soft-foreground); pointer-events: none; }
 /* Suggested changes for the open file, above the thread composer */
 .wk-quick { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -434,12 +493,16 @@ a.wk-chip:hover { background: var(--default); }
   .wk-panel--full { width: min(720px, 100%); }
 }
 @container app (max-width: 679px) {
+  .chat-tiles { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
   .chat-canvas { padding: var(--space-8) var(--space-4) var(--space-14); }
   .chat-canvas__title { font-size: var(--text-xl); line-height: var(--leading-xl); }
   .chat-thread { --turn-gap: 24px; --thread-pb: 16px; padding: 20px 16px var(--thread-pb); }
   .chat-dock { padding: 0 12px 12px; }
   .chat-user { max-width: 88%; }
   .chat-scope { max-width: 170px; }
+  .chat-modes .tabs__tab { padding: 0 10px; }
+  .tpl-strip__row > .tpl { width: 148px; }
+  .tpl-strip__row { scroll-snap-type: x proximity; }
   .chat-answer { font-size: 15px; }
   .chat-actions .button { min-width: 40px; min-height: 40px; }
   .wk-quick { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
@@ -479,3 +542,9 @@ a.wk-chip:hover { background: var(--default); }
 .wk-pick__list > .checkbox .checkbox__label { font-weight: 400; }
 .wk-ver { flex: none; }
 @container app (max-width: 679px) { .wk-ver { display: none; } }
+/* Ask the assistant beside a page (AskPanel): a small thread — tighter spacing, and only the answers (copying, feedback and
+   rewriting are in the conversation itself). Wider only where the panel can grow: it overlays the page under 1024 px. */
+.ask-panel .chat-thread { --turn-gap: 24px; --thread-pb: 16px; padding: 16px 16px var(--thread-pb); }
+.ask-panel .chat-dock { padding: 0 12px 12px; }
+.ask-panel .chat-actions { display: none; }
+@container app (max-width: 1023px) { .ask-panel__wide { display: none; } }

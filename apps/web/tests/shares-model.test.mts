@@ -18,8 +18,8 @@ test("targets parse into what they open", () => {
   assert.deepEqual(parseTarget("workspaces/w"), { kind: "workspace", workspace: "w" });
   assert.deepEqual(parseTarget("workspaces/w/items/i"), { kind: "item", workspace: "w", id: "i" });
   assert.deepEqual(parseTarget("workspaces/w/spaces/s"), { kind: "space", workspace: "w", id: "s" });
-  assert.deepEqual(parseTarget("workspaces/w/conversations/c"), { kind: "conversation", workspace: "w", id: "c" });
-  assert.equal(parseTarget("workspaces/w/conversations/c/snapshots/x"), null);
+  // A conversation or a piece of work is read through its link, never opened by its name.
+  assert.equal(parseTarget("workspaces/w/conversations/c"), null);
   assert.equal(parseTarget(undefined), null);
 });
 

@@ -7,6 +7,7 @@
  */
 
 import { readerText } from "@/i18n/messages/reader";
+import { clipPassage } from "@/lib/format";
 import { textOf } from "@/lib/i18n";
 
 import type { Highlight, HighlightBox, Reference } from "../content/reference.ts";
@@ -200,18 +201,33 @@ export function parseReaderQuery(params: { get(key: string): string | null; getA
   };
 }
 
+/**
+ * The citation a Reader address names (what `readerHref` built, e.g. a quiz question's source link) as a Reference of
+ * `workspace` (`workspaces/{w}`), so it opens in the shared preview; `null` when the address names none or only part of one.
+ */
+export function referenceOfReaderHref(href: string, workspace: string): Reference | null {
+  const match = /^\/doc\/([^/?#]+)(?:\?([^#]*))?/.exec(href);
+  if (!match) return null;
+  let id: string;
+  try {
+    id = decodeURIComponent(match[1]!);
+  } catch {
+    return null;
+  }
+  const target = parseReaderQuery(new URLSearchParams(match[2] ?? "")).target;
+  // A decoded `%2F` would name another resource than the document.
+  if (!target || !id || id.includes("/")) return null;
+  const item = `${workspace}/items/${id}`;
+  return { ...target, item, revision: `${item}/revisions/${target.revision}` };
+}
+
 /** Revision number of a revision name (`…/revisions/3` → 3). */
 export function revisionNumber(revision: string | undefined | null): number | undefined {
   const n = Number(/\/revisions\/(\d+)$/.exec(revision ?? "")?.[1]);
   return Number.isInteger(n) && n > 0 ? n : undefined;
 }
 
-/** A quoted selection longer than this is cut, so the question stays readable. */
-const QUOTE_LIMIT = 240;
-
-/** "Ask" on a selection (preview `rdr-sel-ask`): the passage quoted, collapsed and cut at a word. */
+/** "Ask AI" on a selection of a document: the passage quoted, collapsed and cut at a word. */
 export function explainPassagePrompt(selection: string): string {
-  const text = selection.replace(/\s+/g, " ").trim();
-  const quote = text.length > QUOTE_LIMIT ? `${text.slice(0, QUOTE_LIMIT).replace(/\s+\S*$/, "")}…` : text;
-  return textOf(readerText).explainPassage({ quote });
+  return textOf(readerText).explainPassage({ quote: clipPassage(selection) });
 }

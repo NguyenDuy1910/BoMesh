@@ -86,7 +86,7 @@
     const rows = all.filter(d => facets.every(f => !u[f.key] || f.has(d, u[f.key])) && matchesQ(uk, docTitle(d), d.summary, d.addedBy))
       .sort((a, b) => pinned.has(b.id) - pinned.has(a.id) || byNew(a, b));
     const toolbar = selCount(uk)
-      ? selectionBar(uk, btn('Use selected', { v: 'secondary', size: 'sm', icon: 'sparkles', iconRight: 'chevron-down', menu: 'sk-use', data: { space: sp.id } }))
+      ? selectionBar(uk, btn('Use selected', { v: 'secondary', size: 'sm', icon: 'ask', iconRight: 'chevron-down', menu: 'sk-use', data: { space: sp.id } }))
       : `<div class="toolbar">${searchField({ uiKey: uk, placeholder: 'Search these documents' })}${facets.map(f => filterButton(f.label, uk, f.key, f.opts)).join('')}${clearFilters(uk, keys)}</div>`;
     const lockedRows = locked.map(k => `<div class="sk-locked">${ic('lock', 'i-sm')}<span class="grow"><b translate="no">${esc(k.name)}</b> · ${esc('You can’t open these documents. Being a member doesn’t change that.')}</span>${btn('Request access', { v: 'ghost', size: 'sm', act: 'kb-request', data: { kb: k.id } })}</div>`).join('');
     const page = paginate(rows, uk, 20);
@@ -125,7 +125,7 @@
       body,
       footStart: manage ? btn(pin ? 'Unpin' : 'Pin', { v: 'ghost', icon: pin ? 'x' : 'bookmark', act: 'sk-pin', data: { space: sp.id, id: d.id }, tip: pin ? '' : 'Show it first in Documents' }) + (linkedHere ? btn('Remove from space', { v: 'ghost', icon: 'x', act: 'sk-unlink', data: { space: sp.id, id: d.id } }) : '') : '',
       // "Read" is a homograph (a read message elsewhere): its Vietnamese is chosen here (localization-standards §3).
-      foot: (isSearchable(d) ? btn('Ask about it', { icon: 'sparkles', act: 'sk-doc-ask', data: { id: d.id, space: sp.id } }) : '') + btn(inLang('Read', 'Đọc'), { v: 'primary', icon: 'book', act: 'sk-read', data: { id: d.id } }),
+      foot: (isSearchable(d) ? btn('Ask about it', { icon: 'ask', act: 'sk-doc-ask', data: { id: d.id, space: sp.id } }) : '') + btn(inLang('Read', 'Đọc'), { v: 'primary', icon: 'book', act: 'sk-read', data: { id: d.id } }),
     };
   };
   A['sk-read'] = el => X.preview.open({ id: el.dataset.id });
@@ -163,7 +163,7 @@
         ${all.length >= TOOLS_MIN ? h.dlgSearch('skc-q', 'skCap.q', f.q, 'Search these documents') : ''}
         <div class="option-list sp-options mt-8" id="skc-list" data-keep-scroll role="group" aria-label="${esc('Documents')}">${rows || `<p class="t-sm muted sp-options__empty">${esc('No documents match.')}</p>`}</div>${h.pickError(f.err)}</div>`,
       footStart: `<span class="sk-cap__note">${ic('lock', 'i-xs')}${esc('The assistant answers beside the page. Only you see it until you save it for the community.')}</span>`,
-      foot: btn('Cancel', { v: 'ghost', act: 'close-modal' }) + btn('Ask the assistant', { v: 'primary', icon: 'sparkles', act: 'sk-cap-go' }),
+      foot: btn('Cancel', { v: 'ghost', act: 'close-modal' }) + btn('Ask the assistant', { v: 'primary', icon: 'ask', act: 'sk-cap-go' }),
     };
   };
   A['sk-cap-pick'] = el => { const f = ui('skCap'), id = el.dataset.id; f.picked = f.picked.includes(id) ? f.picked.filter(x => x !== id) : [...f.picked, id]; f.err = ''; refreshLayer(); };

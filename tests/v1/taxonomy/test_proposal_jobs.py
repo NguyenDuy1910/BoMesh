@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -21,6 +22,7 @@ from bomesh.db.models import (
     Tenant,
     User,
 )
+from bomesh.services.ai_usage.metering import AI_USAGE, record_usage
 from bomesh.services.taxonomy.proposal_jobs import (
     ClusterDocument,
     ProposalDraft,
@@ -153,6 +155,33 @@ async def test_cluster_job_proposes_one_concept_per_qualifying_cluster(scene: Sc
     # The same cluster is not proposed again.
     assert await propose_from_clusters(scene.sessions, embed=_embed, name=namer) == 0
     assert len(namer.calls) == 1
+
+
+async def test_the_cluster_job_counts_its_model_use_for_the_workspace(scene: Scene) -> None:
+    documents = [await scene.document(f"scholarship notice {n}") for n in range(6)]
+    await scene.add(
+        *(
+            ItemClassification(item_id=item, scheme_id=scene.scheme.id, outcome="uncertain")
+            for item in documents
+        )
+    )
+    today = datetime.now(UTC).date()
+    namer = FakeNamer()
+
+    async def embed(texts: list[str]) -> list[list[float]]:
+        record_usage("openai", {"prompt_tokens": 7}, model="embedding")
+        return await _embed(texts)
+
+    async def name(
+        scheme_name: str, existing: Sequence[str], members: Sequence[ClusterDocument]
+    ) -> ProposalDraft:
+        record_usage("openai", {"input_tokens": 20, "output_tokens": 3}, model="chat")
+        return await namer(scheme_name, existing, members)
+
+    await propose_from_clusters(scene.sessions, embed=embed, name=name)
+
+    counted = AI_USAGE.tokens(scene.workspace.id, since=today, purposes={"document_processing"})
+    assert counted == {None: 30}
 
 
 async def test_learn_job_proposes_labels_at_the_recurrence_threshold(scene: Scene) -> None:

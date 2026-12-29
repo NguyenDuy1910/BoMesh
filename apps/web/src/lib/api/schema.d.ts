@@ -368,7 +368,7 @@ export interface paths {
         };
         /**
          * Get the assistant configuration.
-         * @description Readable by every member. A visitor of an ACTIVE PUBLIC workspace (no token needed) reads only `welcomeMessage` and the starter prompts for every role (`roles` empty), so New chat can greet them before they sign in.
+         * @description Readable by every member. A visitor of an ACTIVE PUBLIC workspace (no token needed) reads only `welcomeMessage`, the starter prompts for every role (`roles` empty) and `modes`, so New chat can greet them and show the same modes and questions before they sign in.
          */
         get: operations["GetWorkspaceAssistant"];
         put?: never;
@@ -652,13 +652,13 @@ export interface paths {
         };
         /**
          * List shares.
-         * @description The caller's own shares plus every share of a target whose `setIamPolicy` the caller holds (`workspaces.setIamPolicy` sees every share of the workspace); others are absent. Filter on `target` (resource name), `kind`, `state`, `creator` (`workspaces/w/members/{member}`), `audience` (`WORKSPACE`, `PEOPLE`, `ANYONE`). `orderBy`: `createTime` (default newest first).
+         * @description The caller's own shares plus every share of a target whose `setIamPolicy` the caller holds (`workspaces.setIamPolicy` sees every share of the workspace); others are absent. Filter on `target` (resource name), `kind`, `state`, `creator` (`workspaces/w/members/{member}`), `audience` (`WORKSPACE`, `PEOPLE`, `ANYONE`, `PUBLIC`, `INVITED`). `orderBy`: `createTime` (default newest first).
          */
         get: operations["ListShares"];
         put?: never;
         /**
          * Create a share or invite.
-         * @description Creates a Share (`database_architecture.md` "Resource shares"). `kind` and `target` are required. SHARE: `target` is a document or collection (`…/items/{item}`), a space or a conversation; `audience` WORKSPACE (default) or PEOPLE with `recipients` (required for PEOPLE, else 400 INVALID_ARGUMENT); no `role` or `maxUses`. The caller must be able to read the target (a conversation: its owner; a deleted one → 400 FAILED_PRECONDITION reason CONVERSATION_DELETED), else 403 PERMISSION_DENIED; recipients must be active members, else 400 FAILED_PRECONDITION reason NOT_WORKSPACE_MEMBER. A SHARE of an item or a space grants nothing; a SHARE of a conversation lets its audience read the live conversation (GetConversation, ListMessages). INVITE: `target` is the workspace (`workspaces/{workspace}`), a space or a COLLECTION item (a DOCUMENT or a conversation → 400 INVALID_ARGUMENT; a PERSONAL collection → 400 FAILED_PRECONDITION reason PERSONAL_COLLECTION); `role` is required and must be grantable at that scope (else 400 INVALID_ARGUMENT); `audience` is ANYONE (default). The caller needs the scope's `workspaces.setIamPolicy`, `spaces.setIamPolicy` or `items.setIamPolicy`, else 403 PERMISSION_DENIED, and must hold every permission the role confers there, else 403 PERMISSION_DENIED reason ROLE_ESCALATION. The response `uri` is `/s/{token}` with a 32-byte secret shown only here (only its SHA-256 is stored; a `requestId` replay returns the invite without `uri`). `expireTime` must be in the future; `maxUses` ≥ 1 (INVITE only). Audited.
+         * @description Creates a Share (`database_architecture.md` "Resource shares"). `kind` and `target` are required. SHARE of a document or collection (`…/items/{item}`) or a space: `audience` WORKSPACE (default) or PEOPLE with `recipients` (required for PEOPLE, else 400 INVALID_ARGUMENT); the caller must be able to read the target, else 403 PERMISSION_DENIED; recipients must be active members, else 400 FAILED_PRECONDITION reason NOT_WORKSPACE_MEMBER; it grants nothing. SHARE of a conversation or an artifact (QUIZ, DRAFT or STUDY_GUIDE, else 400 INVALID_ARGUMENT): the caller owns it, else 403 PERMISSION_DENIED; `audience` PUBLIC or INVITED with `invitedEmails` is required; the share takes the content as it is now (a conversation's answered turns; an artifact's current revision). Deleted → 400 FAILED_PRECONDITION reason CONVERSATION_DELETED or ARTIFACT_DELETED; nothing answered or written yet → reason NOTHING_TO_SHARE; nothing left once what rests on restricted documents is withheld (ReadSharedContent) → reason SOURCES_RESTRICTED. Neither SHARE takes `role` or `maxUses`. INVITE: `target` is the workspace (`workspaces/{workspace}`), a space or a COLLECTION item (a DOCUMENT, a conversation or an artifact → 400 INVALID_ARGUMENT; a PERSONAL collection → 400 FAILED_PRECONDITION reason PERSONAL_COLLECTION); `role` is required and must be grantable at that scope (else 400 INVALID_ARGUMENT); `audience` is ANYONE (default). The caller needs the scope's `workspaces.setIamPolicy`, `spaces.setIamPolicy` or `items.setIamPolicy`, else 403 PERMISSION_DENIED, and must hold every permission the role confers there, else 403 PERMISSION_DENIED reason ROLE_ESCALATION. The response `uri` is `/s/{token}` with a 32-byte secret shown only here (only its SHA-256 is stored; a `requestId` replay returns the invite without `uri`). `expireTime` must be in the future; `maxUses` ≥ 1 (INVITE only). Audited.
          */
         post: operations["CreateShare"];
         delete?: never;
@@ -688,6 +688,30 @@ export interface paths {
         delete: operations["DeleteShare"];
         options?: never;
         head?: never;
+        /**
+         * Change who can open a public or invited link.
+         * @description PUBLIC and INVITED shares only (any other → 400 INVALID_ARGUMENT). Updatable: `audience` (PUBLIC or INVITED), `invitedEmails` (required with INVITED, cleared by PUBLIC), `expireTime` (cleared when unset). `uri` and what it shows do not change. A REVOKED share → 400 FAILED_PRECONDITION reason REVOKED. Audited.
+         */
+        patch: operations["UpdateShare"];
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace}/shares/{share}:refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Show the current content behind a public or invited link.
+         * @description PUBLIC and INVITED shares only (any other → 400 INVALID_ARGUMENT). Takes the target's content again, with the rules and errors of CreateShare, and sets `contentTime`; `uri` does not change. A REVOKED share → 400 FAILED_PRECONDITION reason REVOKED. Audited.
+         */
+        post: operations["RefreshShare"];
+        delete?: never;
+        options?: never;
+        head?: never;
         patch?: never;
         trace?: never;
     };
@@ -701,10 +725,50 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Resolve a share token for the signed-in caller.
-         * @description `token` is the last path segment of a share `uri` (`/s/{token}`): a share's ID or an invite's secret. Returns what the share does for the caller without changing anything. An unknown token, or a share of a deleted conversation or an invite to a deleted target → 404. A SHARE resolves `canOpen` only when it is ACTIVE, the caller is in its audience (else reason NOT_IN_AUDIENCE) and can read the target (else reason NO_ACCESS: offer Request access; a conversation share is itself what lets its audience read). `targetDisplayName` is set only when the caller can open the target and `workspaceDisplayName` only then or for an active member, except for an INVITE, whose target and workspace names are always shown. An INVITE resolves `canAccept` when it is ACTIVE and accepting would grant something; otherwise `reason` is MEMBER_SUSPENDED, ALREADY_MEMBER (nothing to grant), REVOKED, EXPIRED, EXHAUSTED, NOT_WORKSPACE_MEMBER (a space or collection invite needs an active workspace membership) or SHARE_CREATOR_NOT_ALLOWED.
+         * Resolve a share token for the caller.
+         * @description `token` is the last path segment of a share `uri` (`/s/{token}`): a share's ID, the encrypted ID of a PUBLIC or INVITED share, or an invite's secret. Returns what the share does for the caller without changing anything. An unknown token (the plain ID of a PUBLIC or INVITED share included), a share of a deleted conversation or artifact, one whose creator is no longer an active member, or an invite to a deleted target → 404. Without a token of their own the caller opens PUBLIC shares only; for any other the answer is reason SIGN_IN_REQUIRED and nothing else. A PUBLIC or INVITED share resolves `canOpen` while it is ACTIVE, INVITED for its creator and the invited email addresses (else reason NOT_IN_AUDIENCE). Any other SHARE resolves `canOpen` only when it is ACTIVE, the caller is in its audience (else reason NOT_IN_AUDIENCE) and can read the target (else reason NO_ACCESS: offer Request access). `targetDisplayName` is set only when the caller can open the target and `workspaceDisplayName` only then (never for a PUBLIC or INVITED share) or for an active member, except for an INVITE, whose target and workspace names are always shown. An INVITE resolves `canAccept` when it is ACTIVE and accepting would grant something; otherwise `reason` is MEMBER_SUSPENDED, ALREADY_MEMBER (nothing to grant), REVOKED, EXPIRED, EXHAUSTED, NOT_WORKSPACE_MEMBER (a space or collection invite needs an active workspace membership) or SHARE_CREATOR_NOT_ALLOWED.
          */
         post: operations["ResolveShare"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/shares:read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read what a public or invited link shows.
+         * @description `token` of a SHARE of a conversation or an artifact. PUBLIC: anyone, with or without a token of their own. INVITED: the creator and whoever is signed in with an invited email address, else 403 PERMISSION_DENIED reason NOT_IN_AUDIENCE (401 without a token). REVOKED or EXPIRED → 400 FAILED_PRECONDITION with that reason. Unknown token, any other kind of share, a deleted target, a creator who is no longer an active member, or a workspace that is not active → 404. The content is the one taken at `contentTime`. On every read each source is checked again: only documents in the creator's own My files, or that every member of the workspace can read, may leave it. An answer that cites or read any other document is withheld, and so is an answer without a source of its own that follows a withheld one; a quiz loses the questions on such documents; any other artifact is withheld whole. Responses are never cached (`Cache-Control: no-store`).
+         */
+        post: operations["ReadSharedContent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/shares:readFile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read the pages of a shared document.
+         * @description The PDF of the revision a link to a report, a draft or a study guide shows, as ExportArtifact lays it out; a picture that may not leave the workspace is a box. Same rules and errors as ReadSharedContent; a conversation or a quiz → 400 INVALID_ARGUMENT; a withheld document → 403 PERMISSION_DENIED reason SOURCES_RESTRICTED.
+         */
+        post: operations["ReadSharedFile"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1253,6 +1317,234 @@ export interface paths {
         get: operations["SummarizeWorkspaceUsage"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace}/aiQuota": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the AI quota of a workspace.
+         * @description AI use of the workspace in the current quota month (calendar month, UTC) and its limits, from the usage AI providers report with every answer. Deleted conversations keep counting.
+         */
+        get: operations["GetWorkspaceAiQuota"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Set the AI limits of a workspace.
+         * @description Sets `monthlyTokenLimit` and `memberMonthlyTokenLimit`; naming a field in `updateMask` without a value removes that limit. A negative limit → 400 INVALID_ARGUMENT. Limits apply to the next request.
+         */
+        patch: operations["UpdateWorkspaceAiQuota"];
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace}/members/{member}/aiQuota": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the AI quota of a member.
+         * @description How much of their AI quota the member has used this month and whether they can still ask. `members/me` is the caller. When the limit reached is the workspace's own, `limitScope` says so; its token counts are shown only to callers holding workspaces.getAiQuota.
+         */
+        get: operations["GetMemberAiQuota"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Set one member's AI limit.
+         * @description Sets `monthlyTokenLimit` for this member instead of the workspace's `memberMonthlyTokenLimit`; naming it in `updateMask` without a value returns them to the workspace's. 0 stops their AI use.
+         */
+        patch: operations["UpdateMemberAiQuota"];
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace}/members:listAiQuotas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the AI quotas of members.
+         * @description Active members with their AI use this month, most used first (`orderBy` `usedTokenCount`, `displayName`, `lastUseTime`, each with `desc`). `filter`: `displayName`, `state`.
+         */
+        get: operations["BrowseMemberAiQuotas"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace}:copySample": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Copy a sample into my files.
+         * @description Makes the caller's own copy of a sample to work on: its source document in their My files (`purpose` CONVERSATION_ATTACHMENT) and, with `includeResult`, its finished quiz or report as an artifact they own. Copies are ordinary private items from then on. Asking again returns the copies the caller still has instead of making others. An ANSWER sample has no result to copy.
+         */
+        post: operations["CopySample"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces:summarizeAiUsage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Summarize AI use per workspace.
+         * @description AI use of every workspace in the current quota month (UTC), by day, model and purpose (platform).
+         */
+        get: operations["SummarizeAiUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/samples": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List samples.
+         * @description Finished examples of what the assistant makes, each from a document written for it and shipped with BoMesh: read-only, the same for everyone and part of no workspace. Lists carry `preview`, not the contents.
+         */
+        get: operations["ListSamples"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/samples/{sample}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a sample.
+         * @description The sample with its contents: exactly one of `answer`, `quiz` and `report`.
+         */
+        get: operations["GetSample"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/samples/{sample}:readFile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a sample's files.
+         * @description The bytes of `file`: its source document, or the finished report as PDF or Word (a sample without a report → 400 INVALID_ARGUMENT).
+         */
+        get: operations["ReadSampleFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/aiProviders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List AI providers.
+         * @description The AI providers this deployment is configured with, their spend and limits as each provider's own API reports them (OpenAI organization costs, OpenRouter key and credits), and the state that follows. Values are at most 5 minutes old; RefreshAiProvider asks again now.
+         */
+        get: operations["ListAiProviders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/aiProviders/{aiProvider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get an AI provider.
+         * @description As in ListAiProviders.
+         */
+        get: operations["GetAiProvider"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/aiProviders/{aiProvider}:refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask a provider again now.
+         * @description Reads the provider's API now (at most once every 10 seconds) and returns the new values.
+         */
+        post: operations["RefreshAiProvider"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3476,6 +3768,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace}/artifactTemplates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the ready-made templates for generating an artifact.
+         * @description Lists the templates a client offers before CreateArtifact: one per student-report profile (kind DRAFT, from the student-report skill's `references/types/*.md`) and one per quiz template (kind QUIZ, from the quiz-writing skill's `assets/templates/*.md`). Templates are static per deployment (read at startup), returned DRAFT first then QUIZ, each kind by the file's optional `order:` front matter (files without one after, by key); a new document type is one profile file. `filter` accepts only `kind = DRAFT | QUIZ` (anything else is 400 INVALID_ARGUMENT); no `orderBy`. Texts are maps keyed by language (`vi`, `en`); the client picks the user's language.
+         */
+        get: operations["ListArtifactTemplates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspace}/artifacts": {
         parameters: {
             query?: never;
@@ -3491,7 +3803,7 @@ export interface paths {
         put?: never;
         /**
          * Generate an artifact.
-         * @description Starts generation from `kind`, `sourceItems`, `space` and the input-only `generationInstructions`; returns an Operation (`metadata` @type `ArtifactOperationMetadata`, `response` @type `Artifact`). The artifact exists at once with state GENERATING. Non-FILE kinds need module Work on, else 400 FAILED_PRECONDITION reason MODULE_DISABLED. `sourceItems` or a `space` the caller cannot read are 403 PERMISSION_DENIED. With `audience: SPACE`, every source item must be readable by all members of `space`, else 400 FAILED_PRECONDITION reason AUDIENCE_CANNOT_READ_SOURCES (same check as UpdateArtifact). `sourceItems` entries that are not DOCUMENT items are 400 INVALID_ARGUMENT. The artifact is never visible through the items API, except its revisions' Structured Documents through GetItemContent under the artifact's read rule. Every `sourceItems` entry must be readable by the caller, else 403 PERMISSION_DENIED. "Readable" means the Item visibility rule: the item is ACTIVE, every ancestor is ACTIVE, the caller holds `items.get` on its governing collection, and it is PUBLISHED or the caller holds `items.update` there. The contribution-reviewer exception does not apply: a reviewer cannot use a candidate draft they may only review.
+         * @description Starts generation from `kind`, `sourceItems`, `space` and the input-only `generationInstructions`; returns an Operation (`metadata` @type `ArtifactOperationMetadata`, `response` @type `Artifact`). The artifact exists at once with state GENERATING. Non-FILE kinds need module Work on, else 400 FAILED_PRECONDITION reason MODULE_DISABLED. `sourceItems` or a `space` the caller cannot read are 403 PERMISSION_DENIED. With `audience: SPACE`, every source item must be readable by all members of `space`, else 400 FAILED_PRECONDITION reason AUDIENCE_CANNOT_READ_SOURCES (same check as UpdateArtifact). `sourceItems` entries that are not DOCUMENT items are 400 INVALID_ARGUMENT. The artifact is never visible through the items API, except its revisions' Structured Documents through GetItemContent under the artifact's read rule. Every `sourceItems` entry must be readable by the caller, else 403 PERMISSION_DENIED. "Readable" means the Item visibility rule: the item is ACTIVE, every ancestor is ACTIVE, the caller holds `items.get` on its governing collection, and it is PUBLISHED or the caller holds `items.update` there. The contribution-reviewer exception does not apply: a reviewer cannot use a candidate draft they may only review. A QUIZ is written from the full text of the sources its owner can read, as the canonical quiz Markdown whose answer key links every question to its passage (api_design.md "Artifact"; count, difficulty and focus travel in `generationInstructions`); when no source has readable text the operation fails FAILED_PRECONDITION before the model is asked.
          */
         post: operations["CreateArtifact"];
         delete?: never;
@@ -3621,11 +3933,71 @@ export interface paths {
         };
         /**
          * Export an artifact.
-         * @description Converts a revision (default current) to another format given by `mimeType` (CSV, PDF, Markdown, DOCX) and returns the rendered file; GetArtifact `alt=media` instead returns the stored bytes unconverted. A format unsupported for the kind is 400 INVALID_ARGUMENT. Readability is re-checked on every read, not only on write: the export is rendered for the caller, omitting cells, synthesis and passages whose sources the caller cannot read now; omitted parts appear as an "unavailable" placeholder. Export is a download only; it never creates an item (use PublishArtifact to add the artifact to knowledge).
+         * @description Converts a revision (default current) to another format given by `mimeType` (CSV, PDF, Markdown, DOCX) and returns the rendered file; GetArtifact `alt=media` instead returns the stored bytes unconverted. DOCX is a Word document laid out by kind (a report, a quiz paper, or a plain document); PDF is that Word document converted by the document converter, which a report's DOCX also needs for the page numbers of its contents: 503 UNAVAILABLE when the converter does not answer, 400 FAILED_PRECONDITION when the file cannot be converted or a page number cannot be established — never another file in its place. A format unsupported for the kind is 400 INVALID_ARGUMENT. A quiz's answer key is exported only to a caller who may edit the quiz (its owner): the paper then ends with the key on a new page and the Markdown is the stored text; any other reader gets the paper alone and the Markdown without its `## Answer key`, and a quiz whose text is not in the canonical quiz form is 400 FAILED_PRECONDITION for them (its answers cannot be told apart). Readability is re-checked on every read, not only on write: the export is rendered for the caller, omitting cells, synthesis and passages whose sources the caller cannot read now; omitted parts appear as an "unavailable" placeholder, and a picture of a report the caller cannot open is left out. Export is a download only; it never creates an item (use PublishArtifact to add the artifact to knowledge).
          */
         get: operations["ExportArtifact"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace}/artifacts/{artifact}:editQuizQuestion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Edit one question of a quiz being written.
+         * @description Puts the owner's words in one place of `quizDraft` while the quiz is written or after its writing was stopped. The question is theirs from then on (`edited`): the assistant neither checks it nor writes over it, and it is part of the quiz when the writing ends. It keeps its topic and source. A place not written yet is 400 FAILED_PRECONDITION; once the quiz is stored, 400 FAILED_PRECONDITION with reason `QUIZ_DRAFT_CLOSED` (change it with CommitArtifact).
+         */
+        post: operations["EditQuizQuestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace}/artifacts/{artifact}:rewriteQuizQuestion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask for another question in one place of a quiz being written.
+         * @description Asks the assistant to write another question for one place of `quizDraft`. A running operation writes it with its next rewrites; a stopped quiz when it goes on (ReviseArtifact `Write: empty`). The question it replaces stays until another one passes the check, and for good when none does (`rewriteFailed`). A question the owner edited is 400 FAILED_PRECONDITION with reason `QUIZ_QUESTION_EDITED` unless `overwriteEdited`; once the quiz is stored, `QUIZ_DRAFT_CLOSED` (use ReviseArtifact `Replace: N`).
+         */
+        post: operations["RewriteQuizQuestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace}/artifacts/{artifact}:gradeQuiz": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Grade answers to a quiz.
+         * @description Grades the submitted `answers` against the answer key of `revision`, which must be the quiz's current revision, else 400 FAILED_PRECONDITION (the quiz changed since its paper was read: read the artifact and its paper again). Practice submits one question at a time, a Mock exam every question of the paper; an answer without `choice` submits its question unanswered. Returns, in the order submitted and for the submitted questions only, whether the choice is correct, the correct choice, the explanation and the source link the graded paper shows; nothing about a question not submitted. No answers, a question number the paper does not have, or a question submitted twice is 400 INVALID_ARGUMENT. Grading stores nothing (attempts stay on the taker's device); the kind, content and readability rules are ReadQuizPaper's.
+         */
+        post: operations["GradeQuiz"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3646,6 +4018,26 @@ export interface paths {
          * @description Renders the current revision and creates a new DOCUMENT item in `collection` (a COLLECTION item) exactly as CreateItem does; the result is that Item (Knowledge `Item` schema), returned here by name. The new document is PUBLISHED and the artifact itself is unchanged. Requires `items.create` on `collection`, otherwise 403 PERMISSION_DENIED; a contributor publishes into their own PERSONAL collection (always writable) and then calls CreateContribution. `collection` that is not a COLLECTION item is 400 INVALID_ARGUMENT; a collection the caller cannot read is 403 PERMISSION_DENIED. Before publishing, the audience check runs against the destination: if any source item of the artifact is not readable by every reader of `collection`, the call fails with 400 FAILED_PRECONDITION reason AUDIENCE_CANNOT_READ_SOURCES and nothing is created. The artifact must be ACTIVE, else 400 FAILED_PRECONDITION. A stale `etag` is 409 ABORTED.
          */
         post: operations["PublishArtifact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace}/artifacts/{artifact}:readQuizPaper": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a quiz's paper without its answer key.
+         * @description Returns the current revision of a QUIZ as its takers get it before they submit: each question's number, topic, text and four options in the order the paper prints them, and whether it rests on a source passage. Never its answer, explanation or source link: GradeQuiz returns those for the questions submitted. The response names the revision it is, which GradeQuiz must name back: answers given on a revision that is no longer current are never graded. Another kind, an artifact without content yet, or a quiz whose text is not in the canonical quiz form (api_design.md "Artifact", Quiz) is 400 FAILED_PRECONDITION. Readability is re-checked on every read: a quiz with a source the caller cannot read now is 403 PERMISSION_DENIED, as for GetArtifact `alt=media`. Nothing about an attempt is stored: answers, flags and time stay on the taker's device.
+         */
+        get: operations["ReadQuizPaper"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3701,13 +4093,13 @@ export interface paths {
         };
         /**
          * List the caller's conversations.
-         * @description Lists conversations owned by the caller. Soft-deleted ones are hidden unless `showDeleted=true`. `filter` accepts `name` (batch read: `name = "workspaces/w/conversations/a" OR name = …`; conversations not listed for the caller are simply absent), `pinned`, `displayName`, `lastMessageTime`; `orderBy` accepts `lastMessageTime`, `createTime`, `updateTime` (default `lastMessageTime desc`).
+         * @description Lists conversations owned by the caller. Soft-deleted ones are hidden unless `showDeleted=true`. `filter` accepts `name` (batch read: `name = "workspaces/w/conversations/a" OR name = …`; conversations not listed for the caller are simply absent), `pinned`, `mode`, `displayName`, `lastMessageTime`; `orderBy` accepts `lastMessageTime`, `createTime`, `updateTime` (default `lastMessageTime desc`).
          */
         get: operations["ListConversations"];
         put?: never;
         /**
          * Create a conversation.
-         * @description Creates an owner-private conversation owned by the caller. The client may choose the ID with `conversationId`; an existing ID is ALREADY_EXISTS (409). Malformed scope references, or `scope.collections` entries that are not COLLECTION items, are 400 INVALID_ARGUMENT. `scope` entries the caller cannot read are 403 PERMISSION_DENIED. Every `scope.collections` entry must be readable by the caller. "Readable" means the Item visibility rule: the item is ACTIVE, every ancestor is ACTIVE, the caller holds `items.get` on its governing collection, and it is PUBLISHED or the caller holds `items.update` there. The contribution-reviewer exception does not apply: a reviewer cannot use a candidate draft they may only review.
+         * @description Creates an owner-private conversation owned by the caller. The client may choose the ID with `conversationId`; an existing ID is ALREADY_EXISTS (409). Malformed scope references, `scope.collections` entries that are not COLLECTION items, or `scope.documents` entries that are not DOCUMENT items, are 400 INVALID_ARGUMENT. `scope` entries the caller cannot read are 403 PERMISSION_DENIED. Every `scope.collections` and `scope.documents` entry must be readable by the caller. "Readable" means the Item visibility rule: the item is ACTIVE, every ancestor is ACTIVE, the caller holds `items.get` on its governing collection, and it is PUBLISHED or the caller holds `items.update` there. The contribution-reviewer exception does not apply: a reviewer cannot use a candidate draft they may only review.
          */
         post: operations["CreateConversation"];
         delete?: never;
@@ -3725,7 +4117,7 @@ export interface paths {
         };
         /**
          * Get a conversation.
-         * @description Returns the conversation, including soft-deleted ones for its owner. A reader a live SHARE targeting it resolves for gets it read-only, without `lastAnswerSnippet`; a deleted conversation is 404 to them. Anyone else gets PERMISSION_DENIED (403).
+         * @description Returns the conversation, including a soft-deleted one. Anyone but its owner gets PERMISSION_DENIED (403); others read it only through a link the owner made (ReadSharedContent).
          */
         get: operations["GetConversation"];
         put?: never;
@@ -3739,7 +4131,7 @@ export interface paths {
         head?: never;
         /**
          * Update a conversation.
-         * @description Updates `displayName`, `pinned` and `scope`; other mask paths are INVALID_ARGUMENT (400). `scope.collections` entries that are not COLLECTION items are 400 INVALID_ARGUMENT. `scope` entries the caller cannot read are 403 PERMISSION_DENIED. Every `scope.collections` entry must be readable by the caller. "Readable" means the Item visibility rule: the item is ACTIVE, every ancestor is ACTIVE, the caller holds `items.get` on its governing collection, and it is PUBLISHED or the caller holds `items.update` there. The contribution-reviewer exception does not apply: a reviewer cannot use a candidate draft they may only review. A deleted conversation is 400 FAILED_PRECONDITION with reason CONVERSATION_DELETED.
+         * @description Updates `displayName`, `pinned` and `scope`; other mask paths are INVALID_ARGUMENT (400). `scope.collections` entries that are not COLLECTION items and `scope.documents` entries that are not DOCUMENT items are 400 INVALID_ARGUMENT. `scope` entries the caller cannot read are 403 PERMISSION_DENIED. Every `scope.collections` and `scope.documents` entry must be readable by the caller. "Readable" means the Item visibility rule: the item is ACTIVE, every ancestor is ACTIVE, the caller holds `items.get` on its governing collection, and it is PUBLISHED or the caller holds `items.update` there. The contribution-reviewer exception does not apply: a reviewer cannot use a candidate draft they may only review. A deleted conversation is 400 FAILED_PRECONDITION with reason CONVERSATION_DELETED.
          */
         patch: operations["UpdateConversation"];
         trace?: never;
@@ -3753,7 +4145,7 @@ export interface paths {
         };
         /**
          * List messages of a conversation.
-         * @description Lists turns in conversation order (default `createTime asc`). `filter` accepts `role`, `state`, `citations.item:` (`citations.item:"workspaces/w/items/i"`: turns citing that live item). A shared reader gets every turn re-filtered for them on each read: a turn citing an item they cannot read now has `available: false` and no text, citations or artifacts; citations they cannot open are unavailable; `feedback` is never shown to them.
+         * @description Lists turns in conversation order (default `createTime asc`). `filter` accepts `role`, `state`, `citations.item:` (`citations.item:"workspaces/w/items/i"`: turns citing that live item). Citations the owner can no longer open are unavailable.
          */
         get: operations["ListMessages"];
         put?: never;
@@ -3773,7 +4165,7 @@ export interface paths {
         };
         /**
          * Get a message.
-         * @description Returns one turn. A shared reader gets it re-filtered (see ListMessages).
+         * @description Returns one turn.
          */
         get: operations["GetMessage"];
         put?: never;
@@ -4709,6 +5101,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/operations/{operation}:watch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stream an operation's live activity.
+         * @description Streams the steps of a running operation as Server-Sent Events, the same transport as ConverseConversation: bearer header (use `fetch` plus the SSE parser, not EventSource), frames `id: <sequence>` (1-based, per connection), `event: <name>`, `data: <JSON>`, and a `: ping` comment every 15 s. Events:
+         *     - `operation.step` — data: `OperationStep`. The same `name` may be sent again with a newer `state`/`count`/`items`/`endTime`; the client replaces the step by `name`, order = first appearance.
+         *     - `operation.progress` — data: `{"progressPercent": 0..100}` (the typed metadata's `progressPercent`).
+         *     - `operation.done` — data: the final `Operation` (`done: true`, with `response` or `error`). The stream closes after it.
+         *     On connect the server first replays every step recorded so far (in order, latest state of each step), then streams live. A done operation sends only `operation.done` and closes. An operation that is not running in this process (the API restarted) is settled as UNAVAILABLE by the Operation rule and sends `operation.done` with that error. Steps are kept in memory while the operation runs in this process and for 60 s after it is done; they are not persisted. Operations started by others → 403; unknown → 404.
+         */
+        get: operations["WatchOperation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5035,6 +5451,40 @@ export interface components {
             operations?: components["schemas"]["Operation"][];
             nextPageToken?: string;
         };
+        /** @description One action of a running operation, streamed by WatchOperation as `operation.step`. Output only. The server sends no free-text label: clients label a step from `kind` + `subject` + `count` with a vocabulary shared by chat and Work (api_design.md "Operations", WatchOperation). The same step is re-sent when its `state`, `count`, `items` or `endTime` change; clients replace it by `name`. */
+        OperationStep: {
+            /** @description operations/{operation}/steps/{step}; `step` is a short per-operation sequence (`1`, `2`, …). Order of first appearance is the display order. */
+            readonly name?: string;
+            /**
+             * @description READ a source document; SEARCH the library for a topic; OUTLINE (plan the document); WRITE (text, a chapter, questions, cells); CHECK (solve each question again); SAVE (store the result).
+             * @enum {string}
+             */
+            readonly kind?: "READ" | "SEARCH" | "OUTLINE" | "WRITE" | "CHECK" | "SAVE";
+            /**
+             * @description A step that raises is FAILED before the operation fails; cancelling marks the running step FAILED and the operation CANCELLED.
+             * @enum {string}
+             */
+            readonly state?: "RUNNING" | "DONE" | "FAILED";
+            /** @description Optional; what the step is about — the document title (READ), the topic (SEARCH), the chapter or section title, `Question N`, `Summary`, `References` (WRITE). Absent when the step is about the whole artifact. */
+            readonly subject?: string;
+            /** @description Optional progress inside the step (questions written over requested, questions solved over written, cells done over total). */
+            readonly count?: components["schemas"]["OperationStepCount"];
+            /** @description Optional; documents read (READ) or found (SEARCH) as `workspaces/{workspace}/items/{item}`, only those the caller can read. */
+            readonly items?: string[];
+            /** Format: date-time */
+            readonly startTime?: string;
+            /**
+             * Format: date-time
+             * @description Set once `state` is not RUNNING.
+             */
+            readonly endTime?: string;
+        };
+        OperationStepCount: {
+            /** Format: int32 */
+            readonly done?: number;
+            /** Format: int32 */
+            readonly total?: number;
+        };
         /** @description Empty body; the operation is named only by the path. */
         CancelOperationRequest: Record<string, never>;
         /** @description A platform service or AI model and its health (`components/{component}`). */
@@ -5228,6 +5678,483 @@ export interface components {
              */
             processedDocumentCount?: string;
         };
+        /** @description AI use, summed from the usage the provider returned with each response. */
+        AiUsageCount: {
+            /**
+             * Format: int64
+             * @description Requests answered.
+             */
+            readonly requestCount?: string;
+            /**
+             * Format: int64
+             * @description Input tokens, cached ones included.
+             */
+            readonly inputTokenCount?: string;
+            /**
+             * Format: int64
+             * @description Input tokens the provider read from its cache.
+             */
+            readonly cachedInputTokenCount?: string;
+            /**
+             * Format: int64
+             * @description Output tokens, reasoning included.
+             */
+            readonly outputTokenCount?: string;
+            /**
+             * Format: int64
+             * @description Input and output tokens: what limits count.
+             */
+            readonly totalTokenCount?: string;
+            /**
+             * Format: double
+             * @description What the provider charged, where it says so in its response (OpenRouter); omitted otherwise. OpenAI reports cost only for the whole organization (AiProvider.spend).
+             */
+            readonly costUsd?: number;
+        };
+        /** @description AI use on one day (UTC). */
+        AiDailyUsage: {
+            /**
+             * Format: date
+             * @description Day.
+             */
+            readonly date?: string;
+            usage?: components["schemas"]["AiUsageCount"];
+            /** @description The same day split by purpose, in the order CHAT, QUIZ, REPORT, SEARCH, DOCUMENT_PROCESSING, OTHER; purposes without use are left out. */
+            readonly purposeUsages?: components["schemas"]["AiPurposeUsage"][];
+        };
+        /** @description AI use for one purpose. */
+        AiPurposeUsage: {
+            /**
+             * @description What the calls were for. SEARCH: reading the question for retrieval and ranking; DOCUMENT_PROCESSING: reading, classifying and embedding documents.
+             * @enum {string}
+             */
+            readonly purpose?: "CHAT" | "QUIZ" | "REPORT" | "SEARCH" | "DOCUMENT_PROCESSING" | "OTHER";
+            /** @description Counted against limits: CHAT, QUIZ, REPORT and SEARCH are; DOCUMENT_PROCESSING and OTHER are shown only. */
+            readonly countsTowardLimit?: boolean;
+            usage?: components["schemas"]["AiUsageCount"];
+        };
+        /** @description AI use of one model. */
+        AiModelUsage: {
+            /** @description `aiProviders/{aiProvider}`. */
+            readonly aiProvider?: string;
+            /** @description Model as the provider names it. */
+            readonly model?: string;
+            usage?: components["schemas"]["AiUsageCount"];
+        };
+        /** @description AI use and limits of a workspace this month (singleton). */
+        WorkspaceAiQuota: {
+            /** @description `workspaces/{workspace}/aiQuota`. */
+            readonly name?: string;
+            /**
+             * Format: int64
+             * @description Tokens the workspace may use a month; unset = no limit. Set by the platform.
+             */
+            monthlyTokenLimit?: string;
+            /**
+             * Format: int64
+             * @description Tokens each member may use a month unless they have their own limit; unset = no limit.
+             */
+            memberMonthlyTokenLimit?: string;
+            /**
+             * Format: int64
+             * @description Tokens counted against the limit this month.
+             */
+            readonly usedTokenCount?: string;
+            /**
+             * @description OK, NEAR_LIMIT from 80 % of `monthlyTokenLimit`, LIMIT_REACHED at it (the assistant stops for everyone until `resetTime` or a higher limit).
+             * @enum {string}
+             */
+            readonly state?: "OK" | "NEAR_LIMIT" | "LIMIT_REACHED";
+            /**
+             * Format: date-time
+             * @description Start of the quota month.
+             */
+            readonly startTime?: string;
+            /**
+             * Format: date-time
+             * @description When counting starts again.
+             */
+            readonly resetTime?: string;
+            /**
+             * Format: int32
+             * @description Active members who reached their own limit.
+             */
+            readonly limitedMemberCount?: number;
+            /** @description Every day of the month so far, oldest first; only use that counts toward the limit. */
+            readonly dailyUsages?: components["schemas"]["AiDailyUsage"][];
+            /** @description Most used first. */
+            readonly purposeUsages?: components["schemas"]["AiPurposeUsage"][];
+            /** @description Most used first. */
+            readonly modelUsages?: components["schemas"]["AiModelUsage"][];
+        };
+        /** @description A member's AI use and limit this month (singleton). */
+        MemberAiQuota: {
+            /** @description `workspaces/{workspace}/members/{member}/aiQuota`. */
+            readonly name?: string;
+            /** @description `workspaces/{workspace}/members/{member}`. */
+            readonly member?: string;
+            /** @description From the member. */
+            readonly displayName?: string;
+            /** @description From the member; only in BrowseMemberAiQuotas. */
+            readonly email?: string;
+            /**
+             * Format: int64
+             * @description Their own limit; unset = the workspace's `memberMonthlyTokenLimit`.
+             */
+            monthlyTokenLimit?: string;
+            /**
+             * Format: int64
+             * @description The limit that applies to them; unset = none.
+             */
+            readonly effectiveMonthlyTokenLimit?: string;
+            /**
+             * Format: int64
+             * @description Tokens they used this month.
+             */
+            readonly usedTokenCount?: string;
+            /**
+             * Format: int32
+             * @description Used share of the limit nearest to being reached (their own or the workspace's), 0-100; unset without any limit.
+             */
+            readonly usedPercent?: number;
+            /**
+             * @description Whether they can still use the assistant. LIMIT_REACHED: requests answer RESOURCE_EXHAUSTED (429) reason AI_LIMIT_REACHED.
+             * @enum {string}
+             */
+            readonly state?: "OK" | "NEAR_LIMIT" | "LIMIT_REACHED";
+            /**
+             * @description Whose limit `state` and `usedPercent` speak of; unset without any limit.
+             * @enum {string}
+             */
+            readonly limitScope?: "MEMBER" | "WORKSPACE";
+            /**
+             * Format: date-time
+             * @description When counting starts again.
+             */
+            readonly resetTime?: string;
+            /**
+             * Format: date-time
+             * @description Last counted use this month; day precision.
+             */
+            readonly lastUseTime?: string;
+        };
+        /** @description Members with their AI use. */
+        ListMemberAiQuotasResponse: {
+            memberAiQuotas?: components["schemas"]["MemberAiQuota"][];
+            /** @description Token for the next page; empty when there are no more results. */
+            nextPageToken?: string;
+            /**
+             * Format: int32
+             * @description Members matching.
+             */
+            totalSize?: number;
+        };
+        /** @description AI use of one workspace. */
+        WorkspaceAiUsage: {
+            /** @description Workspace name `workspaces/{workspace}`. */
+            readonly workspace?: string;
+            /** @description From the workspace. */
+            readonly displayName?: string;
+            /**
+             * Format: int64
+             * @description Tokens counted against its limit.
+             */
+            readonly usedTokenCount?: string;
+            /**
+             * Format: int64
+             * @description Unset = no limit.
+             */
+            readonly monthlyTokenLimit?: string;
+            /**
+             * @description As WorkspaceAiQuota.state.
+             * @enum {string}
+             */
+            readonly state?: "OK" | "NEAR_LIMIT" | "LIMIT_REACHED";
+            usage?: components["schemas"]["AiUsageCount"];
+        };
+        /** @description AI use of the platform this month. */
+        SummarizeAiUsageResponse: {
+            /**
+             * Format: date-time
+             * @description Start of the quota month (UTC).
+             */
+            readonly startTime?: string;
+            /**
+             * Format: date-time
+             * @description When counting starts again.
+             */
+            readonly resetTime?: string;
+            total?: components["schemas"]["AiUsageCount"];
+            /** @description Every day of the month so far, oldest first; all use. */
+            readonly dailyUsages?: components["schemas"]["AiDailyUsage"][];
+            /** @description Every active workspace, most used first. */
+            readonly workspaceUsages?: components["schemas"]["WorkspaceAiUsage"][];
+            /** @description Most used first. */
+            readonly purposeUsages?: components["schemas"]["AiPurposeUsage"][];
+            /** @description Most used first. */
+            readonly modelUsages?: components["schemas"]["AiModelUsage"][];
+        };
+        /** @description An AI provider this deployment calls (`aiProviders/{aiProvider}`), as its own API reports it. */
+        AiProvider: {
+            /** @description `aiProviders/openai`, `aiProviders/openrouter`, `aiProviders/opencode`. */
+            readonly name?: string;
+            /** @description Provider name. */
+            readonly displayName?: string;
+            /** @description What this deployment uses it for. */
+            readonly models?: components["schemas"]["AiProviderModel"][];
+            /**
+             * @description ACTIVE; NEAR_LIMIT: under 20 % of its limit or credit left; LIMIT_REACHED: calls are refused until the limit or credit is raised; KEY_REJECTED: the key is invalid; UNREACHABLE: the provider did not answer.
+             * @enum {string}
+             */
+            readonly state?: "ACTIVE" | "NEAR_LIMIT" | "LIMIT_REACHED" | "KEY_REJECTED" | "UNREACHABLE";
+            spend?: components["schemas"]["AiProviderSpend"];
+            limit?: components["schemas"]["AiProviderLimit"];
+            credit?: components["schemas"]["AiProviderCredit"];
+            /**
+             * @description Whether the provider's API tells its numbers: AVAILABLE; ACCESS_MISSING: the key may not read them (`accessSetting` names the deployment variable to set); UNSUPPORTED: the provider publishes none.
+             * @enum {string}
+             */
+            readonly reportingState?: "AVAILABLE" | "ACCESS_MISSING" | "UNSUPPORTED";
+            /** @description Deployment variable that takes a key allowed to read usage; set while ACCESS_MISSING. */
+            readonly accessSetting?: string;
+            /**
+             * Format: uri
+             * @description The provider's own billing page.
+             */
+            readonly consoleUri?: string;
+            /**
+             * Format: date-time
+             * @description When the provider was asked.
+             */
+            readonly checkTime?: string;
+        };
+        /** @description A model used from a provider. */
+        AiProviderModel: {
+            /**
+             * @description What for.
+             * @enum {string}
+             */
+            readonly purpose?: "CHAT" | "DOCUMENT_CONTEXT" | "DOCUMENT_VISION" | "EMBEDDING" | "RERANKING";
+            /** @description Configured model. */
+            readonly model?: string;
+            /** @description Deployment variable that names it. */
+            readonly setting?: string;
+        };
+        /** @description Money spent with the provider, in USD (UTC periods). Omitted fields are not reported. */
+        AiProviderSpend: {
+            /**
+             * Format: double
+             * @description Today.
+             */
+            readonly dayUsd?: number;
+            /**
+             * Format: double
+             * @description This week, from Monday.
+             */
+            readonly weekUsd?: number;
+            /**
+             * Format: double
+             * @description This calendar month.
+             */
+            readonly monthUsd?: number;
+            /**
+             * @description What the numbers cover: the API KEY, or the provider's whole ORGANIZATION.
+             * @enum {string}
+             */
+            readonly scope?: "KEY" | "ORGANIZATION";
+        };
+        /** @description The spending limit the provider enforces first. */
+        AiProviderLimit: {
+            /**
+             * Format: double
+             * @description Limit.
+             */
+            readonly amountUsd?: number;
+            /**
+             * Format: double
+             * @description Left before calls are refused; never below 0.
+             */
+            readonly remainingUsd?: number;
+            /**
+             * @description How often it starts again; TOTAL never does.
+             * @enum {string}
+             */
+            readonly period?: "DAY" | "WEEK" | "MONTH" | "TOTAL";
+            /**
+             * Format: date-time
+             * @description When it starts again.
+             */
+            readonly resetTime?: string;
+        };
+        /** @description Prepaid credit. */
+        AiProviderCredit: {
+            /**
+             * Format: double
+             * @description Bought in total.
+             */
+            readonly purchasedUsd?: number;
+            /**
+             * Format: double
+             * @description Left.
+             */
+            readonly remainingUsd?: number;
+        };
+        /** @description AI providers. */
+        ListAiProvidersResponse: {
+            aiProviders?: components["schemas"]["AiProvider"][];
+            /** @description Always empty: one page. */
+            nextPageToken?: string;
+        };
+        /** @description Empty. */
+        RefreshAiProviderRequest: Record<string, never>;
+        /** @description A finished example shipped with BoMesh (`samples/{sample}`): fictional content, read-only. */
+        Sample: {
+            /** @description `samples/{sample}`. */
+            readonly name?: string;
+            /** @description Title. */
+            readonly displayName?: string;
+            /** @description What it shows, one line. */
+            readonly description?: string;
+            /**
+             * @description What was made.
+             * @enum {string}
+             */
+            readonly kind?: "ANSWER" | "QUIZ" | "REPORT";
+            /** @description Assistant mode it is made in (WorkspaceAssistant.modes[].key). */
+            readonly mode?: string;
+            /** @description Artifact template it follows (`{key}` of ArtifactTemplate), where one does. */
+            readonly template?: string;
+            /** @description The request that makes it, ready to send with the source attached. */
+            readonly prompt?: string;
+            /** @description Shown on New chat before anything else. */
+            readonly featured?: boolean;
+            source?: components["schemas"]["SampleDocument"];
+            outline?: components["schemas"]["SampleOutline"];
+            preview?: components["schemas"]["SamplePreview"];
+            answer?: components["schemas"]["SampleAnswer"];
+            quiz?: components["schemas"]["SampleQuiz"];
+            report?: components["schemas"]["SampleReport"];
+        };
+        /** @description The document a sample is made from; ReadSampleFile returns it (PDF). */
+        SampleDocument: {
+            /** @description Title. */
+            readonly displayName?: string;
+            /** @description File name. */
+            readonly fileName?: string;
+            /**
+             * Format: int32
+             * @description Pages.
+             */
+            readonly pageCount?: number;
+        };
+        /** @description What a card says of the result. */
+        SampleOutline: {
+            /**
+             * Format: int32
+             * @description QUIZ.
+             */
+            readonly questionCount?: number;
+            /**
+             * @description QUIZ.
+             * @enum {string}
+             */
+            readonly difficulty?: "EASY" | "BALANCED" | "HARD";
+            /**
+             * Format: int32
+             * @description QUIZ taken as a mock exam.
+             */
+            readonly timeLimitMinutes?: number;
+            /**
+             * Format: int32
+             * @description REPORT.
+             */
+            readonly chapterCount?: number;
+            /**
+             * Format: int32
+             * @description REPORT.
+             */
+            readonly pageCount?: number;
+        };
+        /** @description Enough of the result to show it before it is opened: the first question of a quiz, or a question and the opening of its answer. */
+        SamplePreview: {
+            question?: components["schemas"]["SampleQuestion"];
+            /** @description ANSWER: the question asked. */
+            readonly prompt?: string;
+            /** @description ANSWER: the opening of the answer, plain text. REPORT: chapter titles, one per line. */
+            readonly text?: string;
+            /** @description Where in the source it comes from. */
+            readonly location?: string;
+        };
+        /** @description A grounded answer. */
+        SampleAnswer: {
+            /** @description Markdown; `[n]` markers name `citations[].number`. */
+            readonly text?: string;
+            /** @description In order of number. */
+            readonly citations?: components["schemas"]["SampleCitation"][];
+        };
+        /** @description A quiz with its key. */
+        SampleQuiz: {
+            /** @description In order. */
+            readonly questions?: components["schemas"]["SampleQuestion"][];
+        };
+        /** @description A multiple-choice question with its answer. */
+        SampleQuestion: {
+            /** @description Topic. */
+            readonly topic?: string;
+            /** @description Question. */
+            readonly question?: string;
+            /** @description Four options. */
+            readonly options?: string[];
+            /**
+             * Format: int32
+             * @description Index in `options`.
+             */
+            readonly correctOption?: number;
+            /** @description Why. */
+            readonly explanation?: string;
+            citation?: components["schemas"]["SampleCitation"];
+        };
+        /** @description A finished report; ReadSampleFile returns its pages. */
+        SampleReport: {
+            /** @description The report as Markdown (the text of a DRAFT artifact). */
+            readonly text?: string;
+            /** @description Passages it rests on. */
+            readonly citations?: components["schemas"]["SampleCitation"][];
+        };
+        /** @description A passage of the source document. */
+        SampleCitation: {
+            /**
+             * Format: int32
+             * @description Marker number.
+             */
+            readonly number?: number;
+            /** @description Words of the source. */
+            readonly quote?: string;
+            /** @description Page and section. */
+            readonly location?: string;
+            /** @description Where it is on the source's pages. */
+            readonly highlights?: components["schemas"]["Highlight"][];
+        };
+        /** @description Samples, featured ones first. */
+        ListSamplesResponse: {
+            samples?: components["schemas"]["Sample"][];
+            /** @description Token for the next page; empty when there are no more results. */
+            nextPageToken?: string;
+        };
+        /** @description Which sample to copy. */
+        CopySampleRequest: {
+            /** @description `samples/{sample}`. */
+            sample: string;
+            /** @description Copy the finished quiz or report too. */
+            includeResult?: boolean;
+        };
+        /** @description The caller's copies. */
+        CopySampleResponse: {
+            /** @description The source document (`workspaces/{workspace}/items/{item}`). */
+            readonly sourceItem?: string;
+            /** @description The result (`workspaces/{workspace}/artifacts/{artifact}`); with `includeResult` only. */
+            readonly artifact?: string;
+        };
         /** @description Operation metadata for export operations. */
         WorkspaceExportMetadata: {
             /**
@@ -5345,12 +6272,40 @@ export interface components {
                 /** @description Reserved; currently has no effect (the assistant has no chart tool). */
                 charts?: boolean;
             };
+            /** @description Unset until the workspace writes one; the client then greets in the reader's language. */
             welcomeMessage?: string;
             /** @description At most 3 per role. */
             starterPrompts?: {
                 title?: string;
                 prompt?: string;
                 roles?: string[];
+            }[];
+            /** @description Output only. The assistant modes the workspace offers now, in order (Ask first): every module a mode requires is on and, for a mode with templates, the workflow of their kind (`quiz`, `draft`) is on. New chat shows one tab per entry and creates the conversation with its `key` (Conversation.mode). A visitor gets the same list; starting a conversation asks them to sign in. */
+            readonly modes?: {
+                /** @description The value of Conversation.mode. */
+                key?: string;
+                /** @description Tab label, shown verbatim. */
+                title?: string;
+                /** @description What the mode is for, shown verbatim. */
+                description?: string;
+                /** @description Composer hint, shown verbatim. */
+                placeholder?: string;
+                /**
+                 * @description Absent when the mode has no templates: the kind whose ListArtifactTemplates entries are its starters.
+                 * @enum {string}
+                 */
+                templateKind?: "DRAFT" | "QUIZ";
+                /** @description Example questions of a mode without templates, shown verbatim under the composer unless the workspace has starter prompts for the caller. Pressing one fills the composer. Absent when the mode has none. */
+                examples?: {
+                    /** @description What the question does, a few words. */
+                    title?: string;
+                    /** @description The whole question. */
+                    prompt?: string;
+                    /** @description Icon name; a client without it shows its own. */
+                    icon?: string;
+                    /** @description Colour name; a client without it picks one. */
+                    tone?: string;
+                }[];
             }[];
             /** @description Concurrency token. */
             etag?: string;
@@ -6577,7 +7532,7 @@ export interface components {
             shortcuts?: components["schemas"]["ItemShortcut"][];
             nextPageToken?: string;
         };
-        /** @description A URL handed to people (`database_architecture.md` "Resource shares"). A SHARE points at a document, collection, space or conversation. Of an item or a space it grants nothing: it opens only for signed-in people in its audience who can already read the target; of a conversation it lets its audience read the live conversation. An INVITE grants `role` at its target (the workspace, a space or a collection) to whoever accepts it. */
+        /** @description A URL handed to people (`database_architecture.md` "Resource shares"). A SHARE of an item or a space grants nothing: it opens only for signed-in people in its audience who can already read the target. A SHARE of a conversation or an artifact is a link anyone, or the people invited by email, can read without joining the workspace; it shows the content as it was when it was shared, without what rests on restricted documents. An INVITE grants `role` at its target (the workspace, a space or a collection) to whoever accepts it. */
         Share: {
             /** @description `workspaces/{workspace}/shares/{share}`. */
             readonly name?: string;
@@ -6586,20 +7541,22 @@ export interface components {
              * @enum {string}
              */
             kind: "SHARE" | "INVITE";
-            /** @description Resource name; immutable. SHARE: `workspaces/{workspace}/items/{item}`, `workspaces/{workspace}/spaces/{space}` or `workspaces/{workspace}/conversations/{conversation}`. INVITE: `workspaces/{workspace}` (the workspace itself), a space, or a COLLECTION item. */
+            /** @description Resource name; immutable. SHARE: `workspaces/{workspace}/items/{item}`, `workspaces/{workspace}/spaces/{space}`, `workspaces/{workspace}/conversations/{conversation}` or `workspaces/{workspace}/artifacts/{artifact}`. INVITE: `workspaces/{workspace}` (the workspace itself), a space, or a COLLECTION item. */
             target: string;
             /** @description INVITE only, required there; immutable. `roles/{role}` or `workspaces/{workspace}/roles/{role}` of the target's scope. */
             role?: string;
             /**
-             * @description Who the share resolves for; immutable. SHARE: WORKSPACE (active members; default) or PEOPLE (`recipients`). INVITE: ANYONE signed in (default).
+             * @description Who the share resolves for. SHARE of an item or a space: WORKSPACE (active members; default) or PEOPLE (`recipients`); immutable. SHARE of a conversation or an artifact: PUBLIC (anyone with the link, signed in or not) or INVITED (`invitedEmails`); required, and UpdateShare changes one into the other without changing `uri`. INVITE: ANYONE signed in (default).
              * @enum {string}
              */
-            audience?: "WORKSPACE" | "PEOPLE" | "ANYONE";
+            audience?: "WORKSPACE" | "PEOPLE" | "ANYONE" | "PUBLIC" | "INVITED";
             /** @description PEOPLE audience only, required there; immutable. */
             recipients?: string[];
+            /** @description INVITED audience only, required there. Whoever signs in with one of these email addresses opens the share, member of the workspace or not; compared without letter case. No mail is sent - the sender passes the link on. */
+            invitedEmails?: string[];
             /**
              * Format: date-time
-             * @description When the share stops working; unset = never. Must be in the future on create.
+             * @description When the share stops working; unset = never. Must be in the future when it is set.
              */
             expireTime?: string;
             /**
@@ -6614,8 +7571,13 @@ export interface components {
              * @enum {string}
              */
             readonly state?: "ACTIVE" | "EXPIRED" | "EXHAUSTED" | "REVOKED";
-            /** @description Web path to open the share. SHARE: `/s/{share}`, always. INVITE: `/s/{token}` with the secret token, set only in the CreateShare response (the server keeps only its hash). */
+            /** @description Web path to open the share. SHARE of an item or a space: `/s/{share}`, always. PUBLIC and INVITED: `/s/{token}`, always, where the token is the share's ID encrypted with a key only the server holds (it cannot be guessed, reveals nothing and is the only way to open the share). INVITE: `/s/{token}` with the secret token, set only in the CreateShare response (the server keeps only its hash). */
             readonly uri?: string;
+            /**
+             * Format: date-time
+             * @description PUBLIC and INVITED only. When the share took what it shows (CreateShare, RefreshShare); later messages or versions are not shown.
+             */
+            readonly contentTime?: string;
             /** @description Member name `workspaces/{workspace}/members/{member}`. */
             readonly creator?: string;
             /** Format: date-time */
@@ -6634,29 +7596,95 @@ export interface components {
             /** @description The last path segment of a share `uri` (`/s/{token}`). */
             token: string;
         };
-        /** @description What a share does for the signed-in caller (ResolveShare, AcceptShare). Never names a target the caller cannot open, except an invite's target and workspace. */
+        /** @description What a share does for the caller (ResolveShare, AcceptShare). Never names a target the caller cannot open, except an invite's target and workspace. */
         ShareResolution: {
             /** @description `workspaces/{workspace}/shares/{share}`. */
             readonly share?: string;
             /** @enum {string} */
             readonly kind?: "SHARE" | "INVITE";
-            /** @description The target's resource name; open it with its Get method when `canOpen`. */
+            /** @description The target's resource name; open it with its Get method when `canOpen` (a PUBLIC or INVITED share is read with ReadSharedContent instead). Unset without a token. */
             readonly target?: string;
+            /**
+             * @description The share's `audience`. Unset with reason SIGN_IN_REQUIRED.
+             * @enum {string}
+             */
+            readonly audience?: "WORKSPACE" | "PEOPLE" | "ANYONE" | "PUBLIC" | "INVITED";
             /** @description Set only when `canOpen`, or for an INVITE. */
             readonly targetDisplayName?: string;
             /** @description Set only when `canOpen` or the caller is an active member, or for an INVITE. */
             readonly workspaceDisplayName?: string;
             /** @description INVITE only. */
             readonly role?: string;
-            /** @description The caller can read the target now. */
+            /** @description The caller can open the target now (a PUBLIC or INVITED share is read with ReadSharedContent). */
             readonly canOpen?: boolean;
             /** @description INVITE only; AcceptShare would grant something. */
             readonly canAccept?: boolean;
             /**
-             * @description Why `canOpen` (SHARE) or `canAccept` (INVITE) is false: NO_ACCESS = in the audience but cannot read the target (offer Request access); ALREADY_MEMBER = the invite has nothing left to grant.
+             * @description Why `canOpen` (SHARE) or `canAccept` (INVITE) is false: SIGN_IN_REQUIRED = the caller sent no token and the share is not PUBLIC (nothing else is told); NO_ACCESS = in the audience but cannot read the target (offer Request access); ALREADY_MEMBER = the invite has nothing left to grant.
              * @enum {string}
              */
-            readonly reason?: "REVOKED" | "EXPIRED" | "EXHAUSTED" | "NOT_IN_AUDIENCE" | "NO_ACCESS" | "ALREADY_MEMBER" | "NOT_WORKSPACE_MEMBER" | "MEMBER_SUSPENDED" | "SHARE_CREATOR_NOT_ALLOWED";
+            readonly reason?: "REVOKED" | "EXPIRED" | "EXHAUSTED" | "NOT_IN_AUDIENCE" | "NO_ACCESS" | "ALREADY_MEMBER" | "NOT_WORKSPACE_MEMBER" | "MEMBER_SUSPENDED" | "SHARE_CREATOR_NOT_ALLOWED" | "SIGN_IN_REQUIRED";
+        };
+        /** @description What a PUBLIC or INVITED share shows (ReadSharedContent), as it was when the share last took its content (`contentTime`). It names no resource, links to no document and quotes none; exactly one of `conversation`, `quiz` and `document` is set. */
+        SharedContent: {
+            /** @description The conversation's or the artifact's title. */
+            readonly displayName?: string;
+            /** @description Display name of the person who shared it. */
+            readonly sharedBy?: string;
+            /** Format: date-time */
+            readonly contentTime?: string;
+            /** @description The caller made the share; they see exactly what its audience sees. */
+            readonly own?: boolean;
+            conversation?: components["schemas"]["SharedConversation"];
+            quiz?: components["schemas"]["SharedQuiz"];
+            document?: components["schemas"]["SharedDocument"];
+        };
+        SharedConversation: {
+            /** @description Oldest first. */
+            readonly messages?: components["schemas"]["SharedMessage"][];
+        };
+        SharedMessage: {
+            /** @enum {string} */
+            readonly role?: "USER" | "ASSISTANT";
+            /** @description Omitted = true. False: the answer rests on a document that may not leave the workspace, so its text and sources are withheld. */
+            readonly available?: boolean;
+            /** @description Markdown; `[n]` markers name `sources[].number`. Links into the workspace are printed as their label. */
+            readonly text?: string;
+            readonly sources?: components["schemas"]["SharedSource"][];
+            /** @description Names of the files attached to a question that may be shown. */
+            readonly files?: string[];
+        };
+        SharedSource: {
+            /** Format: int32 */
+            readonly number?: number;
+            readonly displayName?: string;
+        };
+        SharedQuiz: {
+            readonly questions?: components["schemas"]["SharedQuizQuestion"][];
+            /**
+             * Format: int32
+             * @description Questions withheld because their source may not leave the workspace.
+             */
+            readonly withheldCount?: number;
+        };
+        /** @description A question with its key, so whoever opens the link can practise without an account (nothing is stored). */
+        SharedQuizQuestion: {
+            readonly topic?: string;
+            readonly question?: string;
+            readonly options?: string[];
+            /**
+             * Format: int32
+             * @description Index in `options`.
+             */
+            readonly correctOption?: number;
+            readonly explanation?: string;
+            /** @description The document the question rests on; unset for general knowledge. */
+            readonly sourceDisplayName?: string;
+        };
+        /** @description A report, draft or study guide; its pages are ReadSharedFile. */
+        SharedDocument: {
+            /** @description False: one of its sources may no longer leave the workspace, so the whole document is withheld (its text is written from all of them together). */
+            readonly available?: boolean;
         };
         Connector: {
             /** @description Resource name `connectors/{connector}`. */
@@ -7026,6 +8054,8 @@ export interface components {
             /** @description workspaces/{workspace}/members/{member} */
             readonly owner?: string;
             pinned?: boolean;
+            /** @description The assistant mode (conversation_loop.md "Assistant modes"): the key of one of `WorkspaceAssistant.modes` (`ask`, `practice`, `report`, …). Set on CreateConversation (default `ask`) and immutable: it fixes the tools, the mode instructions and the preloaded skills of every turn. A key that names no mode is INVALID_ARGUMENT; a mode the workspace does not offer now (its module or its templates' workflow is off) is FAILED_PRECONDITION `MODE_UNAVAILABLE`, on CreateConversation and on every ConverseConversation of a conversation in it. `mode` in an `updateMask` is INVALID_ARGUMENT. */
+            mode?: string;
             scope?: components["schemas"]["ConversationScope"];
             /** Format: date-time */
             readonly lastMessageTime?: string;
@@ -7051,10 +8081,11 @@ export interface components {
             /** Format: date-time */
             readonly purgeTime?: string;
         };
-        /** @description Grounding scope; empty = every item the caller can read. Every entry must be readable by the caller, else 403 PERMISSION_DENIED on Create/UpdateConversation. "Readable" means the Item visibility rule: the item is ACTIVE, every ancestor is ACTIVE, the caller holds `items.get` on its governing collection, and it is PUBLISHED or the caller holds `items.update` there. The contribution-reviewer exception does not apply: a reviewer cannot use a candidate draft they may only review. */
+        /** @description Grounding scope: the union of its entries; empty = every item the caller can read. Every entry must be readable by the caller, else 403 PERMISSION_DENIED on Create/UpdateConversation. "Readable" means the Item visibility rule: the item is ACTIVE, every ancestor is ACTIVE, the caller holds `items.get` on its governing collection, and it is PUBLISHED or the caller holds `items.update` there. The contribution-reviewer exception does not apply: a reviewer cannot use a candidate draft they may only review. */
         ConversationScope: {
             collections?: string[];
             spaces?: string[];
+            documents?: string[];
         };
         ListConversationsResponse: {
             conversations?: components["schemas"]["Conversation"][];
@@ -7084,14 +8115,13 @@ export interface components {
             readonly text?: string;
             /** @description The Structured Document blocks grounding the text, in citation order. */
             readonly citations?: components["schemas"]["Citation"][];
+            /** @description The artifacts the turn made that the caller may open (the owner's, or a SPACE artifact of a space the caller belongs to); others are not named. */
             readonly artifacts?: string[];
             /** @enum {string} */
             readonly state?: "COMPLETED" | "INTERRUPTED" | "FAILED";
             feedback?: components["schemas"]["MessageFeedback"];
             /** Format: date-time */
             readonly createTime?: string;
-            /** @description Set (false) only for a shared reader when this turn cites a source they cannot read now; then only `name`, `role`, `state` and `createTime` are set. */
-            readonly available?: boolean;
         };
         /** @description Output only; set with :submitFeedback. */
         MessageFeedback: {
@@ -7117,7 +8147,7 @@ export interface components {
             reason?: string;
             comment?: string;
         };
-        /** @description Assistant-made file or Work output. An artifact is its own Assistant resource (`workspaces/{workspace}/artifacts/{artifact}`): its storage row in the items table lives in a hidden per-member system collection that the items API (Get/List/SearchItems, ingestion) never returns. Publishing it into knowledge creates a separate DOCUMENT item (PublishArtifact). */
+        /** @description Assistant-made file or Work output. An artifact is its own Assistant resource (`workspaces/{workspace}/artifacts/{artifact}`): its storage row in the items table lives in a hidden per-member system collection that the items API (Get/List/SearchItems, ingestion) never returns. Its owner also gets a copy in My files (`libraryItem`), a separate DOCUMENT the server keeps current. Publishing it into knowledge creates a separate DOCUMENT item (PublishArtifact). */
         Artifact: {
             /** @description workspaces/{workspace}/artifacts/{artifact} */
             readonly name?: string;
@@ -7157,8 +8187,91 @@ export interface components {
             readonly deleteTime?: string;
             /** Format: date-time */
             readonly purgeTime?: string;
-            /** @description Input only: instructions for the assistant on CreateArtifact. */
+            /** @description Item name (`workspaces/{workspace}/items/{item}`) of the artifact's copy in its owner's My files: an ordinary KNOWLEDGE document of the owner's PERSONAL collection that the server creates from the first complete revision and keeps current with later ones (the DOCX export of a DRAFT, STUDY_GUIDE or QUIZ, an EVIDENCE_REVIEW's Markdown, a FILE's own content). Set only for the owner while the copy is live; omitted before it exists and once the owner deleted it (a deleted copy is never recreated). */
+            readonly libraryItem?: string;
+            /** @description What a list says about the work without opening it: read from the current revision's text when it is stored. Set for a QUIZ and for a student-report DRAFT; omitted for other work, before the first revision, and while `hiddenSourceCount` is not 0 (its words come from the text, which is withheld then too). */
+            readonly outline?: components["schemas"]["ArtifactOutline"];
+            /** @description The questions of a QUIZ while they are written, each stored as it is finished, so a client that reads the artifact again shows the same questions. FULL view, owner only; omitted once every question asked for is in the stored quiz, and while `hiddenSourceCount` is not 0. With a `revision` it holds only the places whose question never passed the check. Read it again when WatchOperation reports a step. */
+            readonly quizDraft?: components["schemas"]["QuizDraft"];
+            /** @description Input only: instructions for the assistant on CreateArtifact, as free text. Some lines of the form `Key: value` are read by the server and every other line is the person's own words (api_design.md "Artifact", request lines): a QUIZ reads `Questions: N` (1-40), `Difficulty: easy | balanced | hard` and `Focus: …`, and with no `sourceItems` is written about that topic; a DRAFT with `Report: auto | <type>` is a student report (optional `Layout: {…}`, `Continue: <item>`, `Language: vi | en`). */
             generationInstructions?: string;
+        };
+        QuizDraft: {
+            /**
+             * Format: int32
+             * @description Rises with every change of the draft; a read with a lower version than one already shown is older.
+             */
+            readonly version?: number;
+            /**
+             * Format: int32
+             * @description How many questions were asked for; omitted while the request names no number.
+             */
+            readonly requestedCount?: number;
+            /** @enum {string} */
+            readonly difficulty?: "EASY" | "BALANCED" | "HARD";
+            /** @description The parts of the quiz as planned before its first question; empty until then. */
+            readonly parts?: string[];
+            /** @description One entry per question asked for, in order, written or not. */
+            readonly questions?: components["schemas"]["QuizDraftQuestion"][];
+        };
+        QuizDraftQuestion: {
+            /** @description Names the place in EditQuizQuestion and RewriteQuizQuestion; it never changes while the quiz is written. */
+            readonly key?: string;
+            /**
+             * @description `CHECKING`: written and valid, not solved again yet. `FAILED`: no question for the place passed the check.
+             * @enum {string}
+             */
+            readonly state?: "WAITING" | "WRITING" | "CHECKING" | "DONE" | "FAILED";
+            readonly topic?: string;
+            /** @description Omitted, like the fields below, until the question is written. */
+            readonly text?: string;
+            readonly options?: string[];
+            /** @enum {string} */
+            readonly correctChoice?: "A" | "B" | "C" | "D";
+            readonly explanation?: string;
+            readonly source?: components["schemas"]["QuizSource"];
+            /** @description The question is the owner's; the assistant never writes over it. */
+            readonly edited?: boolean;
+            /** @description Another question was asked for here; this one stays until it is written. */
+            readonly rewriteRequested?: boolean;
+            /** @description The other question asked for could not be written; this one stayed. */
+            readonly rewriteFailed?: boolean;
+        };
+        EditQuizQuestionRequest: {
+            /** @description `key` of the question in `quizDraft`. */
+            question: string;
+            text: string;
+            /** @description Exactly four, none empty. */
+            options: string[];
+            /** @enum {string} */
+            correctChoice: "A" | "B" | "C" | "D";
+            explanation?: string;
+        };
+        RewriteQuizQuestionRequest: {
+            /** @description `key` of the question in `quizDraft`. */
+            question: string;
+            /** @description How the new question should differ, in the owner's words. */
+            note?: string;
+            /** @description Also replace a question the owner edited. */
+            overwriteEdited?: boolean;
+        };
+        ArtifactOutline: {
+            /**
+             * Format: int32
+             * @description Questions of a QUIZ.
+             */
+            questionCount?: number;
+            /** @description Topics of a QUIZ's questions in paper order, each once, at most 6. */
+            topics?: string[];
+            /** @description The title on a report's cover; omitted while the author still has to fill it in. `displayName` stays the artifact's name. */
+            title?: string;
+            /** @description The kind of report its cover names, for example `Báo cáo môn học`. */
+            typeLabel?: string;
+            /**
+             * Format: int32
+             * @description Numbered chapters of a report.
+             */
+            chapterCount?: number;
         };
         /** @description Options × criteria matrix (kind EVIDENCE_REVIEW). */
         EvidenceReview: {
@@ -7201,11 +8314,65 @@ export interface components {
             /** Format: int32 */
             totalSize?: number;
         };
+        /** @description A ready-made way to ask for an artifact (api_design.md "ArtifactTemplate"). Read-only and static per deployment: one per student-report profile (kind DRAFT) and one per quiz template (kind QUIZ), read at startup from the skills' profile files. The client shows title, description, outline and examples, and sends `instructions` as the first lines of CreateArtifact `generationInstructions` before the person's own text. `icon` and `tone` are the look the profile declares for its tile; the client falls back to the kind's icon and a palette colour when they are absent. */
+        ArtifactTemplate: {
+            /** @description workspaces/{workspace}/artifactTemplates/{artifactTemplate}; the id is `<kind lowercase>-<key>` (for example `draft-thesis`). */
+            readonly name?: string;
+            /** @enum {string} */
+            readonly kind?: "DRAFT" | "QUIZ";
+            /** @description The profile key (`thesis`, `exam`, …), as written in the `Report:` line or the quiz template file. */
+            readonly key?: string;
+            /** @description Display title keyed by language (`vi`, `en`). */
+            readonly title?: {
+                [key: string]: string;
+            };
+            /** @description One sentence on when to use it, keyed by language. */
+            readonly description?: {
+                [key: string]: string;
+            };
+            /** @description The `Key: value` lines the client puts first in `generationInstructions` (for example `Report: thesis`). */
+            readonly instructions?: string;
+            /** @description Example topics or sentences keyed by language; each is a verbatim fill-in for the composer. */
+            readonly examples?: {
+                [key: string]: string;
+            }[];
+            /** @description Optional; the icon of the template's tile, a name from the client's icon set: `file-text`, `book-open`, `layers`, `graduation-cap`, `briefcase`, `clock`, `zap`, `trending-up`, `target`. A name the client does not know is shown as the kind's icon. */
+            readonly icon?: string;
+            /** @description Optional; the colour of the template's tile, a CSS tone name rather than an enum: one of `blue`, `orange`, `green`, `purple`, `red`, `pink`, `teal`, `amber` (the client's `--tone-<name>-bg` / `--tone-<name>-fg` pair). Absent → the client picks a palette colour by the template's index. */
+            readonly tone?: string;
+            /** @description DRAFT only; what the finished document contains. */
+            readonly outline?: components["schemas"]["ArtifactTemplateOutline"];
+            /** @description QUIZ only; the `Key: value` request options this template preselects (`questions`, `difficulty`, `minutes`). */
+            readonly options?: {
+                [key: string]: string;
+            };
+        };
+        /** @description Shape of a student-report profile. */
+        ArtifactTemplateOutline: {
+            /** @description Cover parts in order (`school`, `faculty`, `title`, `supervisor`, `students`, `place_date`). */
+            readonly cover?: string[];
+            /** @description Front-matter parts in order (`declaration`, `acknowledgements`, `summary`, `contents`, …). */
+            readonly front?: string[];
+            readonly chapters?: components["schemas"]["ArtifactTemplateChapterRange"];
+        };
+        ArtifactTemplateChapterRange: {
+            /** Format: int32 */
+            readonly min?: number;
+            /** Format: int32 */
+            readonly max?: number;
+        };
+        ListArtifactTemplatesResponse: {
+            artifactTemplates?: components["schemas"]["ArtifactTemplate"][];
+            nextPageToken?: string;
+        };
         /** @description Operation.metadata for CreateArtifact / ReviseArtifact. */
         ArtifactOperationMetadata: {
             /** @description workspaces/{workspace}/artifacts/{artifact} */
             artifact?: string;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Only rises; a coarse completion figure for clients that poll. The stage itself (which document is being read, which chapter is being written, questions checked so far) is not derived from it any more: WatchOperation streams typed `OperationStep` events and clients label those. Bands, for reference (api_design.md "Artifact", Progress): QUIZ: 0-30 reading sources, 30-80 writing (30 + 50·questions closed/written), 80-95 checking each question by solving it again, 95 storing. A report (a DRAFT asked with a `Report:` line): 0-10 reading sources, 10-25 planning the outline (25: the outline is saved as the first revision), 25-95 writing (25 + 70·sections written/sections to write). Other DRAFTs, STUDY_GUIDE, FILE: 30 retrieved, 30-84 writing by length, 95 storing. EVIDENCE_REVIEW: 0-90 by cells done. 100 when finished.
+             */
             progressPercent?: number;
             /** Format: date-time */
             createTime?: string;
@@ -7215,6 +8382,7 @@ export interface components {
             etag?: string;
         };
         ReviseArtifactRequest: {
+            /** @description What the assistant should change, as free text. Some lines of the form `Key: value` are read by the server (api_design.md "Artifact", request lines): a QUIZ takes `Replace: N` to write one new question in place of question N, leaving every other question as stored, and `Write: empty`, alone, to write the questions its `quizDraft` still lacks (also of a quiz whose writing was stopped before its first revision); a report (a DRAFT whose text opens with `report: 1`) is never rewritten as a whole and needs `Write: empty`, `Write: N`, or `Paragraph: N.B` with `Action: rewrite | shorten | expand | cite` — without one of them the operation fails INVALID_ARGUMENT. */
             instructions?: string;
             cells?: components["schemas"]["EvidenceReviewCellKey"][];
             /** @description Optional current artifact etag; mismatch is 409 ABORTED. */
@@ -7236,6 +8404,69 @@ export interface components {
         PublishArtifactResponse: {
             /** @description Item name of the new DOCUMENT (`workspaces/{workspace}/items/{item}`). */
             readonly item?: string;
+        };
+        /** @description A QUIZ as its takers get it before they submit (ReadQuizPaper); no answer key, explanation or source link. */
+        QuizPaper: {
+            /** @description The revision this paper is (`workspaces/{workspace}/artifacts/{artifact}/revisions/{revision}`); GradeQuiz names it. */
+            readonly revision?: string;
+            /** @description In the order of the stored text (part by part, numbered straight through). */
+            readonly questions?: components["schemas"]["QuizPaperQuestion"][];
+        };
+        QuizPaperQuestion: {
+            /**
+             * Format: int32
+             * @description The question's number on the paper (1-based); GradeQuiz `answers[].question` names it.
+             */
+            readonly number?: number;
+            /** @description The part (`### Topic`) it belongs to; unset for a question without one. */
+            readonly topic?: string;
+            readonly text?: string;
+            /** @description Options A–D in the order the paper prints them. */
+            readonly options?: string[];
+            /** @description Whether the question rests on a source passage (its source is returned once it is graded); false for one written from general knowledge. */
+            readonly cited?: boolean;
+        };
+        GradeQuizRequest: {
+            /** @description The revision of the paper the answers were given on (QuizPaper `revision`, a name or its number). */
+            revision: string;
+            /** @description The questions submitted, each once. */
+            answers: components["schemas"]["QuizAnswer"][];
+        };
+        QuizAnswer: {
+            /**
+             * Format: int32
+             * @description QuizPaperQuestion `number`.
+             */
+            question: number;
+            /**
+             * @description The option chosen; unset submits the question unanswered.
+             * @enum {string}
+             */
+            choice?: "A" | "B" | "C" | "D";
+        };
+        GradeQuizResponse: {
+            /** @description The revision graded. */
+            readonly revision?: string;
+            /** @description One per submitted answer, in the order submitted. */
+            readonly grades?: components["schemas"]["QuizGrade"][];
+        };
+        QuizGrade: {
+            /** Format: int32 */
+            readonly question?: number;
+            /** @description Whether the submitted choice is the correct one (false when submitted unanswered). */
+            readonly correct?: boolean;
+            /** @enum {string} */
+            readonly correctChoice?: "A" | "B" | "C" | "D";
+            readonly explanation?: string;
+            /** @description Unset for a question written from general knowledge. */
+            readonly source?: components["schemas"]["QuizSource"];
+        };
+        /** @description The passage a question rests on, as its answer-key link (api_design.md "Artifact", Quiz). */
+        QuizSource: {
+            /** @description The document title and page (or place). */
+            readonly label?: string;
+            /** @description The Reader address of the passage (`/doc/{item}?rev=…&ver=…&ref=…`), as the web client builds it for a citation. */
+            readonly uri?: string;
         };
         ArtifactRevision: {
             /** @description workspaces/{workspace}/artifacts/{artifact}/revisions/{revision} */
@@ -8497,6 +9728,12 @@ export interface components {
         PathShare: string;
         /** @description Workspace ID, or `-` to read across all workspaces (platform only, AIP-159). */
         WorkspaceOrWildcard: string;
+        /** @description Sample ID. */
+        Sample: string;
+        /** @description Which file. */
+        SampleFile: "SOURCE" | "REPORT_PDF" | "REPORT_DOCX";
+        /** @description AI provider ID. */
+        AiProvider: string;
         /** @description Reporting window as an ISO-8601 period. */
         WorkspaceUsageWindow: "P1D" | "P7D" | "P30D";
         /** @description IANA time zone used to bucket days (e.g. `Asia/Ho_Chi_Minh`); default `UTC`. */
@@ -10041,6 +11278,71 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    UpdateShare: {
+        parameters: {
+            query?: {
+                /** @description Comma-separated field paths to update (google.protobuf.FieldMask, AIP-134). Omitted = every populated field; `*` = full replacement. */
+                updateMask?: components["parameters"]["UpdateMask"];
+            };
+            header?: never;
+            path: {
+                /** @description Workspace ID. */
+                workspace: components["parameters"]["Workspace"];
+                /** @description Share ID. */
+                share: components["parameters"]["PathShare"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Share"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Share"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["PermissionDenied"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    RefreshShare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace ID. */
+                workspace: components["parameters"]["Workspace"];
+                /** @description Share ID. */
+                share: components["parameters"]["PathShare"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Share"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["PermissionDenied"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     ResolveShare: {
         parameters: {
             query?: never;
@@ -10061,6 +11363,62 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ShareResolution"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["PermissionDenied"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    ReadSharedContent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedContent"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["PermissionDenied"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    ReadSharedFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -11121,6 +12479,384 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["PermissionDenied"];
+        };
+    };
+    GetWorkspaceAiQuota: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace ID. */
+                workspace: components["parameters"]["Workspace"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceAiQuota"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["PermissionDenied"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    UpdateWorkspaceAiQuota: {
+        parameters: {
+            query?: {
+                /** @description Comma-separated field paths to update (google.protobuf.FieldMask, AIP-134). Omitted = every populated field; `*` = full replacement. */
+                updateMask?: components["parameters"]["UpdateMask"];
+            };
+            header?: never;
+            path: {
+                /** @description Workspace ID. */
+                workspace: components["parameters"]["Workspace"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceAiQuota"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceAiQuota"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["PermissionDenied"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    GetMemberAiQuota: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace ID. */
+                workspace: components["parameters"]["Workspace"];
+                /** @description Member ID (= user ID) or `me` for the caller. */
+                member: components["parameters"]["LibraryPathMember"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberAiQuota"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["PermissionDenied"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    UpdateMemberAiQuota: {
+        parameters: {
+            query?: {
+                /** @description Comma-separated field paths to update (google.protobuf.FieldMask, AIP-134). Omitted = every populated field; `*` = full replacement. */
+                updateMask?: components["parameters"]["UpdateMask"];
+            };
+            header?: never;
+            path: {
+                /** @description Workspace ID. */
+                workspace: components["parameters"]["Workspace"];
+                /** @description Member ID (= user ID) or `me` for the caller. */
+                member: components["parameters"]["LibraryPathMember"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemberAiQuota"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberAiQuota"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["PermissionDenied"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    BrowseMemberAiQuotas: {
+        parameters: {
+            query?: {
+                /** @description Maximum results to return; default 50, maximum 1000 (larger values are coerced to 1000). Negative is INVALID_ARGUMENT. */
+                pageSize?: components["parameters"]["PageSize"];
+                /** @description Token from a previous response's `nextPageToken`. All other parameters must match the call that produced it. */
+                pageToken?: components["parameters"]["PageToken"];
+                /** @description AIP-160 filter expression. Each List method documents the fields it accepts. */
+                filter?: components["parameters"]["Filter"];
+                /** @description Comma-separated fields, ascending by default; append " desc" for descending (AIP-132). Each List method documents the fields it accepts. */
+                orderBy?: components["parameters"]["OrderBy"];
+            };
+            header?: never;
+            path: {
+                /** @description Workspace ID. */
+                workspace: components["parameters"]["Workspace"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListMemberAiQuotasResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["PermissionDenied"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    CopySample: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace ID. */
+                workspace: components["parameters"]["Workspace"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CopySampleRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CopySampleResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["PermissionDenied"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    SummarizeAiUsage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SummarizeAiUsageResponse"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["PermissionDenied"];
+        };
+    };
+    ListSamples: {
+        parameters: {
+            query?: {
+                /** @description Maximum results to return; default 50, maximum 1000 (larger values are coerced to 1000). Negative is INVALID_ARGUMENT. */
+                pageSize?: components["parameters"]["PageSize"];
+                /** @description Token from a previous response's `nextPageToken`. All other parameters must match the call that produced it. */
+                pageToken?: components["parameters"]["PageToken"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListSamplesResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+        };
+    };
+    GetSample: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sample ID. */
+                sample: components["parameters"]["Sample"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sample"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    ReadSampleFile: {
+        parameters: {
+            query: {
+                /** @description Which file. */
+                file: components["parameters"]["SampleFile"];
+            };
+            header?: never;
+            path: {
+                /** @description Sample ID. */
+                sample: components["parameters"]["Sample"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    ListAiProviders: {
+        parameters: {
+            query?: {
+                /** @description Maximum results to return; default 50, maximum 1000 (larger values are coerced to 1000). Negative is INVALID_ARGUMENT. */
+                pageSize?: components["parameters"]["PageSize"];
+                /** @description Token from a previous response's `nextPageToken`. All other parameters must match the call that produced it. */
+                pageToken?: components["parameters"]["PageToken"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListAiProvidersResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["PermissionDenied"];
+        };
+    };
+    GetAiProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description AI provider ID. */
+                aiProvider: components["parameters"]["AiProvider"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiProvider"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["PermissionDenied"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    RefreshAiProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description AI provider ID. */
+                aiProvider: components["parameters"]["AiProvider"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefreshAiProviderRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiProvider"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["PermissionDenied"];
+            404: components["responses"]["NotFound"];
         };
     };
     GetMemberHome: {
@@ -16092,6 +17828,40 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
+    ListArtifactTemplates: {
+        parameters: {
+            query?: {
+                /** @description Maximum results to return; default 50, maximum 1000 (larger values are coerced to 1000). Negative is INVALID_ARGUMENT. */
+                pageSize?: components["parameters"]["PageSize"];
+                /** @description Token from a previous response's `nextPageToken`. All other parameters must match the call that produced it. */
+                pageToken?: components["parameters"]["PageToken"];
+                /** @description AIP-160 filter expression. Each List method documents the fields it accepts. */
+                filter?: components["parameters"]["Filter"];
+            };
+            header?: never;
+            path: {
+                /** @description Workspace ID. */
+                workspace: components["parameters"]["Workspace"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListArtifactTemplatesResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["PermissionDenied"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     ListArtifacts: {
         parameters: {
             query?: {
@@ -16464,6 +18234,105 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    EditQuizQuestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace ID. */
+                workspace: components["parameters"]["Workspace"];
+                /** @description Artifact ID. */
+                artifact: components["parameters"]["PathArtifact"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditQuizQuestionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Artifact"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["PermissionDenied"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    RewriteQuizQuestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace ID. */
+                workspace: components["parameters"]["Workspace"];
+                /** @description Artifact ID. */
+                artifact: components["parameters"]["PathArtifact"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RewriteQuizQuestionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Artifact"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["PermissionDenied"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    GradeQuiz: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace ID. */
+                workspace: components["parameters"]["Workspace"];
+                /** @description Artifact ID. */
+                artifact: components["parameters"]["PathArtifact"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GradeQuizRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GradeQuizResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["PermissionDenied"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     PublishArtifact: {
         parameters: {
             query?: {
@@ -16501,9 +18370,41 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
-    ReviseArtifact: {
+    ReadQuizPaper: {
         parameters: {
             query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace ID. */
+                workspace: components["parameters"]["Workspace"];
+                /** @description Artifact ID. */
+                artifact: components["parameters"]["PathArtifact"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuizPaper"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["PermissionDenied"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    ReviseArtifact: {
+        parameters: {
+            query?: {
+                /** @description Client-generated UUID that makes the request idempotent (AIP-155). A retry with the same requestId and the same request returns the original result; reusing it for a different request is 400 INVALID_ARGUMENT with reason `REQUEST_ID_REUSED`. */
+                requestId?: components["parameters"]["RequestId"];
+            };
             header?: never;
             path: {
                 /** @description Workspace ID. */
@@ -16873,6 +18774,7 @@ export interface operations {
             403: components["responses"]["PermissionDenied"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     UndeleteConversation: {
@@ -18820,6 +20722,32 @@ export interface operations {
         responses: {
             200: components["responses"]["Empty"];
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["PermissionDenied"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    WatchOperation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Operation ID. */
+                operation: components["parameters"]["PathOperation"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description SSE stream of operation events. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["PermissionDenied"];
             404: components["responses"]["NotFound"];

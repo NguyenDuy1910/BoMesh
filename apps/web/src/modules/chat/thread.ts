@@ -31,6 +31,8 @@ export interface AnswerView {
   error?: string;
   /** The request was refused before a turn was stored. */
   refused?: boolean;
+  /** ErrorInfo reason of an answer that failed while it streamed here. */
+  cause?: string;
   rating?: "HELPFUL" | "UNHELPFUL";
   reason?: string;
   startedAt?: number;
@@ -105,6 +107,7 @@ function storedView(m: Message, question: Message | undefined): AnswerView {
     reason: m.feedback?.reason || m.feedback?.comment,
     startedAt: work?.startedAt,
     finishedAt: work?.finishedAt,
+    cause: work?.cause,
     earlier: attemptsBefore(m.name),
     files: filesOfAnswer(m.name),
   };
@@ -125,6 +128,7 @@ export function liveAnswer(live: LiveTurn, question: Message | undefined): Answe
     state: t.status === "streaming" ? "streaming" : t.status === "completed" ? "COMPLETED" : t.status === "interrupted" ? "INTERRUPTED" : "FAILED",
     error: t.error,
     refused: live.refused,
+    cause: t.reason,
     startedAt: t.startedAt,
     finishedAt: t.finishedAt,
     earlier: live.earlier,

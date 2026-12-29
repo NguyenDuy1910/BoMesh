@@ -128,6 +128,7 @@ class ArtifactRevisionService:
                 action="DeleteArtifactRevision",
                 target=_name(workspace_id, artifact_id, number),
             )
+        self._deps.engine.copy_soon(workspace_id, artifact_id, settled=False)
 
     async def rollback(
         self,
@@ -174,7 +175,9 @@ class ArtifactRevisionService:
                 action="RollbackArtifact",
                 target=_name(workspace_id, artifact_id, number),
             )
-            return await artifact_record(session, ctx, workspace_id, item, artifact)
+            record = await artifact_record(session, ctx, workspace_id, item, artifact)
+        self._deps.engine.copy_soon(workspace_id, artifact_id, settled=False)
+        return record
 
     async def _restore_matrix(
         self, session: AsyncSession, item: Item, artifact: Artifact, revision: ItemRevision

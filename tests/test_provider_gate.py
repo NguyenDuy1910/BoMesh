@@ -13,6 +13,7 @@ from email.utils import format_datetime
 from pathlib import Path
 
 import httpx
+import openai
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
@@ -23,6 +24,7 @@ from bomesh.provider_gate import (
     RetryPolicy,
     call_with_retries,
     call_with_retries_sync,
+    refusal_reason,
     retry_after_seconds,
 )
 
@@ -204,3 +206,70 @@ async def test_an_unavailable_provider_trips_the_gate_for_its_retry_after() -> N
         await call()
     assert calls == 2
     assert gate.in_flight == 0
+
+
+def _openai_error(status: int, body: dict[str, object]) -> openai.APIStatusError:
+    request = httpx.Request("POST", "https://provider.test/v1/responses")
+    response = httpx.Response(status, json={"error": body}, request=request)
+    return openai.APIStatusError(str(body.get("message", "failed")), response=response, body=body)
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "insufficient_quota",
+        "credit_balance_exhausted",
+        "organization_spend_limit_exceeded",
+        "project_spend_limit_exceeded",
+        "api_key_spend_limit_exceeded",
+        "organization_usage_limit_exceeded",
+    ],
+)
+@pytest.mark.asyncio
+async def test_a_spent_openai_allowance_is_refused_at_once(code: str) -> None:
+    calls = 0
+
+    async def call() -> None:
+        nonlocal calls
+        calls += 1
+        raise _openai_error(429, {"code": code, "type": "insufficient_quota", "message": "Refused."})
+
+    with pytest.raises(ProviderUnavailableError) as refused:
+        await call_with_retries("openai", call, policy=_FAST)
+    assert (refused.value.reason, calls) == ("quota", 1)
+
+
+@pytest.mark.parametrize(
+    ("error", "reason"),
+    [
+        (_openai_error(429, {"code": "rate_limit_exceeded", "message": "See /account/billing."}), None),
+        (_openai_error(402, {"code": 402, "message": "Insufficient credits"}), "quota"),
+        (_openai_error(403, {"code": 403, "message": "Org member budget limit exceeded (weekly limit)."}), "quota"),
+        (_openai_error(403, {"code": 403, "message": "Input was flagged by moderation"}), None),
+        (_openai_error(401, {"code": "invalid_api_key"}), "auth"),
+        (_openai_error(500, {"message": "oops"}), None),
+        (_status_error(429, '{"error": {"code": "organization_usage_limit_exceeded"}}'), "quota"),
+        (openai.APIError("stopped", httpx.Request("POST", "https://x.test"), body={"code": 402}), "quota"),
+        (openai.APIError("stopped", httpx.Request("POST", "https://x.test"), body={"code": "server_error"}), None),
+        (ProviderUnavailableError("openai", "outage"), None),
+        (ValueError("not the provider's"), None),
+    ],
+)
+def test_which_failures_are_the_providers_refusal(error: Exception, reason: str | None) -> None:
+    assert refusal_reason(error) == reason
+    wrapped = RuntimeError("the search failed")
+    wrapped.__cause__ = error
+    assert refusal_reason(wrapped) == reason
+
+
+def test_openrouter_credit_held_by_requests_in_flight_is_waited_for() -> None:
+    held = _status_error(402, '{"error": {"metadata": {"reason": "in_flight_budget_exhausted"}}}', {"retry-after": "0"})
+    answers: list[Exception | str] = [held, "text"]
+
+    def call() -> str:
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    assert call_with_retries_sync("openrouter", call, policy=_FAST) == "text"

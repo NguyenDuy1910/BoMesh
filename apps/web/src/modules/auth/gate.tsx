@@ -13,16 +13,18 @@ import { isLinkNext, safeNext } from "@/modules/auth/next";
  * The sign-in dialog's store (preview `X.signinGate`, `requireMember`): how people sign in — only when they act, in place,
  * over the page they're on. Modes:
  * - `join` (a visitor's action, `useRequireMember`): names the action and the workspace they'll join; signed in without
- *   membership it is "Join and continue". Then they join quietly, the workspace context reloads in place and the action runs.
- * - `plain` (the sidebar's Sign in, the welcome page, `useOpenSignIn`): never joins; a member of the workspace on screen
- *   stays, anyone else goes to their last workspace (or to the address a visitor was sent away from), or keeps previewing.
+ *   membership it is "Join and continue". Then they join quietly, the workspace context reloads in place and the action runs —
+ *   after Create account too: whoever just signed up is never asked a second time.
+ * - `plain` (the sidebar's Sign in, the welcome page, `useOpenSignIn`): a member of the workspace on screen stays; anyone
+ *   else goes to their last workspace (or to the address a visitor was sent away from); in no workspace yet, they join the
+ *   public one they were looking at.
  * - `link` (Sign in on a `/s/…` link page, Use another account): the link resolves again for the account.
  * Closing it keeps browsing. Forgot password and Create account leave for their pages carrying `next` (the address) and come
  * back there with the dialog reopened and the same pending action. Everything lives in memory: a reload forgets it.
  */
 
 /** What the dialog's sentence names: a document (its title when the visitor can see it), or a kind of step. */
-export type GateAction = { doc: string; title?: string } | "ask" | "search" | "contribute" | "project" | "request" | "save" | null;
+export type GateAction = { doc: string; title?: string } | "ask" | "search" | "contribute" | "project" | "request" | "save" | "file" | "sample" | null;
 export type GateMode = "join" | "plain" | "link";
 
 export interface PendingGate {
@@ -47,7 +49,7 @@ export interface GateState {
   prefill: GatePrefill;
   /** Create account or password reset began on the Sign in page (`/signin`): their way back is that page. */
   fromSignInPage: boolean;
-  /** Back from Create account already signed in, with nothing to ask (plain, link): the dialog finishes by itself. */
+  /** Back from Create account already signed in: nothing is left to ask, so the dialog finishes by itself. */
   finish: boolean;
 }
 
@@ -108,8 +110,7 @@ interface Navigate {
 /**
  * Back to signing in from Create account or password reset (preview `returnToSignin`): the dialog, reopened over the
  * address it came from (`next`) with the same pending action; the Sign in page when that's where it started; with no origin,
- * the plain dialog where BoMesh opens. Signed in by then (a new account), the dialog finishes by itself unless it has to ask
- * to join.
+ * the plain dialog where BoMesh opens. Signed in by then (a new account), the dialog finishes by itself.
  */
 export function returnToSignIn(router: Navigate, prefill: GatePrefill = {}, next?: string | null): void {
   if (state.fromSignInPage) {
@@ -119,7 +120,7 @@ export function returnToSignIn(router: Navigate, prefill: GatePrefill = {}, next
   }
   const to = state.pending?.path ?? safeNext(next) ?? LANDING_PATH;
   const pending: PendingGate = state.pending ?? { mode: isLinkNext(to) ? "link" : "plain", workspace: null, path: to, action: null, resume: null };
-  set({ open: true, pending, prefill, finish: Boolean(getSession()) && pending.mode !== "join" });
+  set({ open: true, pending, prefill, finish: Boolean(getSession()) });
   router.push(to);
 }
 
@@ -139,7 +140,7 @@ export function useRequireMember(): (action: GateAction, resume: () => void) => 
   );
 }
 
-/** The plain dialog (the sidebar's Sign in, the welcome page): just Sign in, never joins. */
+/** The plain dialog (the sidebar's Sign in, the welcome page): just Sign in, no action to run. */
 export function useOpenSignIn(): () => void {
   const ws = useOptionalWorkspace();
   return useCallback(

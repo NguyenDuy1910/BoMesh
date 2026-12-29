@@ -18,14 +18,14 @@
   const H = () => X.sp;
   const KIND = {
     question: { label: 'Question', plural: 'Questions', icon: 'help' },
-    answer: { label: 'Made with the assistant', plural: 'Made with the assistant', icon: 'sparkles' },
+    answer: { label: 'Made with the assistant', plural: 'Made with the assistant', icon: 'bot' },
     solution: { label: 'Solution', plural: 'Solutions', icon: 'check-circle' },
     note: { label: 'Note', plural: 'Notes', icon: 'note' },
     correction: { label: 'Suggested correction', plural: 'Corrections', icon: 'pencil' },
     announcement: { label: 'Announcement', plural: 'Announcements', icon: 'megaphone' },
   };
   /** What a piece of content is: the capability that made it, else a shared answer. */
-  const capOf = p => (p.cap && CAPABILITIES[p.cap]) || { label: 'Shared answer', icon: 'sparkles' };
+  const capOf = p => (p.cap && CAPABILITIES[p.cap]) || { label: 'Shared answer', icon: 'bot' };
   const kindOf = p => (p.kind === 'answer' ? { label: capOf(p).label, icon: capOf(p).icon } : KIND[p.kind] || KIND.note);
   X.spacePostKind = kindOf;
   /** The learning unit a post belongs to, as a link back into it. */
@@ -53,7 +53,7 @@
   function state(sp, p) {
     if (p.kind === 'question') return p.accepted ? { label: 'Answered', tone: 'success', icon: 'check' } : !(p.replies || []).length ? { label: 'No replies yet', tone: 'default' } : null;
     const n = (p.confirms || []).length, confirmed = n && { label: inLang(`Confirmed by ${n}`, `${n} người xác nhận`), tone: 'success', icon: 'check', tip: (p.confirms || []).map(c => H().personName(c.by)).join(', ') };
-    if (p.kind === 'answer') return confirmed || { label: 'AI-generated', tone: 'default', icon: 'sparkles' };
+    if (p.kind === 'answer') return confirmed || { label: 'AI-generated', tone: 'default', icon: 'bot' };
     if (p.kind === 'solution') return confirmed || null;
     if (p.kind === 'correction') return { label: 'Not reviewed yet', tone: 'warning' };
     if (p.kind === 'announcement' && p.pinned) return { label: 'Pinned', tone: 'accent' };
@@ -111,7 +111,7 @@
     const act = canConfirm ? (mine ? linkBtn('Withdraw my confirmation', { act: 'sd-confirm', data: { space: sp.id, post: p.id } }) : btn('I checked the sources: correct', { size: 'sm', icon: 'check', act: 'sd-confirm', data: { space: sp.id, post: p.id }, tip: 'Only after you compared it with its sources' })) : '';
     const check = confirms.length
       ? `<p class="sd-ai__check">${ic('check-circle', 'i-sm')}<span class="sd-ai__checkby"><b translate="no">${esc(inLang(`Confirmed by ${confirms.map(c => H().personName(c.by)).join(', ')}`, `${confirms.map(c => H().personName(c.by)).join(', ')} đã xác nhận`))}</b><span>${esc('They compared it with its sources.')}</span></span>${act}</p>`
-      : `<p class="sd-ai__check sd-ai__check--none">${ic('sparkles', 'i-sm')}<span>${esc('Written with the assistant and nobody has confirmed it yet. Open the sources before relying on it.')}</span>${act}</p>`;
+      : `<p class="sd-ai__check sd-ai__check--none">${ic('bot', 'i-sm')}<span>${esc('Written with the assistant and nobody has confirmed it yet. Open the sources before relying on it.')}</span>${act}</p>`;
     return `<div class="cm-content">
       <p class="cm-content__ask"><span class="sd-ai__qlabel">${esc('Asked')}</span><span translate="no">${esc(a.q)}</span></p>
       <div class="cm-content__text chat-answer">${X.answerHtml ? X.answerHtml(a.text, { cite }) : paras(a.text)}</div>
@@ -144,7 +144,7 @@
     const k = kindOf(p), manage = canManageSpace(sp), staff = manage || isSpaceStaff(sp), mine = p.by === me().id;
     const menu = p.kind === 'announcement' ? (manage ? iconBtn('more', 'Announcement options', { menu: 'sp-ann', data: { id: sp.id, ann: p.id } }) : '') : (mine || staff ? iconBtn('more', 'Post options', { menu: 'sd-post', data: { space: sp.id, post: p.id } }) : '');
     const replies = p.replies || [];
-    const made = p.kind === 'answer' ? `<p class="cm-content__made">${ic('sparkles', 'i-xs')}<span>${esc(inLang(`Made with the assistant by ${H().personName(p.by)} · from ${plural(sourceCount(p), 'document')}`, `${H().personName(p.by)} tạo cùng trợ lý · từ ${plural(sourceCount(p), 'document')}`))}</span></p>` : '';
+    const made = p.kind === 'answer' ? `<p class="cm-content__made">${ic('bot', 'i-xs')}<span>${esc(inLang(`Made with the assistant by ${H().personName(p.by)} · from ${plural(sourceCount(p), 'document')}`, `${H().personName(p.by)} tạo cùng trợ lý · từ ${plural(sourceCount(p), 'document')}`))}</span></p>` : '';
     return gate({ loading: () => skelRows(4), ok: () => `<div class="sd-thread">
       <a class="sd-back" href="#${listHref(sp)}">${ic('arrow-left', 'i-sm')}<span>${esc('All discussion')}</span></a>
       <header class="sd-head">
@@ -286,7 +286,7 @@
       body: `${warn ? `<div class="mb-16">${warn}</div>` : ''}
         ${field({ id: 'sds-title', label: 'Title', required: true, control: input({ id: 'sds-title', bind: 'sdShare.title', value: f.title, attrs: 'maxlength="140"' }) })}
         ${field({ id: 'sds-note', label: 'Note for members', optional: true, control: textarea({ id: 'sds-note', bind: 'sdShare.note', value: f.note, rows: 2, placeholder: 'Why it helped, or what to double-check', attrs: 'maxlength="600"' }) })}
-        <div class="sd-preview"><p class="sd-ai__qlabel">${esc('What members will see')}</p>${cap ? `<p class="sd-preview__kind">${ic(cap.icon, 'i-xs')}${esc(cap.label)}</p>` : `<p class="sd-preview__kind">${ic('sparkles', 'i-xs')}${esc('Made with the assistant')}</p>`}<p class="sd-preview__q" translate="no">${esc(a.q)}</p><p class="sd-preview__a" translate="no">${esc(excerpt)}${excerpt.length >= 260 ? '…' : ''}</p><p class="sd-preview__src">${ic('quote', 'i-xs')}${esc(plural(c.docs.length, 'source'))}</p></div>`,
+        <div class="sd-preview"><p class="sd-ai__qlabel">${esc('What members will see')}</p>${cap ? `<p class="sd-preview__kind">${ic(cap.icon, 'i-xs')}${esc(cap.label)}</p>` : `<p class="sd-preview__kind">${ic('bot', 'i-xs')}${esc('Made with the assistant')}</p>`}<p class="sd-preview__q" translate="no">${esc(a.q)}</p><p class="sd-preview__a" translate="no">${esc(excerpt)}${excerpt.length >= 260 ? '…' : ''}</p><p class="sd-preview__src">${ic('quote', 'i-xs')}${esc(plural(c.docs.length, 'source'))}</p></div>`,
       foot: btn('Cancel', { v: 'ghost', act: 'close-modal' }) + btn('Share', { v: 'primary', icon: 'share', act: 'sd-share-go', disabled: !!c.priv.length, loading: f.busy }),
     };
   };

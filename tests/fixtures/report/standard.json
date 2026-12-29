@@ -1,0 +1,524 @@
+{
+  "header": {
+    "report": 1,
+    "type": "course",
+    "language": "vi",
+    "school": "TRƯỜNG ĐẠI HỌC CÔNG NGHỆ KỸ THUẬT | THÀNH PHỐ HỒ CHÍ MINH",
+    "faculty": "KHOA CÔNG NGHỆ THÔNG TIN",
+    "kind_label": "Báo cáo cuối kỳ",
+    "course": "Cơ sở dữ liệu",
+    "title": "Thiết kế cơ sở dữ liệu quản lý đăng ký học phần",
+    "supervisor": "[CẦN BỔ SUNG: họ tên giảng viên]",
+    "class_code": "",
+    "students": [
+      {
+        "name": "Nguyễn Minh Anh",
+        "student_id": "22110101",
+        "work": "Khảo sát yêu cầu, viết Chương 1 và Chương 3",
+        "share": "50%"
+      },
+      {
+        "name": "Trần Quốc Bảo",
+        "student_id": "22110102",
+        "work": "Thiết kế lược đồ, viết Chương 2",
+        "share": "50%"
+      }
+    ],
+    "place_date": "TP. Hồ Chí Minh, tháng 12 năm 2026",
+    "layout": {
+      "font": "Times New Roman",
+      "size": 13.0,
+      "line": 1.5,
+      "top": 2.5,
+      "bottom": 2.5,
+      "left": 3.0,
+      "right": 2.0,
+      "page_number": "bottom-center",
+      "header": "chapter"
+    },
+    "front": [
+      "assignments",
+      "contents",
+      "figures",
+      "tables",
+      "abbreviations"
+    ],
+    "abbreviations": {
+      "CSDL": "Cơ sở dữ liệu",
+      "1NF, 2NF, 3NF": "Các dạng chuẩn 1, 2, 3",
+      "BCNF": "Dạng chuẩn Boyce–Codd",
+      "ERD": "Sơ đồ thực thể – kết hợp (Entity–Relationship Diagram)"
+    },
+    "references": {
+      "codd": {
+        "text": "E. F. Codd, “A relational model of data for large shared data banks,” *Communications of the ACM*, vol. 13, no. 6, pp. 377–387, 1970."
+      },
+      "elmasri": {
+        "text": "R. Elmasri and S. B. Navathe, *Fundamentals of Database Systems*, 7th ed. Pearson, 2016."
+      },
+      "slide": {
+        "text": "[CẦN BỔ SUNG: tên giảng viên], “Chuẩn hóa lược đồ quan hệ,” bài giảng môn Cơ sở dữ liệu, 2026."
+      }
+    }
+  },
+  "canonicalHeader": "---\nreport: 1\ntype: course\nlanguage: vi\nschool: TRƯỜNG ĐẠI HỌC CÔNG NGHỆ KỸ THUẬT | THÀNH PHỐ HỒ CHÍ MINH\nfaculty: KHOA CÔNG NGHỆ THÔNG TIN\nkind_label: Báo cáo cuối kỳ\ncourse: Cơ sở dữ liệu\ntitle: Thiết kế cơ sở dữ liệu quản lý đăng ký học phần\nsupervisor: \"[CẦN BỔ SUNG: họ tên giảng viên]\"\nclass_code: \"\"\nstudents:\n  - {name: Nguyễn Minh Anh, student_id: \"22110101\", work: \"Khảo sát yêu cầu, viết Chương 1 và Chương 3\", share: \"50%\"}\n  - {name: Trần Quốc Bảo, student_id: \"22110102\", work: \"Thiết kế lược đồ, viết Chương 2\", share: \"50%\"}\nplace_date: \"TP. Hồ Chí Minh, tháng 12 năm 2026\"\nlayout: {font: Times New Roman, size: 13, line: 1.5, top: 2.5, bottom: 2.5, left: 3.0, right: 2.0, page_number: bottom-center, header: chapter}\nfront: [assignments, contents, figures, tables, abbreviations]\nabbreviations:\n  CSDL: Cơ sở dữ liệu\n  \"1NF, 2NF, 3NF\": \"Các dạng chuẩn 1, 2, 3\"\n  BCNF: Dạng chuẩn Boyce–Codd\n  ERD: Sơ đồ thực thể – kết hợp (Entity–Relationship Diagram)\nreferences:\n  codd: {text: \"E. F. Codd, “A relational model of data for large shared data banks,” *Communications of the ACM*, vol. 13, no. 6, pp. 377–387, 1970.\"}\n  elmasri: {text: \"R. Elmasri and S. B. Navathe, *Fundamentals of Database Systems*, 7th ed. Pearson, 2016.\"}\n  slide: {text: \"[CẦN BỔ SUNG: tên giảng viên], “Chuẩn hóa lược đồ quan hệ,” bài giảng môn Cơ sở dữ liệu, 2026.\"}\n---\n",
+  "blocks": [
+    {
+      "kind": "heading",
+      "start": 1,
+      "end": 13,
+      "level": 1,
+      "title": "Mở đầu",
+      "numbered": false,
+      "appendix": false
+    },
+    {
+      "kind": "paragraph",
+      "start": 15,
+      "end": 265
+    },
+    {
+      "kind": "paragraph",
+      "start": 267,
+      "end": 517
+    },
+    {
+      "kind": "heading",
+      "start": 519,
+      "end": 536,
+      "level": 1,
+      "title": "Cơ sở lý thuyết",
+      "numbered": true,
+      "appendix": false
+    },
+    {
+      "kind": "heading",
+      "start": 538,
+      "end": 556,
+      "level": 2,
+      "title": "Mô hình quan hệ",
+      "numbered": true,
+      "appendix": false
+    },
+    {
+      "kind": "paragraph",
+      "start": 558,
+      "end": 732
+    },
+    {
+      "kind": "heading",
+      "start": 734,
+      "end": 764,
+      "level": 2,
+      "title": "Phụ thuộc hàm và dạng chuẩn",
+      "numbered": true,
+      "appendix": false
+    },
+    {
+      "kind": "paragraph",
+      "start": 766,
+      "end": 946
+    },
+    {
+      "kind": "table",
+      "start": 948,
+      "end": 1341,
+      "caption": "Điều kiện của các dạng chuẩn dùng trong báo cáo",
+      "name": "dang-chuan"
+    },
+    {
+      "kind": "paragraph",
+      "start": 1343,
+      "end": 1524
+    },
+    {
+      "kind": "heading",
+      "start": 1526,
+      "end": 1549,
+      "level": 1,
+      "title": "Phân tích và thiết kế",
+      "numbered": true,
+      "appendix": false
+    },
+    {
+      "kind": "heading",
+      "start": 1551,
+      "end": 1571,
+      "level": 2,
+      "title": "Yêu cầu nghiệp vụ",
+      "numbered": true,
+      "appendix": false
+    },
+    {
+      "kind": "paragraph",
+      "start": 1573,
+      "end": 1611
+    },
+    {
+      "kind": "list",
+      "start": 1613,
+      "end": 1836
+    },
+    {
+      "kind": "heading",
+      "start": 1838,
+      "end": 1867,
+      "level": 2,
+      "title": "Mô hình thực thể – kết hợp",
+      "numbered": true,
+      "appendix": false
+    },
+    {
+      "kind": "paragraph",
+      "start": 1869,
+      "end": 2023
+    },
+    {
+      "kind": "figure",
+      "start": 2025,
+      "end": 2118,
+      "caption": "Sơ đồ ERD của nghiệp vụ đăng ký học phần",
+      "name": "erd",
+      "src": "/doc/00000000-0000-0000-0000-000000000001"
+    },
+    {
+      "kind": "heading",
+      "start": 2120,
+      "end": 2138,
+      "level": 2,
+      "title": "Lược đồ quan hệ",
+      "numbered": true,
+      "appendix": false
+    },
+    {
+      "kind": "heading",
+      "start": 2140,
+      "end": 2159,
+      "level": 3,
+      "title": "Lược đồ ban đầu",
+      "numbered": true,
+      "appendix": false
+    },
+    {
+      "kind": "paragraph",
+      "start": 2161,
+      "end": 2277
+    },
+    {
+      "kind": "heading",
+      "start": 2279,
+      "end": 2304,
+      "level": 3,
+      "title": "Lược đồ sau chuẩn hóa",
+      "numbered": true,
+      "appendix": false
+    },
+    {
+      "kind": "paragraph",
+      "start": 2306,
+      "end": 2399
+    },
+    {
+      "kind": "table",
+      "start": 2401,
+      "end": 2722,
+      "caption": "Lược đồ quan hệ sau khi chuẩn hóa",
+      "name": "luoc-do"
+    },
+    {
+      "kind": "heading",
+      "start": 2724,
+      "end": 2745,
+      "level": 1,
+      "title": "Cài đặt và đánh giá",
+      "numbered": true,
+      "appendix": false
+    },
+    {
+      "kind": "heading",
+      "start": 2747,
+      "end": 2773,
+      "level": 2,
+      "title": "Truy vấn kiểm tra sĩ số",
+      "numbered": true,
+      "appendix": false
+    },
+    {
+      "kind": "paragraph",
+      "start": 2775,
+      "end": 2821
+    },
+    {
+      "kind": "code",
+      "start": 2823,
+      "end": 2996
+    },
+    {
+      "kind": "heading",
+      "start": 2998,
+      "end": 3019,
+      "level": 2,
+      "title": "Kết quả thử nghiệm",
+      "numbered": true,
+      "appendix": false
+    },
+    {
+      "kind": "paragraph",
+      "start": 3021,
+      "end": 3106
+    },
+    {
+      "kind": "heading",
+      "start": 3108,
+      "end": 3122,
+      "level": 1,
+      "title": "Kết luận",
+      "numbered": false,
+      "appendix": false
+    },
+    {
+      "kind": "paragraph",
+      "start": 3124,
+      "end": 3356
+    }
+  ],
+  "sections": [
+    {
+      "index": 1,
+      "level": 1,
+      "title": "Mở đầu",
+      "numbered": false,
+      "appendix": false,
+      "number": "",
+      "empty": false,
+      "hasGap": false,
+      "blocks": [
+        1,
+        2
+      ]
+    },
+    {
+      "index": 2,
+      "level": 1,
+      "title": "Cơ sở lý thuyết",
+      "numbered": true,
+      "appendix": false,
+      "number": "1",
+      "empty": false,
+      "hasGap": false,
+      "blocks": []
+    },
+    {
+      "index": 3,
+      "level": 2,
+      "title": "Mô hình quan hệ",
+      "numbered": true,
+      "appendix": false,
+      "number": "1.1",
+      "empty": false,
+      "hasGap": false,
+      "blocks": [
+        5
+      ]
+    },
+    {
+      "index": 4,
+      "level": 2,
+      "title": "Phụ thuộc hàm và dạng chuẩn",
+      "numbered": true,
+      "appendix": false,
+      "number": "1.2",
+      "empty": false,
+      "hasGap": false,
+      "blocks": [
+        7,
+        8,
+        9
+      ]
+    },
+    {
+      "index": 5,
+      "level": 1,
+      "title": "Phân tích và thiết kế",
+      "numbered": true,
+      "appendix": false,
+      "number": "2",
+      "empty": false,
+      "hasGap": false,
+      "blocks": []
+    },
+    {
+      "index": 6,
+      "level": 2,
+      "title": "Yêu cầu nghiệp vụ",
+      "numbered": true,
+      "appendix": false,
+      "number": "2.1",
+      "empty": false,
+      "hasGap": false,
+      "blocks": [
+        12,
+        13
+      ]
+    },
+    {
+      "index": 7,
+      "level": 2,
+      "title": "Mô hình thực thể – kết hợp",
+      "numbered": true,
+      "appendix": false,
+      "number": "2.2",
+      "empty": false,
+      "hasGap": false,
+      "blocks": [
+        15,
+        16
+      ]
+    },
+    {
+      "index": 8,
+      "level": 2,
+      "title": "Lược đồ quan hệ",
+      "numbered": true,
+      "appendix": false,
+      "number": "2.3",
+      "empty": false,
+      "hasGap": false,
+      "blocks": []
+    },
+    {
+      "index": 9,
+      "level": 3,
+      "title": "Lược đồ ban đầu",
+      "numbered": true,
+      "appendix": false,
+      "number": "2.3.1",
+      "empty": false,
+      "hasGap": false,
+      "blocks": [
+        19
+      ]
+    },
+    {
+      "index": 10,
+      "level": 3,
+      "title": "Lược đồ sau chuẩn hóa",
+      "numbered": true,
+      "appendix": false,
+      "number": "2.3.2",
+      "empty": false,
+      "hasGap": false,
+      "blocks": [
+        21,
+        22
+      ]
+    },
+    {
+      "index": 11,
+      "level": 1,
+      "title": "Cài đặt và đánh giá",
+      "numbered": true,
+      "appendix": false,
+      "number": "3",
+      "empty": false,
+      "hasGap": false,
+      "blocks": []
+    },
+    {
+      "index": 12,
+      "level": 2,
+      "title": "Truy vấn kiểm tra sĩ số",
+      "numbered": true,
+      "appendix": false,
+      "number": "3.1",
+      "empty": false,
+      "hasGap": false,
+      "blocks": [
+        25,
+        26
+      ]
+    },
+    {
+      "index": 13,
+      "level": 2,
+      "title": "Kết quả thử nghiệm",
+      "numbered": true,
+      "appendix": false,
+      "number": "3.2",
+      "empty": false,
+      "hasGap": true,
+      "blocks": [
+        28
+      ]
+    },
+    {
+      "index": 14,
+      "level": 1,
+      "title": "Kết luận",
+      "numbered": false,
+      "appendix": false,
+      "number": "",
+      "empty": false,
+      "hasGap": false,
+      "blocks": [
+        30
+      ]
+    }
+  ],
+  "numbering": {
+    "captions": {
+      "dang-chuan": "Bảng 1.1",
+      "erd": "Hình 2.1",
+      "luoc-do": "Bảng 2.1"
+    },
+    "captionLabels": [
+      [
+        948,
+        "Bảng 1.1"
+      ],
+      [
+        2025,
+        "Hình 2.1"
+      ],
+      [
+        2401,
+        "Bảng 2.1"
+      ]
+    ],
+    "citations": [
+      "codd",
+      "slide",
+      "elmasri"
+    ]
+  },
+  "checks": [
+    {
+      "code": "cover_gap",
+      "section": null,
+      "block": null,
+      "key": "supervisor",
+      "detail": "[CẦN BỔ SUNG: họ tên giảng viên]"
+    },
+    {
+      "code": "cover_gap",
+      "section": null,
+      "block": null,
+      "key": "class_code",
+      "detail": ""
+    },
+    {
+      "code": "section_gap",
+      "section": 13,
+      "block": 1,
+      "key": null,
+      "detail": "[CẦN BỔ SUNG: số bản ghi thử nghiệm, thời gian chạy và ảnh kết quả do nhóm thực hiện]"
+    },
+    {
+      "code": "reference_incomplete",
+      "section": null,
+      "block": null,
+      "key": "slide",
+      "detail": "[CẦN BỔ SUNG: tên giảng viên]"
+    }
+  ]
+}

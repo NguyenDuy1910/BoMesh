@@ -94,12 +94,14 @@ scripts/core/       util, icons, store (state + per-workspace persistence), them
                     model, permission-filtered search), lifecycle (publication and processing
                     states, classification), router (IA), ui (component builders),
                     overlays (modal, drawer, popover, menu, toast, palette), shell (sidebar,
-                    header), app (render + events), proto (prototype bar, journeys)
+                    header), app (render + events), proto (prototype bar, journeys), ops (the
+                    operation stream, simulated: a run's steps as WatchOperation sends them)
 scripts/data/       mock.js (Northwind + platform), finx.js, campus.js, knowledge.js,
                     contributions.js, communities.js (learning communities: UTE study group and research
-                    group, Finx guild and AWS study group; setup and update samples)
+                    group, Finx guild and AWS study group; setup and update samples), templates.js (the
+                    artifact templates the New chat tabs show: the skills' report and quiz profiles)
 scripts/i18n/       vi.js (Vietnamese interface strings)
-scripts/features/   one IIFE per product area, e.g. home, chat + conversations, knowledge,
+scripts/features/   one IIFE per product area, e.g. flow (the step rail), home, chat + conversations, knowledge,
                     reader, preview, library, contribute, curation (Knowledge Studio),
                     governance, masterdata (classification), documents, sources + connections,
                     shares, people, settings, platform

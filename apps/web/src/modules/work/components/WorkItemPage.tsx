@@ -1,35 +1,58 @@
 "use client";
 
-import { Button, Drawer, Dropdown, Input, Label, ProgressBar, Separator, Spinner, TextField } from "@heroui/react";
-import { ChevronRight, CircleCheck, CircleDashed, Download, FileText, History, Lock, MoreHorizontal, Pencil, Search, Share2, Table, Trash2, TriangleAlert, Users } from "lucide-react";
+import { Button, Drawer, Dropdown, Input, Label, Separator, TextField } from "@heroui/react";
+import { ChevronRight, Download, FileText, History, Link as LinkIcon, Lock, MessageSquare, MoreHorizontal, Pencil, Search, Share2, Square, Table, Trash2, Users } from "lucide-react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useRef, useState, type Key, type MutableRefObject, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, useState, type Key, type MutableRefObject, type ReactNode } from "react";
 
 import { PageChrome } from "@/components/shell/page-chrome";
 import { Callout, EmptyState, ErrorState, FileIcon, IconButton, List, ListItem, PageHeader, SkeletonRows, Tip, toast } from "@/components/ui";
 import { workText } from "@/i18n/messages/work";
-import { ApiError, errorMessage, resourceId, type Schema } from "@/lib/api/client";
+import { ApiError, resourceId, type Schema } from "@/lib/api/client";
 import { relInline } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
+import { useOpened } from "@/lib/lazy";
 import { useWorkspace } from "@/lib/workspace";
+import { withoutMathMarks } from "@/modules/chat/math";
 import { useMemberNames } from "@/modules/knowledge/queries";
+import { useMyShare } from "@/modules/shares/queries";
 import { useSpace } from "@/modules/spaces";
 
-import { useStartWork, useWorkActions, type DownloadFormat, type WorkActions } from "../actions";
+import { useWorkActions, type DownloadFormat, type WorkActions } from "../actions";
 import { isSpaceStaff, kindMeta } from "../kinds";
-import { dropRecipe, loadRecipe, recipeOf, reviewSources, sourceLine, type Artifact } from "../model";
-import { useDocs, useOperation, useWorkItem } from "../queries";
+import { reviewSources, sourceLine, type Artifact } from "../model";
+import { useArtifactText, useDocs, useWorkItem } from "../queries";
+import { useStopWork } from "../useStopWork";
+import { reportUi, type ReportUi } from "../report/context";
+import { isReport, parseReport, ReportError } from "../report/model";
+import { ReportActions, ReportView } from "../report/ReportView";
 import { DraftActions, DraftView } from "./DraftView";
+import { FailedRun, FinishedRun, GeneratingRun } from "./GenerationFlow";
 import { GuideActions, GuideView } from "./GuideView";
+import { MathText } from "./MathText";
 import { SpaceTag, WorkStatusChip, WorkTile } from "./parts";
+import { QuizCanvas, type CanvasHold } from "./QuizCanvas";
 import { QuizActions, QuizView } from "./QuizView";
 import { EvidencePanel, ReviewActions, ReviewView } from "./ReviewView";
 
+/* The panel is a conversation, and sharing is asked for: their code loads on first use. */
+const AskPanel = dynamic(() => import("@/modules/chat/components/AskPanel").then((m) => m.AskPanel), { ssr: false });
+const ShareDialog = dynamic(() => import("@/modules/shares/components/ShareDialog").then((m) => m.ShareDialog), { ssr: false });
+const noop = () => {};
+
 type Space = Schema<"Space">;
 
-/** The one side panel a work page may have open (preview: one panel at a time). */
-export type WorkPanel = { kind: "cell"; option: string; criterion: string } | { kind: "rail"; tab: "sources" | "versions" };
+/** The one side panel a work page may have open (preview: one panel at a time); a report keeps its page state here too. */
+export type WorkPanel =
+  | { kind: "cell"; option: string; criterion: string }
+  | { kind: "rail"; tab: "sources" | "versions" }
+  /** Asking about a passage of a quiz: what is sent; `n` tells one ask from the next. */
+  | { kind: "ask"; text: string; n: number }
+  /** Going on in the conversation that made a quiz. */
+  | { kind: "chat"; n: number }
+  | ReportUi;
 
 /** What every kind's view gets. */
 export interface WorkViewProps {
@@ -40,7 +63,7 @@ export interface WorkViewProps {
   actions: WorkActions;
   /** Saves pending edits before an action that depends on them (draft autosave). */
   flush: MutableRefObject<() => Promise<void>>;
-  /** The open side panel: a review cell's evidence or the draft's citations/versions rail. */
+  /** The open side panel: a review cell's evidence, the draft's citations/versions rail or a quiz's Ask the assistant. */
   panel: WorkPanel | null;
   setPanel: (panel: WorkPanel | null) => void;
 }
@@ -110,46 +133,103 @@ export function WorkItemPage({ id }: { id: string }) {
 
 function WorkItem({ artifact: a, space, crumbs }: { artifact: Artifact; space: Space | null; crumbs: { label: string; href: string }[] }) {
   const { member } = useWorkspace();
-  const t = useMessages(workText).item;
+  const { item: t, quiz: q } = useMessages(workText);
   const actions = useWorkActions(a);
   const isOwner = !!a.owner && a.owner === member?.name;
   const meta = kindMeta(a.kind);
   const flush = useRef<() => Promise<void>>(async () => undefined);
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const [panel, setPanel] = useState<WorkPanel | null>(null);
-  /* First generation shows progress; a revision of existing work keeps its view (busy) like the preview. */
+  /** Where this page asks: one conversation while it is open, also when the panel is closed and opened again. */
+  const [askedIn, setAskedIn] = useState<string | null>(null);
+  const closePanel = useCallback(() => setPanel(null), []);
+  /* First generation reads as a chat turn; a revision of existing work keeps its view (busy) like the preview. */
   const generating = a.state === "GENERATING" && !a.revision;
+  /* A first generation watched to its end on this page: its run stays above the result, folded into one line, with
+     how long it took (server times). A later visit shows the result alone. */
+  const [watching, setWatching] = useState<string | null>(generating ? (a.createTime ?? "") : null);
+  const [took, setTook] = useState<number | null>(null);
+  // A stopped quiz gone on with here: watched from then (its last change), not from when it was first asked for.
+  if (watching === null && generating) setWatching(a.updateTime ?? "");
+  if (watching !== null && !generating) {
+    setWatching(null);
+    if (a.state === "ACTIVE") setTook(Math.max(0, Date.parse(a.updateTime ?? "") - Date.parse(watching)) || 0);
+  }
   const failed = a.state === "FAILED";
-  const layout = meta.layout === "wide" ? "page--wide work-page--wide" : meta.layout === "doc" ? "page--wide work-page--doc" : "work-page";
+  /* A quiz shows its questions as they are written, and what a stopped run left (its owner alone is sent them); a
+     question open in its form, or the pen still writing, keeps that view, also when the quiz is finished meanwhile. */
+  const [held, setHeld] = useState<CanvasHold>(null);
+  const canvas = a.kind === "QUIZ" && (held !== null || (!!a.quizDraft && (generating || failed)));
+  /* A draft whose text opens with the report header is a report (authoring contract §3): its own page, shown as soon
+     as its first revision is there — also while the assistant still writes, and with whatever a stopped run saved. */
+  const text = useArtifactText(a.kind === "DRAFT" ? a : undefined);
+  const report = a.kind === "DRAFT" && !!a.revision && isReport(text.data);
+  /* A header the page cannot read leaves the raw text to repair: Print view, the Download dialog and the Versions
+     panel need the report read, so the page keeps a draft's own actions and ⋯ its plain downloads until it is. */
+  const readable = useMemo(() => {
+    if (!report || text.data === undefined) return false;
+    try {
+      parseReport(text.data);
+      return true;
+    } catch (error) {
+      if (error instanceof ReportError) return false;
+      throw error;
+    }
+  }, [report, text.data]);
+  const layout = report ? "page--wide work-page--report" : meta.layout === "wide" ? "page--wide work-page--wide" : meta.layout === "doc" ? "page--wide work-page--doc" : "work-page";
+  /* Its owner can share it with a link once it is ready (a comparison can't be). */
+  const shareable = isOwner && a.state === "ACTIVE" && (a.kind === "QUIZ" || a.kind === "DRAFT" || a.kind === "STUDY_GUIDE");
+  const [sharing, setSharing] = useState(false);
+  const sharingOpened = useOpened(sharing);
 
   const view: WorkViewProps = { artifact: a, canEdit: isOwner, space, actions, flush, panel, setPanel };
   let kindActions: ReactNode = null;
-  if (!generating && !failed) {
+  if (readable) kindActions = <ReportActions {...view} />;
+  else if (report) kindActions = generating ? null : <DraftActions {...view} />;
+  // A quiz being written shows itself: what its page can do meanwhile is stop it.
+  else if (generating && a.kind === "QUIZ" && isOwner) kindActions = <StopWork artifact={a} />;
+  else if (!generating && !failed) {
     if (a.kind === "EVIDENCE_REVIEW") kindActions = <ReviewActions {...view} />;
     else if (a.kind === "DRAFT") kindActions = <DraftActions {...view} />;
     else if (a.kind === "STUDY_GUIDE") kindActions = <GuideActions {...view} />;
     else if (a.kind === "QUIZ") kindActions = <QuizActions {...view} />;
   }
   let body: ReactNode;
-  if (generating) body = <GeneratingState artifact={a} />;
-  else if (failed) body = <FailedState artifact={a} isOwner={isOwner} actions={actions} />;
+  if (canvas) body = <QuizCanvas artifact={a} onHold={setHeld} />;
+  else if (generating) body = <GeneratingRun artifact={a} />;
+  else if (report) body = <ReportView {...view} />;
+  else if (failed) body = <FailedRun artifact={a} isOwner={isOwner} actions={actions} />;
   else if (a.kind === "EVIDENCE_REVIEW") body = <ReviewView {...view} />;
   else if (a.kind === "DRAFT") body = <DraftView {...view} />;
   else if (a.kind === "STUDY_GUIDE") body = <GuideView {...view} />;
-  else if (a.kind === "QUIZ") body = <QuizView {...view} />;
+  else if (a.kind === "QUIZ") body = <QuizView {...view} fresh={took !== null} />;
   else body = <EmptyState icon={meta.icon} title={t.unknownTitle} description={t.unknownText({ kind: meta.label })} boxed />;
+  if (took !== null && !generating && !failed && !report && !canvas)
+    body = (
+      <>
+        <FinishedRun artifact={a} took={took} />
+        <div className="work-run__result is-fresh">{body}</div>
+      </>
+    );
 
-  /* Drafts open their own citations rail; the rest list the documents in a drawer. */
+  /* Drafts open their own citations rail; the rest (a report too) list the documents in a drawer. */
   const openSources = () => {
-    if (a.kind === "DRAFT" && !generating && !failed) setPanel(panel?.kind === "rail" && panel.tab === "sources" ? null : { kind: "rail", tab: "sources" });
+    if (a.kind === "DRAFT" && !report && !generating && !failed) setPanel(panel?.kind === "rail" && panel.tab === "sources" ? null : { kind: "rail", tab: "sources" });
     else setSourcesOpen(true);
   };
+  const openVersions = report
+    ? readable
+      ? () => setPanel({ ...reportUi(panel), view: "write", tab: "versions", drawer: "panel" })
+      : undefined
+    : a.kind === "DRAFT" && !generating && !failed
+      ? () => setPanel({ kind: "rail", tab: "versions" })
+      : undefined;
 
   return (
     <div className="split work-split">
       <div className="split__main">
         <WorkScroll>
-          <div className={`trang ${layout}`}>
+          <div className={`page ${layout}`}>
             <Header
               artifact={a}
               space={space}
@@ -158,7 +238,10 @@ function WorkItem({ artifact: a, space, crumbs }: { artifact: Artifact; space: S
               kindActions={kindActions}
               crumbs={crumbs}
               onSources={openSources}
-              onVersions={a.kind === "DRAFT" && !generating && !failed ? () => setPanel({ kind: "rail", tab: "versions" }) : undefined}
+              onVersions={openVersions}
+              // The link takes the saved content: what is still being typed is saved first.
+              onShare={shareable ? () => void flush.current().then(() => setSharing(true)) : undefined}
+              ownDownload={readable}
             />
             {body}
           </div>
@@ -166,8 +249,35 @@ function WorkItem({ artifact: a, space, crumbs }: { artifact: Artifact; space: S
       </div>
       {/* The review's evidence sits beside the page, non-modal, so the work stays usable while it's open. */}
       {a.kind === "EVIDENCE_REVIEW" && panel?.kind === "cell" && !generating ? <EvidencePanel {...view} at={panel} /> : null}
+      {a.kind === "QUIZ" && panel?.kind === "ask" ? (
+        <AskPanel ask={panel} docs={a.sourceItems ?? []} space={a.space} conversation={askedIn} onConversation={setAskedIn} onClose={closePanel} />
+      ) : null}
+      {a.kind === "QUIZ" && panel?.kind === "chat" && a.conversation ? (
+        <AskPanel
+          key="chat"
+          going={{ title: q.keepChatting, hint: q.keepChattingHint }}
+          ask={{ text: "", n: panel.n }}
+          docs={[]}
+          conversation={resourceId(a.conversation)}
+          onConversation={noop}
+          onClose={closePanel}
+        />
+      ) : null}
       <SourcesDrawer artifact={a} isOpen={sourcesOpen} onClose={() => setSourcesOpen(false)} />
+      {shareable && a.name && sharingOpened ? <ShareDialog target={a.name} title={withoutMathMarks(a.displayName ?? t.workFallback)} isOpen={sharing} onClose={() => setSharing(false)} /> : null}
     </div>
+  );
+}
+
+/** Stops the run that makes this work; what it wrote stays. */
+function StopWork({ artifact }: { artifact: Artifact }) {
+  const t = useMessages(workText).run;
+  const { stop, stopping } = useStopWork(artifact);
+  return (
+    <Button size="sm" variant="secondary" isDisabled={!stop} isPending={stopping} onPress={() => stop?.()}>
+      <Square className="i" aria-hidden />
+      {t.stop}
+    </Button>
   );
 }
 
@@ -182,6 +292,8 @@ function Header({
   crumbs,
   onSources,
   onVersions,
+  onShare,
+  ownDownload,
 }: {
   artifact: Artifact;
   space: Space | null;
@@ -191,6 +303,9 @@ function Header({
   crumbs: { label: string; href: string }[];
   onSources: () => void;
   onVersions?: () => void;
+  onShare?: () => void;
+  /** The kind's own actions hold its download (a report's dialog): ⋯ doesn't repeat it. */
+  ownDownload?: boolean;
 }) {
   const t = useMessages(workText).item;
   const [renaming, setRenaming] = useState(false);
@@ -231,6 +346,14 @@ function Header({
         {shared ? t.sharedWithSpace : t.onlyYou}
       </span>,
     );
+  /* Made in a conversation: that is where it is changed by saying so (a conversation is its owner's alone). */
+  if (isOwner && a.conversation)
+    meta.push(
+      <Link key="chat" className="work-meta__chat" href={`/chat/${resourceId(a.conversation)}`}>
+        <MessageSquare className="i i-sm" aria-hidden />
+        <span>{t.openConversation}</span>
+      </Link>,
+    );
 
   const heading = renaming ? (
     <div className="work-rename">
@@ -262,18 +385,21 @@ function Header({
           setRenaming(true);
         }}
       >
-        {a.displayName}
+        <MathText text={a.displayName ?? ""} />
         <Pencil className="i work-title__pen" aria-hidden />
       </button>
     </Tip>
   ) : (
-    <span translate="no">{a.displayName}</span>
+    <span translate="no">
+      <MathText text={a.displayName ?? ""} />
+    </span>
   );
 
   return (
     <PageHeader
-      title={a.displayName ?? t.workFallback}
+      title={withoutMathMarks(a.displayName ?? t.workFallback)}
       heading={heading}
+      peek={a.displayName?.includes("$") ? <MathText text={a.displayName} /> : undefined}
       lead={<WorkTile kind={a.kind} />}
       chips={renaming ? null : <WorkStatusChip artifact={a} staffQuiz={isSpaceStaff(space)} />}
       meta={
@@ -292,7 +418,7 @@ function Header({
         kindActions || !busy ? (
           <>
             {kindActions}
-            {busy ? null : <MoreMenu artifact={a} space={space} isOwner={isOwner} actions={actions} onVersions={onVersions} />}
+            {busy ? null : <MoreMenu artifact={a} space={space} isOwner={isOwner} actions={actions} onVersions={onVersions} onShare={onShare} ownDownload={ownDownload} />}
           </>
         ) : null
       }
@@ -302,25 +428,46 @@ function Header({
 }
 
 /** ⋯ (preview `moreItems`): the kind's own entries, downloads, sharing, then Delete. */
-function MoreMenu({ artifact: a, space, isOwner, actions, onVersions }: { artifact: Artifact; space: Space | null; isOwner: boolean; actions: WorkActions; onVersions?: () => void }) {
+function MoreMenu({
+  artifact: a,
+  space,
+  isOwner,
+  actions,
+  onVersions,
+  onShare,
+  ownDownload,
+}: {
+  artifact: Artifact;
+  space: Space | null;
+  isOwner: boolean;
+  actions: WorkActions;
+  onVersions?: () => void;
+  /** Opens the Share dialog; set when the caller may share it with a link. */
+  onShare?: () => void;
+  ownDownload?: boolean;
+}) {
   const t = useMessages(workText).item;
   const failed = a.state === "FAILED";
   /* A staff quiz publishes through its own action; a draft is shared by sending it for review. */
   const ownFlow = (a.kind === "QUIZ" && isSpaceStaff(space)) || a.kind === "DRAFT";
   const canShare = isOwner && !failed && !!space && !ownFlow;
-  const canDownload = !failed && a.kind !== "STUDY_GUIDE";
-  const items: { id: string; label: string; icon: typeof Trash2 }[] = [];
+  const canDownload = !failed && a.kind !== "STUDY_GUIDE" && !ownDownload;
+  const link = useMyShare(a.name ?? "", { enabled: !!onShare }).share;
+  const items: { id: string; label: string; icon: typeof Trash2; meta?: string }[] = [];
   if (onVersions) items.push({ id: "versions", label: t.versionHistory, icon: History });
   if (canDownload) {
     items.push({ id: "dl:word", label: t.downloadWord, icon: FileText }, { id: "dl:pdf", label: t.downloadPdf, icon: Download });
     if (a.kind === "EVIDENCE_REVIEW") items.push({ id: "dl:csv", label: t.downloadCsv, icon: Table });
   }
+  // A link that shows it to anyone, or to people invited by email; the space is asked for apart.
+  if (onShare) items.push({ id: "link", label: t.shareLink, icon: LinkIcon, meta: link ? t.sharedLink : undefined });
   if (canShare) items.push(a.audience === "SPACE" ? { id: "private", label: t.makePrivate, icon: Lock } : { id: "share", label: t.shareTo({ space: space.displayName }), icon: Share2 });
   if (!items.length && !isOwner) return null;
   const onAction = (key: Key) => {
     const k = String(key);
     if (k === "versions") onVersions?.();
     else if (k.startsWith("dl:")) void actions.download(k.slice(3) as DownloadFormat);
+    else if (k === "link") onShare?.();
     else if (k === "share") void actions.setAudience("SPACE", t.sharedTo({ space: space?.displayName }));
     else if (k === "private") void actions.setAudience("PRIVATE", t.nowPrivate);
     else if (k === "delete") void actions.remove();
@@ -333,7 +480,8 @@ function MoreMenu({ artifact: a, space, isOwner, actions, onVersions }: { artifa
           {items.map((it) => (
             <Dropdown.Item key={it.id} id={it.id} textValue={it.label}>
               <it.icon className="i" aria-hidden />
-              <Label>{it.label}</Label>
+              <Label className={it.meta ? "grow" : undefined}>{it.label}</Label>
+              {it.meta ? <span className="menu-item__meta">{it.meta}</span> : null}
             </Dropdown.Item>
           ))}
           {isOwner && items.length ? <Separator /> : null}
@@ -346,105 +494,6 @@ function MoreMenu({ artifact: a, space, isOwner, actions, onVersions }: { artifa
         </Dropdown.Menu>
       </Dropdown.Popover>
     </Dropdown>
-  );
-}
-
-/* ═══════════════ Generating / failed ═══════════════ */
-
-function GeneratingState({ artifact: a }: { artifact: Artifact }) {
-  const t = useMessages(workText).generating;
-  const recipe = a.name ? loadRecipe(a.name) : null;
-  const op = useOperation(recipe?.operation);
-  const docs = useDocs(a.sourceItems ?? []);
-  const pct = Number(op.data?.metadata?.progressPercent ?? 0) || 0;
-  const step = pct >= 67 ? 2 : pct >= 34 ? 1 : 0;
-  const n = (a.sourceItems?.length ?? 0) + (a.hiddenSourceCount ?? 0);
-  const steps = [t.reading(n), t.drafting({ noun: kindMeta(a.kind).noun }), t.checking];
-  const shown = (a.sourceItems ?? []).map((s) => docs.byName.get(s)).filter((d) => !!d);
-  return (
-    <div className="card card--lg work-gen" role="status" aria-live="polite">
-      <div>
-        <div className="t-heading">{t.title}</div>
-        <div className="t-sm muted mt-4">{t.text}</div>
-      </div>
-      <ProgressBar aria-label={t.progress} value={Math.max(8, Math.round(((step + 0.6) / steps.length) * 100))}>
-        <ProgressBar.Track>
-          <ProgressBar.Fill />
-        </ProgressBar.Track>
-      </ProgressBar>
-      <ol className="work-gen__steps">
-        {steps.map((s, i) => (
-          <li key={s} className={`work-gen__step ${i < step ? "is-done" : i === step ? "is-current" : ""}`}>
-            {i < step ? <CircleCheck className="i" aria-hidden /> : i === step ? <Spinner size="sm" /> : <CircleDashed className="i" aria-hidden />}
-            <span>{s}</span>
-          </li>
-        ))}
-      </ol>
-      {shown.length ? (
-        <div className="work-gen__docs">
-          {shown.slice(0, 6).map((d) => (
-            <span key={d.name} className="work-doc-pill">
-              <FileIcon mime={d.document?.mimeType} name={d.document?.fileName} size="sm" />
-              <span className="truncate" translate="no">
-                {d.displayName}
-              </span>
-            </span>
-          ))}
-          {shown.length > 6 ? <span className="work-doc-pill">+{shown.length - 6}</span> : null}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-/** Honest failure: the assistant couldn't generate it (the reason from the operation when known). */
-function FailedState({ artifact: a, isOwner, actions }: { artifact: Artifact; isOwner: boolean; actions: WorkActions }) {
-  const t = useMessages(workText).failed;
-  const router = useRouter();
-  const startWork = useStartWork();
-  const recipe = a.name ? loadRecipe(a.name) : null;
-  const op = useOperation(recipe?.operation);
-  const [busy, setBusy] = useState(false);
-  const reason = op.data?.error?.message;
-  const retry = async () => {
-    setBusy(true);
-    try {
-      const next = recipeOf(a);
-      await startWork({ ...next, operation: undefined }, { replace: true });
-      await actions.discard();
-    } catch (e) {
-      toast(errorMessage(e), { tone: "danger" });
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <div className="work-gen card card--lg" role="alert">
-      <Callout
-        tone="danger"
-        icon={TriangleAlert}
-        title={t.title}
-        description={reason || t.text}
-      />
-      {isOwner ? (
-        <div className="row gap-8 wrap">
-          <Button variant="primary" onPress={() => void retry()} isPending={busy}>
-            {t.retry}
-          </Button>
-          <Button
-            variant="ghost"
-            onPress={() => {
-              void actions.discard().then(() => {
-                if (a.name) dropRecipe(a.name);
-                router.push("/work");
-              });
-            }}
-          >
-            {t.discard}
-          </Button>
-        </div>
-      ) : null}
-    </div>
   );
 }
 

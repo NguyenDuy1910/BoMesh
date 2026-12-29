@@ -1,144 +1,133 @@
 "use client";
 
-import { Users } from "lucide-react";
+import { Button } from "@heroui/react";
+import clsx from "clsx";
+import { Plus, Sparkles } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
-import { ClearFilters, EmptyState, ErrorState, FilterButton, List, NoMatches, Page, PageHeader, Pager, SearchInput, SectionTabs, SkeletonRows } from "@/components/ui";
+import { startNewChat } from "@/components/shell/newChat";
+import { ErrorState, NoMatches, Page, PageHeader, Pager, SearchInput, Section } from "@/components/ui";
+import { samplesText } from "@/i18n/messages/samples";
 import { workText } from "@/i18n/messages/work";
-import { resourceId } from "@/lib/api/client";
+import { useAppear } from "@/lib/appear";
 import { SEARCH_PAUSE_MS, useDebounced } from "@/lib/debounce";
-import { plural } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
-import { useMemberNames } from "@/modules/knowledge/queries";
-import { useSpaces } from "@/modules/spaces";
+import { MyFileButton, SampleEmpty } from "@/modules/samples";
 
-import { isSpaceStaff, kindMeta, WORK_KINDS, workflowsFor } from "../kinds";
-import type { Artifact } from "../model";
+import { groupWork } from "../list";
 import { useWorkCount, useWorkList, WORK_PAGE } from "../queries";
-import { FirstRun, NewWorkMenu } from "./WorkFlows";
-import { WorkItemRow } from "./WorkItemRow";
+import { useStandings } from "../standings";
+import { WorkGrid, WorkGridSkeleton } from "./WorkGrid";
+import { FailedWork, GoOn } from "./WorkSections";
 
-/** List tools (search, filters) appear from this many items, or while one is in use (preview `needsTools`). */
-const TOOLS_MIN = 7;
-
-/** `/work` — my AI-made work (preview `P.work`): Mine · Shared with me are views of one list. A visitor has none (nothing is
- *  read): the first run, each workflow asking them to sign in first. */
+/**
+ * `/work` — my AI-made work (preview `P.work`; contract §E, §G): one header row — the title, then search and *Create
+ * new*, which opens New chat (where work is made) — then what to go on with first: quizzes I am in the middle of
+ * (*Keep going* on each, not while searching or on a later page). The rest are cards, newest first, by what they are: In
+ * progress (being generated: the live step and Stop), Practice and mock exams, Reports, Other, Shared with me; one group
+ * alone has no heading. My quizzes of one title are one card, the others in its menu. What couldn't be made is one folded
+ * line at the end. Search shows once there is work and matches titles. With no work yet (a visitor has none: nothing of
+ * theirs is read) a finished quiz and report stand in for them (`SampleEmpty`).
+ */
 export function WorkListPage() {
   const m = useMessages();
   const t = useMessages(workText).list;
+  const empty = useMessages(samplesText).empty;
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const { settings, hasModule, visitor } = useWorkspace();
-  const spacesQuery = useSpaces();
-  const spaces = useMemo(() => spacesQuery.data ?? [], [spacesQuery.data]);
-  const flows = workflowsFor(settings, null, { mySpaces: spaces.filter((s) => s.callerRole), spacesOn: hasModule("spaces") });
-  // Space workflows (quiz, review) depend on my spaces: until they load, "New" would flash as the lone Draft button.
-  const flowsReady = !hasModule("spaces") || !spacesQuery.isPending;
+  const { visitor, member } = useWorkspace();
 
   /** Typed text lives in state (the URL only mirrors it): binding the input to the URL dropped keystrokes. */
   const [q, setQ] = useState(() => params.get("q") ?? "");
-  const kind = params.get("kind") ?? "";
-  const space = params.get("space") ?? "";
-  const setParam = (patch: Record<string, string>) => {
+  const search = (v: string) => {
+    setQ(v);
     const next = new URLSearchParams(params);
-    for (const [k, v] of Object.entries(patch)) {
-      if (v) next.set(k, v);
-      else next.delete(k);
-    }
+    if (v) next.set("q", v);
+    else next.delete("q");
     const s = next.toString();
     router.replace(s ? `${pathname}?${s}` : pathname, { scroll: false });
   };
 
-  const mineCount = useWorkCount("mine");
-  const sharedCount = useWorkCount("shared");
-  /* "Shared with me" only earns a tab once something has been shared. */
-  const showTabs = !!sharedCount.data || params.get("tab") === "shared";
-  const tab = showTabs && params.get("tab") === "shared" ? "shared" : "mine";
-  const tabCount = (tab === "mine" ? mineCount : sharedCount).data ?? 0;
+  const total = useWorkCount();
   /* Newest first: the order people come back to work in. Search matches titles on the server. */
-  const list = useWorkList({ tab, kind, space, q: useDebounced(q.trim(), SEARCH_PAUSE_MS) });
-  const rows = list.data?.artifacts ?? [];
-  const spaceOf = (a: Artifact) => (a.space ? spaces.find((s) => s.name === a.space) : undefined);
-  const owners = useMemberNames(tab === "shared" ? rows.map((a) => a.owner) : []);
+  const list = useWorkList(useDebounced(q.trim(), SEARCH_PAUSE_MS));
+  const rows = useMemo(() => list.data?.artifacts ?? [], [list.data]);
+  const standings = useStandings(rows);
+  const resuming = list.page === 1 && !q.trim();
+  const groups = useMemo(() => {
+    const taking = new Set(resuming ? [...standings].flatMap(([name, s]) => (s.standing?.taking ? [name] : [])) : []);
+    return groupWork(rows, member?.name ?? "", taking);
+  }, [rows, member?.name, standings, resuming]);
+  const sections = [
+    { id: "work-active", title: t.inProgress, cards: groups.active },
+    { id: "work-quizzes", title: t.quizzes, cards: groups.quizzes, headed: true },
+    { id: "work-reports", title: t.reports, cards: groups.reports, headed: true },
+    { id: "work-other", title: t.other, cards: groups.other },
+    { id: "work-shared", title: t.shared, cards: groups.shared },
+  ].filter((s) => s.cards.length);
 
-  const kindOpts = Object.keys(WORK_KINDS).map((k) => ({ value: k, label: kindMeta(k).label }));
-  const spaceOpts = spaces.filter((s) => s.callerRole).map((s) => ({ value: resourceId(s.name), label: s.displayName ?? resourceId(s.name) }));
-  const filtering = !!(q || kind || space);
-  const tools = tabCount >= TOOLS_MIN || filtering;
-  const search = (v: string) => {
-    setQ(v);
-    setParam({ q: v });
-  };
-  const clear = () => {
-    setQ("");
-    setParam({ q: "", kind: "", space: "" });
-  };
+  /* The old Mine · Shared tabs: a `?tab=shared` link lands on the Shared section, then the parameter goes. */
+  const toShared = useRef(params.get("tab") === "shared");
+  useEffect(() => {
+    if (!params.has("tab")) return;
+    const next = new URLSearchParams(params);
+    next.delete("tab");
+    const s = next.toString();
+    router.replace(s ? `${pathname}?${s}` : pathname, { scroll: false });
+    // The URL is rewritten once, on arrival.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (!toShared.current || !groups.shared.length) return;
+    toShared.current = false;
+    document.getElementById("work-shared")?.scrollIntoView({ block: "start" });
+  }, [groups.shared.length]);
 
-  const toolbar = tools ? (
-    <div className="toolbar">
-      <SearchInput value={q} onChange={search} placeholder={t.search} label={t.search} />
-      {kindOpts.length > 1 ? <FilterButton label={t.type} options={kindOpts} value={kind} onChange={(v) => setParam({ kind: v })} /> : null}
-      {spaceOpts.length > 1 && hasModule("spaces") ? <FilterButton label={t.space} options={spaceOpts} value={space} onChange={(v) => setParam({ space: v })} /> : null}
-      <ClearFilters isActive={!!(kind || space)} onClear={() => setParam({ kind: "", space: "" })} />
-      {/* The tab (or the list itself) already shows how many there are; a count only helps while filtering. */}
-      {filtering ? <span className="toolbar__end t-sm muted num">{plural(list.total ?? rows.length, "item")}</span> : null}
-    </div>
-  ) : null;
+  // Search holds its place while the count loads (nothing in the top row moves when it lands); with no work it goes.
+  const hasWork = !visitor && (total.isPending || !!total.data || !!q);
+  const actions = (
+    <>
+      {hasWork ? <SearchInput value={q} onChange={search} placeholder={t.search} label={t.search} className="work-search" /> : null}
+      <Button variant={hasWork ? "primary" : "secondary"} onPress={() => startNewChat((href) => router.push(href))}>
+        <Plus className="i" aria-hidden />
+        {t.create}
+      </Button>
+    </>
+  );
 
+  /** The cards read after the first paint fade in where their skeletons were. */
+  const appear = useAppear(!visitor && (list.isPending || total.isPending));
   let body: React.ReactNode;
-  if (visitor) body = <FirstRun flows={flows} />;
-  else if (list.isPending || (tab === "mine" ? mineCount : sharedCount).isPending || (!tabCount && !flowsReady)) body = <SkeletonRows rows={5} />;
+  const first = visitor || (!list.isPending && !total.isPending && !list.isError && !total.data && !rows.length);
+  if (first)
+    body = <SampleEmpty className={appear} icon={Sparkles} title={empty.work.title} description={empty.work.desc} kinds={["QUIZ", "REPORT"]} action={<MyFileButton label={empty.work.action} />} />;
+  else if (list.isPending || total.isPending) body = <WorkGridSkeleton />;
   else if (list.isError) body = <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
-  else if (!tabCount && !rows.length)
-    body =
-      tab === "mine" ? (
-        <FirstRun flows={flows} />
-      ) : (
-        <EmptyState icon={Users} title={t.sharedEmptyTitle} description={t.sharedEmptyDescription} boxed />
-      );
+  else if (!rows.length) body = <NoMatches what={t.noMatchesWhat} onClear={() => search("")} />;
   else
     body = (
       <>
-        {toolbar}
-        {rows.length ? (
-          <List className="work-list">
-            {rows.map((a) => {
-              const sp = spaceOf(a);
-              return (
-                <WorkItemRow
-                  key={a.name}
-                  artifact={a}
-                  spaceName={sp?.displayName}
-                  ownerName={tab === "shared" ? owners.get(a.owner ?? "") || undefined : undefined}
-                  staffQuiz={isSpaceStaff(sp)}
-                />
-              );
-            })}
-          </List>
-        ) : (
-          <NoMatches what={t.noMatchesWhat} onClear={clear} />
-        )}
+        <div className={clsx("work-sections", appear)}>
+          {groups.going.length ? <GoOn artifacts={groups.going} standings={standings} more={groups.more} /> : null}
+          {sections.length > 1 || groups.going.length
+            ? sections.map((s) => (
+                <Section key={s.id} title={s.title} id={s.id}>
+                  <WorkGrid artifacts={s.cards} headed={s.headed} more={groups.more} />
+                </Section>
+              ))
+            : sections.map((s) => <WorkGrid key={s.id} artifacts={s.cards} more={groups.more} />)}
+          {groups.failed.length ? <FailedWork artifacts={groups.failed} /> : null}
+        </div>
         {list.page > 1 || list.hasNext ? <Pager page={list.page} pageSize={WORK_PAGE} total={list.total} hasNext={list.hasNext} onPageChange={list.setPage} /> : null}
       </>
     );
 
   return (
     <Page width="wide">
-      <PageHeader title={m.nav.work} actions={flowsReady && flows.length ? <NewWorkMenu flows={flows} /> : null}>
-        {showTabs ? (
-          <SectionTabs
-            items={[
-              { id: "mine", label: t.mine, count: mineCount.data || null },
-              { id: "shared", label: t.shared, count: sharedCount.data || null },
-            ]}
-            active={tab}
-            base="/work"
-          />
-        ) : null}
-      </PageHeader>
+      <PageHeader title={m.nav.work} actions={actions} />
       {body}
     </Page>
   );

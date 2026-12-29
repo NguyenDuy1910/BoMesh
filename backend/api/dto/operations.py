@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from typing import Any
+from uuid import UUID
 
 from sqlalchemy.sql import Subquery
 
@@ -18,8 +19,9 @@ from api.aip.messages import ProtoMessage, Timestamp, format_timestamp
 from api.aip.ordering import OrderSchema
 from bomesh.db.models import Operation
 from bomesh.errors import InvalidArgument
+from bomesh.services.kernel.operations import OperationStep, operation_name
 from bomesh.services.operations.health import ComponentRecord, IncidentRecord
-from bomesh.services.operations.operations import ExportResult, OperationView
+from bomesh.services.operations.operations import ExportResult, OperationView, OperationWatchEvent
 
 #: ``@type`` prefix of the messages inside ``Operation.metadata`` and ``.response``.
 TYPE_URL_PREFIX = "type.googleapis.com/bomesh.v1."
@@ -42,6 +44,32 @@ class ListOperationsResponse(ProtoMessage):
 
 class CancelOperationRequest(ProtoMessage):
     """Empty body; the operation is named by the path."""
+
+
+class OperationStepCount(ProtoMessage):
+    """Progress inside one step: questions written, questions solved, cells filled."""
+
+    done: int
+    total: int
+
+
+class OperationStepMessage(ProtoMessage):
+    """``OperationStep`` of WatchOperation: one thing the operation's work did (output only)."""
+
+    name: str
+    kind: str
+    state: str
+    subject: str | None = None
+    count: OperationStepCount | None = None
+    items: list[str] | None = None
+    start_time: Timestamp
+    end_time: Timestamp | None = None
+
+
+class OperationProgressEvent(ProtoMessage):
+    """Data of ``operation.progress``."""
+
+    progress_percent: int
 
 
 class ComponentMessage(ProtoMessage):
@@ -96,6 +124,35 @@ def operation_message(view: OperationView) -> OperationMessage:
         error=operation.error,
         response=_response(view),
     )
+
+
+def operation_step_message(operation_id: UUID, step: OperationStep) -> OperationStepMessage:
+    """The ``OperationStep`` message of a recorded step, named under its operation."""
+    return OperationStepMessage(
+        name=f"{operation_name(operation_id)}/steps/{step.id}",
+        kind=step.kind,
+        state=step.state,
+        subject=step.subject,
+        count=OperationStepCount(done=step.count.done, total=step.count.total) if step.count else None,
+        items=list(step.items) or None,
+        start_time=step.start_time,
+        end_time=step.end_time,
+    )
+
+
+def operation_event_frame(sequence: int, operation_id: UUID, event: OperationWatchEvent) -> str:
+    """One Server-Sent Event of WatchOperation: ``id`` is its sequence on the connection,
+    ``event`` is ``operation.step`` / ``operation.progress`` / ``operation.done``."""
+    if event.type == "step":
+        assert event.step is not None
+        data: ProtoMessage = operation_step_message(operation_id, event.step)
+    elif event.type == "progress":
+        assert event.percent is not None
+        data = OperationProgressEvent(progress_percent=event.percent)
+    else:
+        assert event.operation is not None
+        data = operation_message(event.operation)
+    return f"id: {sequence}\nevent: operation.{event.type}\ndata: {data.model_dump_json()}\n\n"
 
 
 def _metadata(operation: Operation, type_name: str) -> dict[str, Any]:
@@ -231,8 +288,13 @@ __all__ = [
     "ListIncidentsResponse",
     "ListOperationsResponse",
     "OperationMessage",
+    "OperationProgressEvent",
+    "OperationStepCount",
+    "OperationStepMessage",
     "component_message",
     "incident_message",
+    "operation_event_frame",
     "operation_message",
+    "operation_step_message",
     "register_response_message",
 ]

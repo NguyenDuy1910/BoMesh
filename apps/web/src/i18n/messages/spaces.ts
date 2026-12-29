@@ -88,6 +88,9 @@ const vi = {
     noMatchWhat: "cộng đồng",
     yours: "Của bạn",
     discover: "Khám phá",
+    noneTitle: "Chưa có cộng đồng nào để tham gia",
+    noneDesc: "Cộng đồng là nơi một lớp hoặc một nhóm dùng chung tài liệu và làm việc cùng nhau. Khi có cộng đồng mở cho bạn, bạn sẽ thấy ở đây.",
+    newChat: "Trò chuyện mới",
     emptyMineTitle: "Bạn chưa tham gia cộng đồng nào",
     emptyMineByTypes: ({ types }: { types: string }) => `Cộng đồng tập hợp mọi người, tài liệu và công việc theo ${types}.`,
     emptyMineDesc: "Cộng đồng gom con người, tài liệu và công việc về một nơi.",
@@ -159,10 +162,9 @@ const vi = {
 
   overview: {
     canRequest: "Những gì bạn có thể yêu cầu",
-    getStarted: "Bắt đầu",
     locked: "Đã khóa",
     setupTitle: "Thêm tài liệu học tập để bắt đầu",
-    setupDesc: "Thành viên có thể hỏi về chúng và dùng trong quy trình.",
+    setupDesc: "Thành viên có thể hỏi về chúng và dùng chúng trong Trò chuyện mới.",
     unpinned: "Đã bỏ ghim",
     announcementDeleted: "Đã xóa thông báo",
     noAnnouncements: "Chưa có thông báo",
@@ -246,7 +248,9 @@ const vi = {
     removeFromSpace: "Gỡ khỏi cộng đồng này",
     /** What “Không có … phù hợp” names. */
     noMatchWhat: "tài liệu",
-    useInWorkflow: "Dùng trong quy trình",
+    /** The selection's menu: New chat's jobs started with the selected documents. */
+    useInNewChat: "Dùng trong Trò chuyện mới",
+    askAboutThese: "Hỏi về các tài liệu này",
     startWithSelected: "Bắt đầu với các tài liệu đã chọn",
     noDocuments: "Chưa có tài liệu",
     noDocumentsDesc: "Gửi slide, tài liệu đọc hoặc báo cáo. Tài liệu được công bố sau khi duyệt.",
@@ -358,11 +362,8 @@ const vi = {
   },
 
   work: {
-    new: "Mới",
-    more: "Thêm",
     emptyTitle: "Chưa có công việc",
-    emptyStaff:
-      "Những gì bạn tạo từ tài liệu của cộng đồng sẽ xuất hiện ở đây. Bản nháp ở chế độ riêng tư cho đến khi bạn chia sẻ hoặc gửi duyệt.",
+    emptyStaff: "Những gì bạn tạo cho cộng đồng này sẽ hiện ở đây. Bài kiểm tra là bản nháp cho đến khi bạn công bố.",
     emptyMember: "Nội dung bạn tạo và công việc nhóm chia sẻ sẽ hiển thị tại đây.",
   },
 };
@@ -441,6 +442,9 @@ export const spacesText = defineMessages(vi, {
     noMatchWhat: "spaces",
     yours: "Yours",
     discover: "Discover",
+    noneTitle: "No space to join yet",
+    noneDesc: "A space is where a class or a group shares documents and works together. When one opens to you, it shows up here.",
+    newChat: "New chat",
     emptyMineTitle: "You’re not in any spaces yet",
     emptyMineByTypes: ({ types }) => `Spaces bring people, materials and work together by ${types}.`,
     emptyMineDesc: "Spaces bring people, materials and work together in one place.",
@@ -505,10 +509,9 @@ export const spacesText = defineMessages(vi, {
 
   overview: {
     canRequest: "What you can request",
-    getStarted: "Get started",
     locked: "Locked",
     setupTitle: "Add materials to get started",
-    setupDesc: "Members can ask about them and use them in workflows.",
+    setupDesc: "Members can ask about them and use them in New chat.",
     unpinned: "Unpinned",
     announcementDeleted: "Announcement deleted",
     noAnnouncements: "No announcements yet",
@@ -586,7 +589,8 @@ export const spacesText = defineMessages(vi, {
     linkedFromOther: "Linked from other collections",
     removeFromSpace: "Remove from this space",
     noMatchWhat: "documents",
-    useInWorkflow: "Use in a workflow",
+    useInNewChat: "Use in New chat",
+    askAboutThese: "Ask about these",
     startWithSelected: "Start with the selected documents",
     noDocuments: "No documents yet",
     noDocumentsDesc: "Contribute slides, readings or reports. They’re published after review.",
@@ -686,10 +690,8 @@ export const spacesText = defineMessages(vi, {
   },
 
   work: {
-    new: "New",
-    more: "More",
     emptyTitle: "No work here yet",
-    emptyStaff: "What you make from this space’s materials shows up here. Drafts stay private until you share or send them for review.",
+    emptyStaff: "What you make for this space shows up here. A quiz stays a draft until you publish it.",
     emptyMember: "What you make, and work the team shares, shows up here.",
   },
 });

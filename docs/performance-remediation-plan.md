@@ -362,3 +362,48 @@ Remaining:
 - GetMemberHome is still the heaviest read (39 statements, p95 0.6 s sequential, 1.9 s
   under load); ListItems/SearchItems keep 16–17 statements (7 authentication and
   authorization, flat in page size).
+
+## Page-load reads (2026-12)
+
+The reads that gate first content: Browse's four `ListConcepts` (`pageSize=1000`) and
+its `SearchItems`, and New chat's `GetMemberHome`. Measured on the dev database (UTE,
+20k documents, 3.5k visible to `hcmute.member`) over HTTP, median of 15 sequential calls
+(three alternating rounds, old and new code side by side); statements counted in-process.
+Responses are byte-identical before and after (signed cover URLs aside).
+
+| | Before | After |
+| --- | ---: | ---: |
+| ListConcepts `domain` (176 concepts) | 139–147 ms, 17 stmts | 107–142 ms, 16 stmts |
+| ListConcepts `audience` (8 concepts) | 104–106 ms | 70–75 ms |
+| ListConcepts × 4 in parallel (wall) | 174–200 ms | 135–150 ms |
+| SearchItems, Browse request (12 facets) | 384–482 ms, 28 stmts, facets 290–400 ms | 179–187 ms, 23 stmts, facets ≈ 95–130 ms |
+| ListConcepts × 4 + SearchItems in parallel (wall) | 458–525 ms | 253–291 ms |
+| GetMemberHome | 240–256 ms, 39 stmts | 192–203 ms, 39 stmts |
+
+Every remaining heavy statement is one pass of the visibility rule over the
+workspace's documents (≈ 12–20 ms here); the fixes remove passes and bad plans:
+
+- **ListConcepts**: `documentCount` and `inReviewCount` come from one aggregate joined to
+  the page (`count(DISTINCT …) FILTER` per state) over the scheme's own assignments
+  (`item_concepts.scheme_id`), instead of a workspace-wide aggregate plus a second one
+  for SUGGESTED.
+- **SearchItems facets**: concept, collection, space, uncertainty and assessment-flag
+  facets are one statement, a `UNION ALL` branch each ranked in its own order; concept
+  facets over the same documents and state share their counts. When several branches
+  count over the request's filter, its documents are a `MATERIALIZED` CTE, so the rule
+  is evaluated once (nothing is read back into the application). The collection facet
+  counts per ancestor before joining collections (joining them to the uncounted walk
+  became a nested loop). The grouped value facets keep their own statement.
+- **GetMemberHome**: recently published orders by the current revision's time through a
+  primary-key probe per visible document; walking revisions newest first made the
+  planner rescan every visible document per revision (≈ 500k join-filter rows, 38 → 12 ms).
+- **`ItemVisibility.clause()`** is built once per instance (≈ 1.5 ms of CPU each; Home
+  asked for it 12 times per request).
+
+`test_query_budgets.py` guards the batched facets ("SearchItems browse facets") and the
+single ListConcepts count statement.
+
+Remaining, behind a contract decision (`NEW_CHAT.md` "Open decision"): of
+GetMemberHome's ≈ 120 ms of statements, about 85 ms (≈ 25 of 39 statements: root
+collections with document counts ≈ 31 ms, featured concepts ≈ 35 ms, recently
+published, recommended, contributions) compose sections the web no longer reads.

@@ -4,14 +4,15 @@ import { Button } from "@heroui/react";
 import { AlertCircle, ArrowUpRight, CheckCircle2, ChevronDown, ChevronUp, Cpu, FileText, Layers, RefreshCw, Search, Server, Sparkles } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
-import { Callout, DataTable, Disclosure, EmptyState, ErrorState, ItemIcon, LinkButton, List, ListItem, Page, PageHeader, PreviewChip, Section, SkeletonRows, StatusChip, toast } from "@/components/ui";
+import { AdminHeader } from "@/components/admin";
+import { Callout, DataTable, Disclosure, EmptyState, ErrorState, ItemIcon, LinkButton, List, ListItem, Page, Section, SkeletonRows, StatusChip, toast } from "@/components/ui";
 import { platformText } from "@/i18n/messages/platform";
 import { platformOpsText } from "@/i18n/messages/platform-ops";
 import { fmtDate, rel, relInline } from "@/lib/format";
-import { serverText, useMessages } from "@/lib/i18n";
+import { useMessages } from "@/lib/i18n";
 
 import type { Component, Incident } from "../api";
-import { errorCategoryLabel, fmtIncidentDuration, serviceStatus, unhealthyComponents, type ServiceStatus } from "../model";
+import { componentName, errorCategoryLabel, fmtIncidentDuration, serviceStatus, unhealthyComponents, type ServiceStatus } from "../model";
 import { useComponents, useIncidents } from "../queries";
 
 type ModelCopy = keyof (typeof platformOpsText)["vi"]["health"]["models"];
@@ -27,11 +28,6 @@ const MODEL_COPY: Record<string, { copy: ModelCopy; icon: typeof Sparkles }> = {
 
 /** Components whose trouble slows document processing: the banner then points to Indexing by workspace. */
 const PROCESSING = ["components/vector-index", "components/embedding-model"];
-
-/** A component's name: product words for the known ones (`platformOpsText.health.components`), the server's name otherwise. */
-function componentName(c: Pick<Component, "name" | "displayName">, names: Readonly<Record<string, string>>): string {
-  return names[c.name ?? ""] ?? serverText(c.displayName ?? "");
-}
 
 /** Preview services order: outages first, then anything not operational, healthy last. */
 const SERVICE_RANK: Record<ServiceStatus, number> = { down: 0, degraded: 1, not_configured: 1, operational: 2 };
@@ -77,7 +73,7 @@ export function HealthPage() {
   const services = all.filter((c) => c.kind === "SERVICE");
   const models = all.filter((c) => c.kind === "AI_MODEL");
   const bad = unhealthyComponents(all);
-  const nameOf = (c: Pick<Component, "name" | "displayName">) => componentName(c, t.components);
+  const nameOf = (c: Pick<Component, "name" | "displayName" | "setting">) => (c.setting && MODEL_COPY[c.setting] ? t.models[MODEL_COPY[c.setting]!.copy].name : componentName(c, t.components));
   const incidentName = (name: string | undefined) => {
     const c = all.find((x) => x.name === name);
     return c ? nameOf(c) : t.aService;
@@ -107,11 +103,10 @@ export function HealthPage() {
   const ongoing = incidentList.filter((i) => i.state === "ONGOING");
 
   return (
-    <Page>
-      <PageHeader
+    <Page width="admin">
+      <AdminHeader
         title={msg.nav.systemHealth}
         meta={updated}
-        chips={<PreviewChip tooltip={shared.previewTip} />}
         actions={
           <Button variant="tertiary" isPending={refreshing} onPress={() => void refresh()}>
             <RefreshCw className="i" aria-hidden />

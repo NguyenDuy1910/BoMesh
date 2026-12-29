@@ -1,9 +1,7 @@
-/* Work — artifacts made with AI workflows (study guides, quizzes, reviews,
-   drafts). This file is the kind-agnostic engine: the Work list, the
-   "new work" flow (what → from which materials → options → generate), the
-   item page shell (title, meta, status, more menu, generating state) and the
-   shared citation drawer. Each kind registers its behaviour in WORK_KINDS
-   (features/work-learning.js: quiz, guide · features/work-research.js:
+/* Work — artifacts made with AI (study guides, quizzes, reviews, drafts). Work is where they are viewed and managed;
+   they are made in New chat's conversations (features/chat-agent.js: a mode's turns) and changed there by saying so. This file is the kind-agnostic engine: the
+   Work list, the item page shell (title, meta, status, more menu, generating state) and the shared citation drawer.
+   Each kind registers its behaviour in WORK_KINDS (features/work-learning.js: quiz, guide · features/work-research.js:
    review, draft). Helpers other modules use live on X.work. */
 (() => {
   'use strict';
@@ -11,10 +9,25 @@
   /* Drafts used to say "ready" while waiting for a reviewer; that state is "in_review" now. */
   const works = () => { const list = (D.works ??= []); list.forEach(w => { if (w.kind === 'draft' && w.status === 'ready') w.status = 'in_review'; }); return list; };
   const workById = id => works().find(w => w.id === id);
-  const kindOf = w => WORK_KINDS[w?.kind || w] || { label: 'Work', icon: 'sparkles', noun: 'work' };
+  /** A kind may hand one of its items to a variant with its own page (a draft whose text is a report:
+      features/work-report.js). Asked by kind name alone, the kind itself answers. */
+  const kindOf = w => { const k = WORK_KINDS[w?.kind || w]; return (w && typeof w === 'object' && k?.variant?.(w)) || k || { label: 'Work', icon: 'work', noun: 'work' }; };
+  /** A kind's run words (making, writing, wrote, made): text, or the text for one item (a report's outline vs its writing). */
+  const said = (w, key) => { const v = kindOf(w)[key]; return typeof v === 'function' ? v(w) : v; };
   const KIND_TONE = { quiz: 'accent', guide: 'success', review: 'warning', draft: 'accent' };
+  /* A kind's accent on a Work card's icon square (tokens.css `--tone-<name>-bg/-fg`, the same as the web's `kindTone`). */
+  const KIND_LOOK = { quiz: 'amber', guide: 'green', review: 'teal', draft: 'blue' };
   /* "ready" (generated, nothing to do) carries no chip; drafts move draft → in review → changes requested | approved. */
-  STATUS.work = { generating: ['accent', 'Generating', 'soft', 1], draft: ['default', 'Draft'], in_review: ['accent', 'In review'], changes: ['warning', 'Changes requested'], approved: ['success', 'Approved', 'tertiary'], published: ['accent', 'Published'] };
+  STATUS.work = { generating: ['accent', 'Generating', 'soft', 1], failed: ['danger', 'Not created'], draft: ['default', 'Draft'], in_review: ['accent', 'In review'], changes: ['warning', 'Changes requested'], approved: ['success', 'Approved', 'tertiary'], published: ['accent', 'Published'] };
+  /** Can the viewer still open this source? A work item keeps its sources; one the viewer lost access to is never named. */
+  const readable = id => { const d = docById(id); return !!d && !d.archived && canReadKb(kbById(d.kb)); };
+  /** A title made from the sources' names is rebuilt from the readable ones once the viewer loses one (a title they typed
+      themselves stays as typed). */
+  function shownTitle(w) {
+    if (!w.autoTitle || (w.sources || []).every(readable)) return w.title;
+    const k = kindOf(w), sources = w.sources.filter(readable);
+    try { return (sources.length && k?.title?.({ workflow: w.workflow, space: w.space, sources, options: w.options || {} })) || k?.label || 'Work'; } catch (_) { return k?.label || 'Work'; }
+  }
 
   function audit(action, target) {
     D.audit?.unshift({ id: uid('ev'), at: Date.now(), actor: me().id, action, type: 'Work', target, outcome: 'success', ip: '10.4.12.30', device: 'Chrome on macOS' });
@@ -50,8 +63,8 @@
   const myAttempt = w => (w?.data?.attempts || []).filter(a => a.user === me().id).at(-1) || null;
 
   /* ═══════════════ Small shared pieces ═══════════════ */
-  const workIcon = kind => WORK_KINDS[kind]?.icon || 'sparkles';
-  const tile = (w, size = '') => itemIcon(workIcon(w.kind), KIND_TONE[w.kind] || 'accent', size);
+  const workIcon = kind => WORK_KINDS[kind]?.icon || 'work';
+  const tile = (w, size = '') => itemIcon(kindOf(w).icon || 'work', KIND_TONE[w.kind] || 'accent', size);
   const summary = w => { try { return kindOf(w).summary?.(w) || kindOf(w).label; } catch (_) { return kindOf(w).label; } };
   /** Status as the viewer needs it: students see a published quiz as To do / Done. */
   function statusChip(w) {
@@ -61,20 +74,113 @@
       if (w.due && w.due < Date.now()) return chip('Closed', { dot: true });
       return chip('To do', { tone: 'warning', dot: true });
     }
+    // Stopped with questions written: they are kept, and the writing goes on from them.
+    if (w.status === 'failed' && kindOf(w).held?.(w, ctxFor(w))) return chip('Stopped', { dot: true });
     return STATUS.work[w.status] ? status('work', w.status) : '';
   }
   const spaceTag = sp => sp ? `<span class="work-space"><span class="space-dot" style="background:${esc(sp.color || 'var(--accent)')}" aria-hidden="true"></span><span class="truncate">${esc(sp.code || sp.name)}</span></span>` : '';
-  /** The one work row (Work list, space Work tab). o.hideSpace inside a space; o.owner adds "by …" for work shared with you. */
-  function workItem(w, o = {}) {
-    const sp = !o.hideSpace && spaceById(w.space);
-    return item({ lead: tile(w), title: esc(w.title), titleExtra: statusChip(w), desc: esc([summary(w), sp?.name, o.owner && !isOwner(w) && `by ${actorName(w.owner)}`].filter(Boolean).join(' · ')), meta: esc(rel(w.updated)), href: '/work/' + w.id + (o.from ? '?from=' + o.from : '') });
+  /** What a card says about a work (web `cardFace`): how a quiz is taken, or what it is, on top (a quiz's made name starts
+      with it: that part is dropped from the title); what is inside — a quiz's topics, a report's own title (else the kind
+      of report); and how long it is. */
+  const MADE_NAME = /^(?:(Practice|Luyện tập)|Mock exam|Thi thử)\s+[—–-]\s+(?=\S)/;
+  const LOOKS = { practice: ['Practice', 'check-circle', 'amber'], exam: ['Mock exam', 'clock', 'purple'], report: ['Report', 'file-text', 'blue'] };
+  const isReport = w => !!X.report?.isReport(w);
+  function cardFace(w) {
+    const name = shownTitle(w), k = WORK_KINDS[w.kind] || kindOf(w);
+    const kind = { look: 'kind', label: k.label || 'Work', icon: k.icon || 'work', tone: KIND_LOOK[w.kind] || 'purple', title: name, detail: '', size: '' };
+    const as = look => { const [label, icon, tone] = LOOKS[look]; return { look, label, icon, tone }; };
+    if (w.kind === 'quiz') {
+      const made = MADE_NAME.exec(name), look = made ? (made[1] ? 'practice' : 'exam') : kindOf(w).standing?.(w)?.format, qs = w.data?.questions || [];
+      return { ...kind, ...(LOOKS[look] ? as(look) : {}), title: name.replace(MADE_NAME, ''), detail: [...new Set(qs.map(q => q.topic).filter(Boolean))].join(', '), size: qs.length ? plural(qs.length, 'question') : '' };
+    }
+    if (isReport(w)) {
+      const r = w.data?.report, own = r?.cover?.title?.trim() || '', n = (r?.sections || []).filter(s => s.level === 1 && s.numbered).length;
+      return { ...kind, ...as('report'), detail: own && fold(own) !== fold(name) ? own : r?.cover?.kind_label || '', size: n ? plural(n, 'chapter') : '' };
+    }
+    return kind;
   }
+  /** The card's top line: what it is and how long. `headed`: the section's heading already says what it is, so only a mock
+      exam (its section holds practice too) still does. */
+  const cardLine = (f, headed) => [headed && f.look !== 'exam' && f.size ? '' : f.label, f.size].filter(Boolean);
+  const cardLabel = (f, words = [f.label]) => `<span class="wl-label tt--${f.tone}">${ic(f.icon)}<span>${words.map(t => `<span>${esc(t)}</span>`).join('<span aria-hidden="true"> · </span>')}</span></span>`;
+  /** The other quizzes of a card's name (web `WorkMore`), in a menu: a document practised again and again is one card. */
+  const moreOf = (w, more) => { const n = more?.get(w.id)?.length; return n ? btn(`${fmtNum(n)} more`, { v: 'ghost', size: 'sm', iconRight: 'chevron-down', cls: 'wl-more', menu: 'work-card-set', data: { ids: more.get(w.id).map(x => x.id).join(' ') } }) : ''; };
+  MENUS['work-card-set'] = el => el.dataset.ids.split(' ').map(workById).filter(Boolean).map(w => {
+    const f = cardFace(w), s = kindOf(w).standing?.(w);
+    return { label: cardLine(f, true).join(' · '), icon: f.icon, meta: [s ? (s.taking ? `Question ${s.at}/${s.total}` : `${s.correct}/${s.total}`) : '', rel(w.updated)].filter(Boolean).join(' · '), run: () => go('/work/' + w.id) };
+  });
+  /** The one Work grid card (Work page, a space's Work tab; docs/DESIGN_SYSTEM.md › Work grid card): on top what it is
+      and how long, in its accent (`cardLine`); the title (two lines at most) — the link, stretched over the card; what is
+      inside, two lines; at the foot when it changed and, on the right, only a state worth saying and the other quizzes of
+      its name. Icon-only actions on the top-right, the owner's only, on hover or focus (always on touch): Stop while it is
+      made, else ⋯ (Open the conversation · Delete). o.from comes back to the space; o.headed: the section says what the
+      cards are; o.more: the quizzes folded under each card. */
+  function gridCard(w, o = {}) {
+    const live = w.status === 'generating', mine = isOwner(w), f = cardFace(w), others = moreOf(w, o.more);
+    const act = !mine ? '' : live ? iconBtn('stop', 'Stop', { size: 'sm', act: 'work-stop', data: { id: w.id } }) : iconBtn('more', 'More', { size: 'sm', menu: 'work-card-more', data: { id: w.id } });
+    return `<li class="${cx('wl-card', others && 'wl-card--set')}" data-reveal-root${live ? ` data-work="${esc(w.id)}"` : ''}>
+      ${cardLabel(f, cardLine(f, o.headed))}
+      <a class="wl-card__title" href="#/work/${esc(w.id)}${o.from ? '?from=' + esc(o.from) : ''}" translate="no">${esc(f.title)}</a>
+      ${f.detail ? `<p class="wl-card__detail" translate="no">${esc(f.detail)}</p>` : ''}
+      <div class="wl-card__foot">${live ? '' : `<span class="wl-card__meta">${esc(rel(w.updated))}</span>`}${cardStatus(w)}${others}</div>
+      ${act ? `<span class="wl-card__acts reveal-on-hover">${act}</span>` : ''}
+    </li>`;
+  }
+  /** The state at the card's foot, only when there is one worth saying: the run's live step (the chat's orbiting dots and
+      sweeping label); Not created; a quiz: Draft / Published for its space's staff, else where the viewer stands once
+      they started it (the question they are on, their score); a draft in review, changes requested, approved. */
+  function cardStatus(w) {
+    if (w.status === 'generating') {
+      const step = X.flow.current(w.gen?.steps);
+      return `<span class="wl-pill--live chat-steps__live">${X.flow.THINK}<span class="chat-steps__label truncate">${step ? X.flow.labelHtml(step) + (step.count ? ' ' + X.flow.countHtml(step) : '') : `<span>${esc(said(w, 'making') || 'Generating')}</span>`}</span></span>`;
+    }
+    if (w.status === 'failed') return chip('Not created', { tone: 'danger', icon: 'alert-circle' });
+    if (w.kind === 'quiz' && !isSpaceStaff(spaceById(w.space))) return ring(kindOf(w).standing?.(w));
+    const s = STATUS.work[w.status];
+    return s && s[1] !== WORK_KINDS[w.kind]?.label ? status('work', w.status) : '';
+  }
+  /** Where the viewer stands on a quiz: the part done as a ring, then the words. */
+  function ring(s) {
+    if (!s) return '';
+    const part = s.taking ? (s.at - 1) / s.total : s.correct / s.total;
+    const words = s.taking ? `<span>Question ${s.at}/${s.total}</span>` : `<span>${s.correct}/${s.total}</span>`;
+    return `<span class="${cx('wl-ring', !s.taking && 'is-done')}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/>${part > 0 ? `<circle cx="12" cy="12" r="9" pathLength="100" stroke-dasharray="${part * 100} 100"/>` : ''}</svg>${words}</span>`;
+  }
+  /** Quizzes in the middle (web `GoOn`): each a wide card with where the viewer is and the words that lead back in (the
+      title is the link, stretched over the card). No heading: *Keep going* on the card says it. */
+  const goOn = (list, more) => `<ul class="wl-goon" aria-label="Keep going">${list.map(w => {
+    const f = cardFace(w), s = kindOf(w).standing(w);
+    return `<li class="wl-go tt--${f.tone}"><div class="wl-go__top">${cardLabel(f)}${moreOf(w, more)}</div>
+      <a class="wl-go__title" href="#/work/${esc(w.id)}" translate="no">${esc(f.title)}</a>
+      ${f.detail ? `<p class="wl-go__detail" translate="no">${esc(f.detail)}</p>` : ''}
+      <div class="wl-go__foot"><span class="wl-go__track" aria-hidden="true"><span style="width:${(s.at - 1) / s.total * 100}%"></span></span><span class="num">Question ${s.at}/${s.total}</span><span class="wl-go__on" aria-hidden="true"><span>Keep going</span>${ic('arrow-right')}</span></div>
+    </li>`;
+  }).join('')}</ul>`;
+  /** My work that couldn't be made (web `FailedWork`): one line, folded; each opens its page (Try again) or is deleted. */
+  const failedLine = list => `<details class="wl-failed"><summary>${ic('alert-circle', 'i-sm')}<span>${fmtNum(list.length)} couldn’t be made</span>${ic('chevron-down', 'i-sm wl-failed__chev')}</summary><ul>${list.map(w => `<li class="wl-failed__row"><a class="wl-failed__title truncate" href="#/work/${esc(w.id)}" translate="no">${esc(shownTitle(w))}</a><span class="wl-failed__meta"><span>${esc((WORK_KINDS[w.kind] || kindOf(w)).label)}</span><span aria-hidden="true"> · </span><span>${esc(rel(w.updated))}</span></span>${iconBtn('trash', 'Delete', { size: 'sm', act: 'work-card-delete', data: { id: w.id } })}</li>`).join('')}</ul></details>`;
+  A['work-card-delete'] = el => { const w = workById(el.dataset.id); if (w && isOwner(w)) remove(w, { leave: false }); };
+  /* The card's ⋯: what its owner does to a work without opening it. */
+  MENUS['work-card-more'] = el => {
+    const w = workById(el.dataset.id); if (!w || !isOwner(w)) return [];
+    const chat = w.conv && convById(w.conv) ? [{ label: 'Open the conversation', icon: 'message', run: () => go('/chat/' + w.conv) }, { sep: true }] : [];
+    return [...chat, { label: 'Delete', icon: 'trash', danger: true, run: () => remove(w, { leave: false }) }];
+  };
+  const workGrid = (list, o) => `<ul class="wl-grid">${list.map(w => gridCard(w, o)).join('')}</ul>`;
+  /** The cards while the list loads: the same cards (the top line, the title, what is inside, the foot), so nothing moves when they land. */
+  const gridSkeleton = (n = 8) => { const bar = w => `<span class="skeleton skeleton--text" style="width:${w}"></span>`; return `<ul class="wl-grid" aria-busy="true" aria-label="Loading">${Array.from({ length: n }, (_, i) => `<li class="wl-card wl-card--skel"><span class="wl-label">${bar('84px')}</span><span class="wl-card__title">${bar(70 + (i * 7) % 24 + '%')}</span><span class="wl-card__detail">${bar(48 + (i * 13) % 30 + '%')}</span><span class="wl-card__foot">${bar(34 + (i * 11) % 16 + '%')}</span></li>`).join('')}</ul>`; };
 
   /* ═══════════════ Citations (shared drawer) ═══════════════ */
   function cite(c, n) {
     if (!c?.item) return '';
+    if (!readable(c.item)) return `<span class="cite cite--locked" role="img" aria-label="A source you can’t open" data-tip="A source you can’t open">${ic('lock', 'i-xs')}</span>`;
     const d = docById(c.item), at = X.cite.where(c);
     return `<button type="button" class="cite" data-act="work-cite" ${dataAttrs({ cite: X.cite.data(c), n })} aria-label="Source ${n}: ${esc(d?.name || 'document')}${at ? ', ' + esc(at) : ''}">${n}</button>`;
+  }
+  /** A citation as a source line: the quote mark, the document and where in it; opens on the cited passage. */
+  function sourceBtn(c) {
+    if (!c?.item || !readable(c.item)) return '';
+    const d = docById(c.item);
+    return `<button type="button" class="work-source" data-act="work-cite" ${dataAttrs({ cite: X.cite.data(c) })} aria-label="${esc(`Open the source: ${d.name}, ${X.cite.where(c)}`)}">${ic('quote', 'i-sm')}<span class="work-source__name truncate" translate="no">${esc(docTitle(d))}</span><span class="work-source__at">${X.cite.whereHtml(c)}</span>${ic('arrow-up-right', 'i-xs work-source__go')}</button>`;
   }
   /** Replace [n] markers in generated HTML with citation buttons. */
   const cites = (html, list = []) => String(html || '').replace(/\[(\d+)\]/g, (m, n) => (list[n - 1] ? cite(list[n - 1], +n) : m));
@@ -91,8 +197,10 @@
     const w = workById(p.id); if (!w) return { title: 'Sources', body: '' };
     const k = kindOf(w), groups = k.sourceGroups?.(w) || [{ ids: w.sources }];
     const row = id => {
-      const d = docById(id), kb = d && kbById(d.kb), ok = !!kb && canReadKb(kb);
-      return item({ lead: fileIcon(d?.type || 'pdf'), title: esc(d?.name || 'Removed document'), desc: esc(kb?.name || ''), trail: ok ? ic('chevron-right', 'muted') : ic('lock', 'muted'), href: ok ? '/doc/' + id : undefined });
+      const d = docById(id), kb = d && kbById(d.kb), ok = readable(id);
+      // A source the viewer can no longer open shows neither its name nor where it lives.
+      return ok ? item({ lead: fileIcon(d.type), title: esc(d.name), desc: esc(kb?.name || ''), trail: ic('chevron-right', 'muted'), href: '/doc/' + id })
+        : item({ lead: itemIcon('lock', '', 'sm'), title: esc(d ? 'A document you can’t open' : 'Removed document') });
     };
     return {
       title: 'Sources', desc: esc(sourceLine(w)),
@@ -103,42 +211,15 @@
   const sourceLine = w => kindOf(w).sourceLine?.(w) || plural((w.sources || []).length, 'source');
 
   /* ═══════════════ Materials ═══════════════ */
-  const usable = d => d.status === 'ready' || d.status === 'outdated';
-  /** Documents grouped by collection: the space's materials (its bases, then documents linked from other bases), plus My files for private work. */
-  function docGroups(sp, mine) {
-    const kbs = sp ? (sp.kbs || []).map(kbById) : visibleKbs().filter(k => !k.personal);
-    if (mine || !sp) kbs.push(...visibleKbs().filter(k => k.personal));
+  /** Documents grouped by collection: the space's materials (its bases, then documents linked from other bases); without a space, every collection I can read, My files included. */
+  function docGroups(sp) {
+    const kbs = sp ? (sp.kbs || []).map(kbById) : [...visibleKbs().filter(k => !k.personal), ...visibleKbs().filter(k => k.personal)];
     const groups = [...new Set(kbs)].filter(k => k && !k.archived && canReadKb(k)).map(kb => ({ name: kb.name, docs: docsIn(kb.id) }));
     const linked = sp && X.spaceLinkedDocs ? X.spaceLinkedDocs(sp) : [];
     if (linked.length) groups.push({ name: 'Linked from other collections', docs: linked });
     return groups.filter(g => g.docs.length);
   }
-  const docsForSpace = (sp, o = {}) => docGroups(sp, o.mine).flatMap(g => g.docs);
-  const privateFlow = wf => WORKFLOWS[wf]?.audience === 'member';
-  /** Checklist of documents for f.space (f = a view-state bucket with docs:{id:true}, q). o.max: how many the workflow can use (the counter says so). */
-  function sourcePicker(f, o = {}) {
-    const sp = spaceById(f.space), uiKey = o.uiKey || 'workNew';
-    const groups = docGroups(sp, o.mine ?? privateFlow(f.workflow));
-    if (!groups.length) return emptyState({ icon: 'files', title: 'No materials here yet', desc: sp ? `${esc(sp.name)} has no documents you can read.` : 'Add documents to a collection first.', boxed: true, compact: true });
-    const q = (f.q || '').trim().toLowerCase();
-    const shown = groups.map(g => ({ ...g, docs: g.docs.filter(d => !q || d.name.toLowerCase().includes(q)) })).filter(g => g.docs.length);
-    const pickable = shown.flatMap(g => g.docs).filter(usable);
-    const on = pickable.filter(d => f.docs[d.id]).length;
-    const all = groups.flatMap(g => g.docs), n = all.filter(d => f.docs[d.id]).length, over = o.max && n > o.max;
-    const count = o.max ? `${n ? `${fmtNum(n)} selected` : 'None selected'} · up to ${fmtNum(o.max)}` : n ? `${fmtNum(n)} selected` : 'None selected';
-    const head = `<div class="work-pick__bar">${needsTools(all.length, uiKey) ? searchField({ uiKey, placeholder: 'Search documents' }) : ''}<span class="grow"></span><span class="${cx('t-sm num', over ? 'work-pick__over' : 'muted')}" aria-live="polite">${count}</span></div>
-      ${pickable.length ? `<div class="work-pick__all">${checkbox({ label: q ? 'Select all matches' : 'Select all', checked: on && on === pickable.length, indeterminate: on && on < pickable.length, act: 'work-doc-all', data: { ids: pickable.map(d => d.id).join(','), ui: uiKey } })}</div>` : ''}`;
-    const body = shown.length ? shown.map(g => `<div class="work-pick__group"><div class="t-label">${esc(g.name)}</div><div class="work-pick__list">${g.docs.map(d => {
-      const ok = usable(d);
-      return `<div class="work-pick__doc ${f.docs[d.id] ? 'is-on' : ''}">${checkbox({ label: `<span class="work-pick__name">${fileIcon(d.type, 'sm')}<span class="truncate">${esc(d.name)}</span></span>`, checked: !!f.docs[d.id], disabled: !ok, act: 'work-doc-toggle', data: { id: d.id, ui: uiKey } })}<span class="work-pick__meta">${ok ? `${plural(d.pages, 'page')}` : status('doc', d.status)}</span></div>`;
-    }).join('')}</div></div>`).join('') : `<div class="t-sm muted work-pick__none">No documents match “${esc(f.q)}”.</div>`;
-    return `<div class="work-pick">${head}${body}</div>`;
-  }
-  A['work-doc-toggle'] = el => { const f = ui(el.dataset.ui || 'workNew'); f.docs ??= {}; f.docs[el.dataset.id] = !f.docs[el.dataset.id]; if (!f.docs[el.dataset.id]) delete f.docs[el.dataset.id]; f.err = ''; refresh(); };
-  A['work-doc-all'] = el => {
-    const f = ui(el.dataset.ui || 'workNew'); f.docs ??= {}; const ids = el.dataset.ids.split(',').filter(Boolean);
-    const all = ids.every(id => f.docs[id]); ids.forEach(id => { if (all) delete f.docs[id]; else f.docs[id] = true; }); f.err = ''; refresh();
-  };
+  const docsForSpace = sp => docGroups(sp).flatMap(g => g.docs);
 
   /* ═══════════════ Exports ═══════════════ */
   const srcNames = w => (w.sources || []).map(id => docById(id)?.name).filter(Boolean);
@@ -155,220 +236,254 @@
     if (format === 'word') exportWord(w, k.exportHtml?.(w) || `<p>${esc(summary(w))}</p>`);
     else exportPdf(w, k.exportLines?.(w) || [summary(w)]);
   }
-  const save = w => { w.updated = Date.now(); persist(); };
+  /** Download as a named action with one menu (Word · PDF), for kinds whose download is a page action (`ownDownload`). */
+  const downloadBtn = w => btn('Download', { v: 'secondary', icon: 'download', menu: 'work-dl', data: { id: w.id } });
+  MENUS['work-dl'] = el => { const w = workById(el.dataset.id); return w ? [{ label: 'Word', icon: 'file-text', run: () => download(w, 'word') }, { label: 'PDF', icon: 'file', run: () => download(w, 'pdf') }] : []; };
+  /** A change is saved at once, and lands in the work's copy in My files (features/library.js). */
+  const save = w => { w.updated = Date.now(); X.myFiles?.work(w); persist(); };
 
-  /* ═══════════════ Generation (simulated) ═══════════════ */
-  const GEN_MS = 1100;
-  const running = new Set();
+  /* ═══════════════ Generation (simulated) ═══════════════
+     A run is what WatchOperation streams (api_design.md › Operations): its steps — READ each document, SEARCH the
+     library for a topic, WRITE (questions with a count, a chapter), CHECK, SAVE — each RUNNING then DONE, with the
+     operation's progressPercent beside them. core/ops.js plays a plan built here from the job; the steps it sends are
+     kept on w.gen.steps and drawn by features/flow.js, the chat's rail. generating → ready (or the kind's initial
+     status) | failed (w.fail: 'error' | 'thin' | 'stopped'). A failure or a stop keeps the work and its setup: Try
+     again, Change setup. A kind may run itself (`run`) and show its result while it fills in (`live`): a report saves
+     its outline, then each chapter (features/work-report.js).
+     In the prototype a page set to Error (prototype bar) when it is created makes the run fail. */
+  const running = new Map();
   const viewing = w => S.cur?.path === '/work/' + w.id;
-  function create({ kind, workflow, title, space, sources = [], options = {} }) {
+  const readSources = w => (w.sources || []).filter(readable);
+  const cellsOf = w => Math.max(1, (w.sources || []).length * Math.max(1, (w.options?.criteria || []).length));
+  /** The steps every run starts with: one READ per document chosen (its title), or — a topic alone — one SEARCH for
+      the topic with the library documents the kind adopts (`library`). */
+  function readSteps(w) {
+    const docs = readSources(w).map(docById);
+    if (docs.length) return docs.map(d => ({ kind: 'READ', subject: docTitle(d), items: [d.id] }));
+    let items = []; try { items = kindOf(w).library?.(w) || []; } catch (e) { console.error(e); }
+    return [{ kind: 'SEARCH', subject: w.options?.focus || w.title, items }];
+  }
+  /** The run's plan from the job: the reads, then a quiz writes its questions (k of the count asked) and checks each
+      answer again; a review fills its cells, then writes the summary; other text is written; then everything is saved. */
+  function genPlan(w) {
+    const steps = readSteps(w);
+    if (w.kind === 'quiz') { const q = Number.isInteger(w.options?.count) ? w.options.count : 8; steps.push({ kind: 'WRITE', total: q }, { kind: 'CHECK', total: q }); }
+    else if (w.kind === 'review') steps.push({ kind: 'WRITE', total: cellsOf(w) }, { kind: 'WRITE', subject: 'Summary' });
+    else steps.push({ kind: 'WRITE' });
+    steps.push({ kind: 'SAVE' });
+    return steps;
+  }
+  /** Is the work on screen — its page, or a card that shows its run (a Work list card, a chat thread's card)? */
+  const onScreen = w => viewing(w) || !!document.querySelector(`[data-work="${CSS.escape(w.id)}"]`);
+  /** Plays a plan for `w`: the steps land on w.gen.steps (replaced by name), the percent on w.gen.pct; a step that
+      starts is announced; `onDone(error)` ends the run. The prototype's Error page state fails the first step after the
+      reads. A page reopened mid-run skips the steps already done; a kind that plans only what is left (`o.fresh`, a
+      report's chapters) goes on from the steps kept. `o.onStep(step, planItem)` sees every step event. */
+  function play(w, steps, onDone, o = {}) {
+    const g = w.gen; g.op ??= uid('op'); g.steps ??= [];
+    if (o.fresh) g.steps = g.steps.filter(s => s.state !== 'RUNNING');
+    const from = o.fresh ? 0 : Math.min(steps.length, g.steps.filter(s => s.state === 'DONE').length);
+    const failAt = g.fail ? steps.findIndex(s => s.kind !== 'READ' && s.kind !== 'SEARCH') : -1;
+    const handle = X.ops.run({ op: g.op, steps, from, offset: o.fresh ? g.steps.length : 0, failAt }, ev => {
+      if (w.status !== 'generating' || !works().includes(w)) { running.delete(w.id); handle.stop(); return; }
+      if (ev.type === 'progress') g.pct = Math.max(g.pct || 0, ev.pct);
+      else if (ev.type === 'step') {
+        const was = g.steps.find(s => s.name === ev.step.name);
+        X.ops.upsert(g.steps, ev.step);
+        o.onStep?.(ev.step, steps[ev.index]);
+        if (!was && viewing(w)) srAnnounce(X.flow.stepLabel(ev.step));
+      } else { running.delete(w.id); const shown = onScreen(w); onDone(ev.error); if (shown && !viewing(w)) refresh(); return; }
+      persist(); if (onScreen(w)) refresh();
+    });
+    running.set(w.id, handle);
+  }
+  /** Starts a piece of work and opens it; `quiet` keeps the page (a chat turn's create_quiz / create_report: its card in
+      the thread opens it). `autoTitle`: the title was made from the sources' names (false: the person's own words, kept
+      as typed). `conv`: the conversation that made it — where it is changed by saying so. */
+  function create({ kind, workflow, title, space, sources = [], options = {}, quiet = false, autoTitle = true, conv = null }) {
     const wf = WORKFLOWS[workflow];
     kind = kind || wf?.kind;
     const w = {
-      id: uid('w'), kind, workflow, title: title || kindOf(kind).label, space: space || null, owner: me().id, status: 'generating',
-      visibility: wf?.audience === 'staff' && space ? 'space' : 'private', created: Date.now(), updated: Date.now(), sources: [...sources], options: { ...options }, data: {}, gen: { step: 0 },
+      id: uid('w'), kind, workflow, title: title || kindOf(kind).label, autoTitle, space: space || null, owner: me().id, status: 'generating', ...(conv ? { conv } : {}),
+      visibility: wf?.audience === 'staff' && space ? 'space' : 'private', created: Date.now(), updated: Date.now(), sources: [...sources], options: { ...options }, data: {}, gen: { pct: 0, started: Date.now(), fail: S.pageState === 'error' },
     };
     works().unshift(w);
-    go('/work/' + w.id);
+    if (!quiet) go('/work/' + w.id);
+    // Asked for in a conversation: its questions open beside the thread as they are written, never over an open panel.
+    else if (kind === 'quiz' && conv && kindOf(w).beside) { const u = ui('chat', { panel: null, open: {}, edit: null, editText: '' }); u.panel ??= { conv, kind: 'quiz', work: w.id }; }
     runGen(w);
     return w;
   }
   function runGen(w) {
     if (running.has(w.id)) return;
-    running.add(w.id); w.gen ??= { step: 0 };
-    const step = () => {
-      if (w.status !== 'generating' || !works().includes(w)) { running.delete(w.id); return; }
-      if (w.gen.step < 2) { w.gen.step++; persist(); if (viewing(w)) refresh(); setTimeout(step, GEN_MS); return; }
-      finish(w);
-    };
-    setTimeout(step, GEN_MS);
+    if (kindOf(w).run) { kindOf(w).run(w); return; }
+    w.gen = { pct: 0, started: w.updated || Date.now(), steps: [], ...w.gen };
+    play(w, genPlan(w), error => { if (error) fail(w, error === 'CANCELLED' ? 'stopped' : 'error'); else finish(w); });
   }
+  const nounOf = w => kindOf(w).noun || 'work';
+  /** What the page calls the thing being made ("the quiz", "the comparison"). */
+  const whatOf = w => kindOf(w).what || nounOf(w);
+  function fail(w, why) {
+    Object.assign(w, { status: 'failed', fail: why, updated: Date.now() }); delete w.gen; running.delete(w.id);
+    audit(why === 'stopped' ? `Stopped making ${nounOf(w)}` : why === 'thin' ? `Couldn’t create ${nounOf(w)}: not enough in the documents` : `Couldn’t create ${nounOf(w)}`, w.title);
+    persist();
+    if (viewing(w)) { refresh(); srAnnounce(failTitle(w)); }
+    else if (why !== 'stopped') toast(`Couldn’t create “${w.title}”`, { tone: 'danger', action: { label: 'Open', run: () => go('/work/' + w.id) } });
+  }
+  /** Runs finished on the open page: id → how long it took and when. Not stored, so a later visit shows the result only. */
+  const made = new Map();
+  window.addEventListener('hashchange', () => { for (const id of made.keys()) if (!location.hash.startsWith('#/work/' + id)) made.delete(id); });
   function finish(w) {
     const k = kindOf(w), ctx = { workflow: w.workflow, space: w.space, sources: w.sources, options: w.options || {}, title: w.title };
-    try { w.data = k.generate?.(ctx) || {}; } catch (e) { console.error(e); w.data = {}; }
+    try { w.data = k.settle?.(w, ctx) || k.generate?.(ctx) || {}; } catch (e) { console.error(e); w.data = {}; }
+    // Too little in the documents for what was asked: say so; never invent content to reach it.
+    if (k.isEmpty?.(w.data)) { w.data = {}; fail(w, 'thin'); return; }
     const init = typeof k.initialStatus === 'function' ? k.initialStatus(ctx) : k.initialStatus;
     w.status = init || (WORKFLOWS[w.workflow]?.audience === 'staff' ? 'draft' : 'ready');
-    delete w.gen; w.updated = Date.now(); running.delete(w.id);
+    if (viewing(w)) made.set(w.id, { ms: Date.now() - (w.gen?.started || w.created), at: Date.now(), steps: w.gen?.steps || [] });
+    delete w.gen; delete w.fail; w.updated = Date.now(); running.delete(w.id);
+    X.myFiles?.work(w);
     audit(`Created ${k.noun || 'work'}`, w.title);
     persist();
-    if (viewing(w)) { refresh(); toast(w.status === 'draft' && w.kind === 'quiz' ? 'Quiz ready — review it before you publish' : `${k.label || 'Work'} ready`); }
+    if (viewing(w)) { refresh(); srAnnounce(madeLine(w)); if (!k.quietReady) toast(w.status === 'draft' && w.kind === 'quiz' ? 'Quiz ready — review it before you publish' : `${k.label || 'Work'} ready`); }
     else toast(`“${w.title}” is ready`, { action: { label: 'Open', run: () => go('/work/' + w.id) } });
   }
-  function genState(w) {
-    const step = w.gen?.step || 0, n = w.sources.length;
-    const steps = [`Reading ${plural(n, 'document')}`, `Drafting the ${kindOf(w).noun || 'work'}`, 'Checking every source'];
-    const docs = w.sources.map(docById).filter(Boolean);
-    return `<div class="card card--lg work-gen" role="status" aria-live="polite">
-      <div><div class="t-heading">Working on it</div><div class="t-sm muted mt-4">You can leave this page. It keeps going and lands in Work.</div></div>
-      ${progress(Math.round(((step + 0.6) / steps.length) * 100), '', 'Generating')}
-      <ol class="work-gen__steps">${steps.map((s, i) => `<li class="work-gen__step ${i < step ? 'is-done' : i === step ? 'is-current' : ''}">${i < step ? ic('check-circle') : i === step ? spinner() : ic('circle-dashed')}<span>${esc(s)}</span></li>`).join('')}</ol>
-      ${docs.length ? `<div class="work-gen__docs">${docs.slice(0, 6).map(d => `<span class="work-doc-pill">${fileIcon(d.type, 'sm')}<span class="truncate">${esc(d.name)}</span></span>`).join('')}${docs.length > 6 ? `<span class="work-doc-pill">+${docs.length - 6}</span>` : ''}</div>` : ''}
-    </div>`;
-  }
 
-  /* ═══════════════ Start a workflow ═══════════════ */
-  let wnStale = true;
-  window.addEventListener('hashchange', () => { if (!location.hash.startsWith('#/work/new')) wnStale = true; });
-  A['work-start'] = el => {
-    const d = el?.dataset || {};
-    const q = Object.fromEntries(Object.entries({ workflow: d.workflow, space: d.space, docs: d.docs, title: d.title, from: d.from }).filter(([, v]) => v));
-    wnStale = true;
-    const qs = new URLSearchParams(q).toString();
-    go('/work/new' + (qs ? '?' + qs : ''));
+  /* ═══════════════ The run, as a chat turn ═══════════════
+     While it's made the page reads like a question and its answer being written: the request as the person's message
+     (the setup and the documents), then what the assistant does now on the chat's rail (features/flow.js) — done steps
+     quiet, the current one live with its count. A step is announced when it starts, counts never. When it finishes
+     the steps fold into one line and the result fades in below it. */
+  /** The run in one line once it's done: what was made, from what (a quiz says how many questions; one made from a topic
+      alone names no document). */
+  function madeLine(w) {
+    const n = readSources(w).length, what = w.kind === 'quiz' ? `Made ${plural(w.data?.questions?.length || 0, 'question')}` : said(w, 'made') || `Made the ${whatOf(w)}`;
+    return n ? `${what} from ${plural(n, 'document')}` : what;
+  }
+  /** Why nothing was made: stopped, too little to work from (in the chosen documents, or in the library for a topic
+      alone), or an error. */
+  const failTitle = w => (w.fail === 'stopped' ? 'Stopped. Your setup is kept.' : w.fail === 'thin' ? ((w.sources || []).length ? 'Not enough in these documents' : 'Not enough on this topic in the library') : `Couldn’t create the ${whatOf(w)}`);
+  const runTime = ms => { const s = Math.max(0, Math.round(ms / 1000)); return s < 60 ? `${s} seconds` : `${Math.floor(s / 60)} min ${s % 60} s`; };
+  /** A one-time entrance although the page re-renders: a negative delay resumes the fade where it stands. */
+  const appear = at => { const age = Date.now() - (at || 0); return at && age < 900 ? { cls: ' is-fresh', style: ` style="animation-delay:${-age}ms"` } : { cls: '', style: '' }; };
+  const runUi = () => ui('workRun', { open: {} });
+  /** The request as the person's message: the setup (the kind's words; a quiz's from its recipe), the focus, the
+      documents. The setup is interface copy, so it is translated here (a chat bubble's text is the person's own). */
+  function requestHtml(w, docs = false) {
+    const k = kindOf(w), setup = (k.request?.(w) || [k.label]).filter(Boolean).map(p => tr(p) ?? p).join(' · '), focus = w.options?.focus;
+    const chips = !docs ? '' : readSources(w).map(docById).map(d => X.chatFiles?.chip({ name: d.name, type: d.type, kind: 'ref', doc: d.id, ready: true }, 0, false) || '').join('');
+    return `<div class="chat-msg chat-msg--user"><div class="chat-user">${chips ? `<div class="chat-user__files">${chips}</div>` : ''}<div class="chat-bubble">${esc(setup)}${focus ? `\n${esc(focus)}` : ''}</div></div></div>`;
+  }
+  /** While it's made: the request, then the steps so far on the rail (the live one last; before the first arrives, what
+      is being made). Nothing else: the run keeps going if the person leaves. */
+  function genState(w, ctx) {
+    return `<section class="work-run" aria-label="${esc(makingOf(w))}">${requestHtml(w)}
+      ${X.flow.rail(w.gen?.steps, { live: true, fallback: makingOf(w), cls: 'work-run__flow' })}
+    </section>`;
+  }
+  const makingOf = w => said(w, 'making') || `Making your ${nounOf(w)}`;
+  /** Just finished on this page: the run folded into one line (it opens to its steps), then the result. */
+  function doneState(w, body) {
+    const m = made.get(w.id), open = !!runUi().open[w.id], f = appear(m.at);
+    const rows = open ? X.flow.rows(m.steps) : '';
+    return `<section class="work-run" aria-label="${esc(madeLine(w))}">
+      <div class="chat-flow work-run__flow"><div class="chat-flow__item chat-steps"><button type="button" class="chat-steps__toggle" data-act="work-run-open" data-id="${w.id}" aria-expanded="${open}">${ic(open ? 'chevron-down' : 'chevron-right', 'i-sm')}<span class="truncate"><span>${esc(madeLine(w))}</span> · <span class="num">${esc(runTime(m.ms))}</span></span></button></div>${rows}</div>
+    </section><div class="work-run__result${f.cls}"${f.style}>${body}</div>`;
+  }
+  A['work-run-open'] = el => { const u = runUi(); u.open[el.dataset.id] = !u.open[el.dataset.id]; refresh(); };
+  /* The time so far, a second at a time, in place (never announced). */
+  /** Not created: the request, then the assistant's line says why — an error or a stop (Try again keeps everything) or
+      too little to work from (add documents first). Work made in a conversation goes back to it (*Back to the
+      conversation*: say what to change); older work in a mode's kind goes back to New chat in that mode (*Change setup* /
+      *Add documents*); work no mode makes (a review, a study guide) only tries again. */
+  function failState(w, ctx) {
+    const thin = w.fail === 'thin', stopped = w.fail === 'stopped', mine = ctx.isOwner, M = X.chatModes, chat = !!(w.conv && convById(w.conv)), back = chat || !!M?.forKind(M.kindOfWork(w));
+    const why = stopped ? '' : !thin ? 'Something went wrong on our side. Your setup is kept: try again, or change it first.'
+      : (w.sources || []).length ? 'They don’t hold enough to work from. Add documents with more on the topic, then try again.' : 'Add a document on it, or try another topic.';
+    const again = mine && !thin ? btn('Try again', { v: 'primary', size: 'sm', icon: 'retry', act: 'work-retry', data: { id: w.id } }) : '';
+    const setup = !mine || !back ? '' : chat ? btn('Back to the conversation', { v: thin ? 'primary' : 'secondary', size: 'sm', icon: 'message', act: 'work-setup', data: { id: w.id } })
+      : btn(thin ? 'Add documents' : 'Change setup', { v: thin ? 'primary' : 'secondary', size: 'sm', icon: thin ? 'plus' : 'sliders', act: 'work-setup', data: { id: w.id } });
+    return `<section class="work-run" aria-label="${esc(failTitle(w))}">${requestHtml(w, true)}
+      <div class="chat-flow work-run__flow"><div class="${cx('chat-flow__item is-work chat-step', !stopped && 'is-bad')}" role="${stopped ? 'status' : 'alert'}">${ic(stopped ? 'stop' : thin ? 'files' : 'alert-circle', 'i-sm')}<div class="grow"><span class="medium">${esc(failTitle(w))}</span>${why ? `<p class="work-run__why">${esc(why)}</p>` : ''}</div></div></div>
+      ${again || setup ? `<div class="work-run__acts">${again}${setup}</div>` : ''}
+    </section>`;
+  }
+  /** Where the work is changed: the conversation that made it, else New chat in its mode with its documents and space. */
+  const backToSetup = w => X.chatModes.restore(w);
+  /* Stop: the run ends where it is (the server cancels its operation); the work stays, Stopped, with its setup. A kind
+     that saves as it goes keeps what is written instead (`stop`: a report with its outline saved). */
+  A['work-stop'] = el => {
+    const w = workById(el.dataset.id); if (!w || w.status !== 'generating' || !isOwner(w)) return;
+    if (kindOf(w).stop?.(w)) return;
+    const h = running.get(w.id);
+    if (h) h.stop(); else fail(w, 'stopped');
   };
-  MENUS['work-new'] = el => workflowsFor(spaceById(el.dataset.space)).map(f => ({ label: f.label, icon: f.icon, run: () => A['work-start']({ dataset: { workflow: f.id, space: el.dataset.space } }) }));
-  function flowCards(flows, act, data = {}) {
-    return `<div class="work-flows">${flows.map(f => `<button type="button" class="card card--action work-flow" data-act="${act}" ${dataAttrs({ workflow: f.id, ...data })}>${itemIcon(f.icon, 'accent')}<span class="work-flow__body"><span class="work-flow__title">${esc(f.label)}</span><span class="work-flow__desc">${esc(f.desc)}</span></span></button>`).join('')}</div>`;
+  A['work-retry'] = el => { const w = workById(el.dataset.id); if (!w || w.status !== 'failed') return; Object.assign(w, { status: 'generating', gen: { pct: 0, started: Date.now(), steps: [], fail: S.pageState === 'error' }, updated: Date.now() }); delete w.fail; refresh(); runGen(w); };
+  A['work-setup'] = el => { const w = workById(el.dataset.id); if (!w) return; backToSetup(w); };
+  /** A quiet way on, under a result: the same documents in New chat's other modes that make work. Never competes with the page's primary. */
+  function continueLine(w) {
+    // A kind the page's primary already offers (a comparison's "Draft from this review") isn't repeated here.
+    const skip = kindOf(w).nextSkip || [], next = isOwner(w) ? (X.chatModes?.nextModes(w) || []).filter(x => !skip.includes(x.kind)) : [];
+    if (!next.length) return '';
+    return `<nav class="work-next" aria-label="Use these documents"><span class="work-next__label">Use these documents to</span>${next.map(x => `<a class="work-next__link" href="#${esc(x.href)}">${ic('message-plus', 'i-sm')}<span translate="no">${esc(x.label)}</span></a>`).join('')}</nav>`;
   }
 
   /* ═══════════════ /work ═══════════════ */
-  function firstRun(flows) {
-    if (!flows.length) return emptyState({ icon: 'sparkles', title: 'Nothing to make here yet', desc: hasModule('spaces') ? 'Work starts from a space’s materials. Join a course, group or team to begin.' : 'Ask an admin to turn on workflows for this workspace.', actions: hasModule('spaces') ? btn('Browse spaces', { v: 'primary', href: '/spaces' }) : '', boxed: true });
-    return `<div class="work-intro"><div class="t-heading">Turn your materials into finished work</div><p class="t-sm muted mt-4">Pick what you need and the documents to use. Every part cites the page it came from.</p></div>${flowCards(flows, 'work-start')}`;
-  }
-  /** New: one workflow is a direct button; several open a menu. */
-  const newButton = (flows, space) => flows.length === 1
-    ? btn(flows[0].label, { v: 'primary', icon: flows[0].icon, act: 'work-start', data: { workflow: flows[0].id, space } })
-    : btn('New', { v: 'primary', icon: 'plus', iconRight: 'chevron-down', menu: 'work-new', data: { space } });
-  P.work = ({ query }) => {
-    const u = ui('workList');
-    const flows = workflowsFor();
-    const vis = worksVisible(), mine = vis.filter(isOwner), shared = vis.filter(w => !isOwner(w));
-    // "Shared with me" only earns a tab once something has been shared.
-    const showTabs = shared.length > 0 || query.tab === 'shared';
-    const tab = showTabs && query.tab === 'shared' ? 'shared' : 'mine';
-    const src = tab === 'mine' ? mine : shared;
-    const head = pageHeader({ title: 'Work', actions: flows.length ? newButton(flows) : '' });
-    const tabsHtml = showTabs ? contextBar(tabs([{ id: 'mine', label: 'Mine', count: mine.length || '' }, { id: 'shared', label: 'Shared with me', count: shared.length || '' }], tab, '/work')) : '';
-    const kindOpts = [...new Set(vis.map(w => w.kind))].map(k => [k, kindOf(k).label]);
-    const spaceOpts = [...new Set(vis.map(w => w.space).filter(Boolean))].map(id => [id, spaceById(id)?.name || id]);
-    const tools = needsTools(src.length, 'workList', ['kind', 'space']);
+  /** /work — come back to what you made: one header row (the title; search and *Create new*, which opens New chat —
+      where work is made), then what to go on with first: quizzes in the middle (*Keep going* on each, two at most, not
+      while searching). The rest are cards, newest first, by what they are: In progress (my runs still going) · Practice
+      and mock exams · Reports · Other · Shared with me; one group alone has no heading. My quizzes of one name show once:
+      the one in the middle, else the newest, with the others in its menu. What couldn't be made is one folded line at
+      the end. Search shows once there is work and matches titles. No work yet: one line saying what is made in New chat
+      shows up here. */
+  P.work = () => {
+    const u = ui('workList'), vis = worksVisible();
+    const search = vis.length || u.q ? searchField({ uiKey: 'workList', placeholder: 'Search work', cls: 'wl-search' }) : '';
+    const head = pageHeader({ title: 'Work', actions: search + btn('Create new', { v: vis.length && S.pageState !== 'empty' ? 'primary' : 'secondary', icon: 'plus', act: 'chat-new' }) });
     // worksVisible() is newest first, the order people come back to work in.
-    const rows = src.filter(w => matchesQ('workList', w.title, summary(w), spaceById(w.space)?.name) && (!u.kind || w.kind === u.kind) && (!u.space || w.space === u.space));
-    // The tab (or the list itself) already shows how many there are; a count only helps while filtering.
-    const filtering = !!u.q || !!u.kind || !!u.space;
-    const toolbar = tools ? `<div class="toolbar">${searchField({ uiKey: 'workList', placeholder: 'Search work' })}${kindOpts.length > 1 ? filterButton('Type', 'workList', 'kind', kindOpts) : ''}${spaceOpts.length > 1 ? filterButton('Space', 'workList', 'space', spaceOpts) : ''}${clearFilters('workList', ['kind', 'space'])}${filtering ? `<span class="toolbar__end t-sm muted num">${plural(rows.length, 'item')}</span>` : ''}</div>` : '';
+    const rows = vis.filter(w => matchesQ('workList', shownTitle(w)));
+    const groups = list => {
+      const own = list.filter(isOwner), ready = own.filter(w => w.status !== 'generating' && w.status !== 'failed');
+      const failed = own.filter(w => w.status === 'failed');
+      // One card per quiz name (a space's quiz stands alone: it has its own publishing).
+      const stacks = new Map(), more = new Map(), going = [], quizzes = [];
+      ready.filter(w => w.kind === 'quiz').forEach(w => { const key = (!w.space && fold(cardFace(w).title)) || w.id; stacks.set(key, [...(stacks.get(key) || []), w]); });
+      stacks.forEach(stack => {
+        const taking = u.q ? null : stack.find(w => kindOf(w).standing?.(w)?.taking), lead = taking || stack[0];
+        (taking && going.length < 2 ? going : quizzes).push(lead);
+        if (stack.length > 1) more.set(lead.id, stack.filter(w => w !== lead));
+      });
+      const sets = [
+        ['live', 'In progress', own.filter(w => w.status === 'generating')],
+        ['quizzes', 'Practice and mock exams', quizzes, { headed: true }],
+        ['reports', 'Reports', ready.filter(isReport), { headed: true }],
+        ['other', 'Other', ready.filter(w => w.kind !== 'quiz' && !isReport(w))],
+        ['shared', 'Shared with me', list.filter(w => !isOwner(w))],
+      ].filter(s => s[2].length);
+      const alone = sets.length === 1 && !going.length;
+      return `<div class="${cx('wl-sections', arrival())}">${going.length ? goOn(going, more) : ''}${sets.map(([id, title, cards, o]) => (alone ? workGrid(cards, { more }) : `<section class="section" aria-labelledby="wl-${id}-h"><div class="section__header"><h2 class="section__title" id="wl-${id}-h">${esc(title)}</h2></div>${workGrid(cards, { ...o, more })}</section>`)).join('')}${failed.length ? failedLine(failed) : ''}</div>`;
+    };
+    const firstRun = () => `<div class="${arrival()}">${X.samples.empty({
+      icon: 'work', title: inLang('Your quizzes and reports are kept here', 'Đề luyện tập và báo cáo của bạn nằm ở đây'),
+      desc: inLang('Practice quizzes, mock exams and reports you make in New chat. Open them again to redo, edit or download.', 'Đề luyện tập, đề thi thử và báo cáo bạn tạo trong Trò chuyện mới. Mở lại bất cứ lúc nào để làm lại, chỉnh sửa hoặc tải xuống.'),
+      ids: ['normalization-quick', 'web-internship-report'], action: X.samples.ownFile(inLang('Make one from my file', 'Tạo từ tệp của tôi')),
+    })}</div>`;
     const body = gate({
-      loading: () => skelRows(5),
-      empty: () => firstRun(flows),
-      ok: () => {
-        if (!src.length) return tab === 'mine' ? firstRun(flows) : emptyState({ icon: 'users', title: 'Nothing shared with you yet', desc: 'Quizzes, guides and reviews people share to your spaces show up here.', boxed: true });
-        if (!rows.length) return toolbar + noMatches('workList', ['kind', 'space'], 'work');
-        return toolbar + list(rows.map(w => workItem(w, { owner: tab === 'shared' })), 'work-list');
-      },
+      loading: () => gridSkeleton(),
+      empty: firstRun,
+      ok: () => (!vis.length ? firstRun() : rows.length ? groups(rows) : noMatches('workList', [], 'work')),
     });
-    return `<div class="page page--wide">${head}${tabsHtml}${body}</div>`;
-  };
-
-  /* ═══════════════ /work/new ═══════════════ */
-  /** Spaces where the caller can run this workflow. */
-  const wnSpaces = wf => mySpaces().filter(sp => workflowsFor(sp).some(x => x.id === wf));
-  const allowsNoSpace = wf => WORKFLOWS[wf] && !WORKFLOWS[wf].spaceTypes;
-  const wnDocs = f => docsForSpace(spaceById(f.space), { mine: privateFlow(f.workflow) }).filter(d => f.docs[d.id] && usable(d));
-  function wnInit(query) {
-    const wf = workflowsFor().some(x => x.id === query.workflow) ? query.workflow : '';
-    const f = S.ui.workNew = { workflow: wf, space: '', docs: {}, q: '', opts: query.from ? { from: query.from } : {}, title: query.title || '', titleTouched: !!query.title, step: 1, err: '' };
-    if (!wf) return f;
-    const spaces = wnSpaces(wf);
-    f.space = spaces.some(s => s.id === query.space) ? query.space : spaces[0]?.id || '';
-    const ok = new Set(docsForSpace(spaceById(f.space), { mine: privateFlow(wf) }).filter(usable).map(d => d.id));
-    (query.docs || '').split(',').filter(id => ok.has(id)).forEach(id => (f.docs[id] = true));
-    // Arriving with picked documents skips to options, unless the pick needs fixing first (then step 2 says why).
-    f.err = Object.keys(f.docs).length ? docsError(f) : '';
-    f.step = Object.keys(f.docs).length && query.space && !f.err ? 3 : 2;
-    if (f.step === 3) wnDefaultTitle(f);
-    return f;
-  }
-  const wnCtx = f => ({ workflow: f.workflow, space: f.space || null, sources: wnDocs(f).map(d => d.id), options: f.opts });
-  function wnDefaultTitle(f) {
-    if (f.titleTouched) return;
-    const k = kindOf(WORKFLOWS[f.workflow]?.kind);
-    try { f.title = k.title?.(wnCtx(f)) || WORKFLOWS[f.workflow].label; } catch (_) { f.title = WORKFLOWS[f.workflow].label; }
-  }
-  function stepper(f) {
-    const wf = WORKFLOWS[f.workflow];
-    const steps = [['Type', wf?.label || ''], ['Documents', f.step > 2 ? plural(wnDocs(f).length, 'document') : ''], ['Options', '']];
-    return `<ol class="work-steps" aria-label="Steps">${steps.map(([label, meta], i) => {
-      const s = i + 1, st = s < f.step ? 'is-done' : s === f.step ? 'is-current' : '';
-      const inner = `<span class="work-steps__dot">${s < f.step ? ic('check') : s}</span><span class="work-steps__text"><span class="work-steps__label">${label}</span>${meta ? `<span class="work-steps__meta truncate">${esc(meta)}</span>` : ''}</span>`;
-      return `<li class="work-steps__item ${st}" ${s === f.step ? 'aria-current="step"' : ''}>${s < f.step ? `<button type="button" class="work-steps__btn" data-act="wn-step" data-step="${s}">${inner}</button>` : `<span class="work-steps__btn">${inner}</span>`}</li>`;
-    }).join('<li class="work-steps__line" aria-hidden="true"></li>')}</ol>`;
-  }
-  P.workNew = ({ query }) => {
-    if (wnStale || !S.ui.workNew) { wnInit(query); wnStale = false; }
-    const f = S.ui.workNew, wf = WORKFLOWS[f.workflow];
-    crumbs([{ label: 'Work', to: '/work' }, { label: 'New' }]);
-    const flows = workflowsFor();
-    const head = pageHeader({ title: wf ? wf.label : 'New work' });
-    let body = '', foot = '';
-    const cancel = btn('Cancel', { v: 'ghost', act: 'wn-cancel' });
-    if (f.step === 1 || !wf) {
-      body = `<h2 class="work-q">What do you want to make?</h2>${flows.length ? flowCards(flows, 'wn-flow') : firstRun(flows)}`;
-      foot = `<div class="work-new__foot">${cancel}</div>`;
-    } else if (f.step === 2) {
-      const spaces = wnSpaces(f.workflow);
-      const opts = [...(allowsNoSpace(f.workflow) ? [['', 'No space — any knowledge I can read']] : []), ...spaces.map(s => [s.id, s.name + (s.code ? ` · ${s.code}` : '')])];
-      const spaceField = opts.length ? field({ id: 'wn-space', label: 'Space', control: select({ id: 'wn-space', value: f.space, options: opts, change: 'wn-space' }) }) : '';
-      const pick = (!opts.length) ? emptyState({ icon: 'layers', title: `No space where you can make a ${wf.label.toLowerCase()}`, desc: 'Join a space first. Its materials are what the assistant works from.', actions: btn('Browse spaces', { href: '/spaces' }), boxed: true, compact: true }) : sourcePicker(f, { max: maxFor(f) });
-      body = `<h2 class="work-q">From which materials?</h2>${spaceField}<div class="field mt-16"><span class="label">Documents<span class="label__req" aria-hidden="true">*</span></span>${pick}${f.err ? `<div class="field-error" role="alert">${ic('alert-circle')}<span>${esc(f.err)}</span></div>` : ''}</div>`;
-      foot = `<div class="work-new__foot">${btn('Back', { icon: 'arrow-left', act: 'wn-step', data: { step: 1 } })}<span class="grow"></span>${cancel}${opts.length ? btn('Continue', { v: 'primary', act: 'wn-next' }) : ''}</div>`;
-    } else {
-      const k = WORK_KINDS[wf.kind], ctx = wnCtx(f), sp = spaceById(f.space);
-      let optsHtml = '';
-      try { optsHtml = k?.options?.(f, ctx) || ''; } catch (e) { console.error(e); }
-      const docs = wnDocs(f);
-      body = `<h2 class="work-q">Set it up</h2>
-        <div class="work-new__picked"><span class="t-sm">${plural(docs.length, 'document')}${sp ? ` from ${esc(sp.name)}` : ''}</span>${linkBtn('Change', { act: 'wn-step', data: { step: 2 } })}</div>
-        ${k ? '' : `<div class="mb-16">${alertBox('default', `${esc(wf.label)} isn’t available yet`, 'It will be generated with default settings.')}</div>`}
-        <div class="work-new__opts">${optsHtml}</div>
-        ${field({ id: 'wn-title', label: 'Title', required: true, error: f.titleErr || '', control: input({ id: 'wn-title', bind: 'workNew.title', value: f.title, attrs: 'data-input="wn-title"', onEnter: 'wn-generate', invalid: !!f.titleErr }) })}`;
-      foot = `<div class="work-new__foot">${btn('Back', { icon: 'arrow-left', act: 'wn-step', data: { step: 2 } })}<span class="grow"></span>${cancel}${btn('Generate', { v: 'primary', icon: 'sparkles', act: 'wn-generate' })}</div>`;
-    }
-    return `<div class="page page--narrow work-new">${head}${stepper(wf ? f : { ...f, step: 1 })}<div class="card card--lg work-new__card">${body}${foot}</div></div>`;
-  };
-  A['wn-flow'] = el => {
-    const f = ui('workNew'), id = el.dataset.workflow;
-    if (f.workflow !== id) {
-      f.workflow = id; f.opts = f.opts?.from ? { from: f.opts.from } : {}; if (!f.titleTouched) f.title = '';
-      const spaces = wnSpaces(id);
-      if (!spaces.some(s => s.id === f.space)) { f.space = spaces[0]?.id || ''; f.docs = {}; }
-    }
-    f.step = 2; f.err = ''; refresh();
-  };
-  A['wn-space'] = el => { const f = ui('workNew'); f.space = el.value; f.docs = {}; f.q = ''; f.err = ''; refresh(); };
-  A['wn-step'] = el => { const f = ui('workNew'); f.step = +el.dataset.step; f.err = ''; f.titleErr = ''; refresh(); };
-  /** How many sources the workflow can use at once (a comparison stays readable); nothing is ever dropped silently. */
-  const maxFor = f => kindOf(WORKFLOWS[f.workflow]?.kind).maxSources || 0;
-  function docsError(f) {
-    const n = wnDocs(f).length, max = maxFor(f);
-    if (!n) return 'Pick at least one document.';
-    return max && n > max ? `Pick up to ${max} sources to compare. You picked ${n}.` : '';
-  }
-  A['wn-next'] = () => {
-    const f = ui('workNew'), err = docsError(f);
-    if (err) { f.err = err; refresh(); return; }
-    f.step = 3; f.err = ''; wnDefaultTitle(f); refresh();
-  };
-  A['wn-title'] = () => { const f = ui('workNew'); f.titleTouched = true; if (f.titleErr) { f.titleErr = ''; refresh(); } };
-  A['wn-cancel'] = () => { wnStale = true; if (history.length > 1) history.back(); else go('/work'); };
-  A['wn-generate'] = () => {
-    const f = ui('workNew'), wf = WORKFLOWS[f.workflow]; if (!wf) return;
-    const title = (f.title || '').trim();
-    if (!title) { f.titleErr = 'Give it a title.'; refresh(); $('#wn-title')?.focus(); return; }
-    const sources = wnDocs(f).map(d => d.id), err = docsError(f);
-    if (err) { f.step = 2; f.err = err; refresh(); return; }
-    wnStale = true;
-    create({ kind: wf.kind, workflow: f.workflow, title, space: f.space || null, sources, options: { ...f.opts } });
+    return `<div class="page page--wide wl-page">${head}${body}</div>`;
   };
 
   /* ═══════════════ /work/:id ═══════════════ */
   const scroller = inner => `<div class="work-scroll" id="work-scroll" data-keep-scroll>${inner}</div>`;
-  function header(w, k, ctx) {
+  function header(w, k, ctx, live) {
     const u = ui('workItem'), editing = u.renaming === w.id;
     // People who can edit rename from the title itself (click to edit, applies at once with Undo); others read it.
     const titleHtml = ctx.canEdit
-      ? editableTitle({ id: 'work-title', value: editing ? u.name : w.title, editing, edit: 'work-rename', commit: 'work-rename-done', cancel: 'work-rename-cancel', tag: 'h1', cls: 'page-hero__title work-title', label: 'Rename', maxlength: 120, data: { id: w.id } })
-      : `<h1 class="page-hero__title work-title">${esc(w.title)}</h1>`;
+      ? editableTitle({ id: 'work-title', value: editing ? u.name : shownTitle(w), editing, edit: 'work-rename', commit: 'work-rename-done', cancel: 'work-rename-cancel', tag: 'h1', cls: 'page-hero__title work-title', label: 'Rename', maxlength: 120, data: { id: w.id } })
+      : `<h1 class="page-hero__title work-title">${esc(shownTitle(w))}</h1>`;
     const sp = ctx.sp, n = (w.sources || []).length;
     const meta = [
       sp && `<a class="work-meta__space" href="#/space/${sp.id}">${spaceTag(sp)}</a>`,
@@ -377,12 +492,14 @@
       `<span>Updated ${esc(rel(w.updated))}</span>`,
       !ctx.isOwner && `<span>by ${esc(actorName(w.owner))}</span>`,
       ctx.isOwner && w.space && `<span class="work-meta__vis">${ic(w.visibility === 'space' ? 'users' : 'lock', 'i-sm')}${w.visibility === 'space' ? 'Shared with the space' : 'Only you'}</span>`,
+      // Made in a conversation: that is where it is changed by saying so.
+      ctx.isOwner && w.conv && convById(w.conv) && `<a class="work-meta__chat" href="#/chat/${esc(w.conv)}">${ic('message', 'i-sm')}<span>Open the conversation</span></a>`,
     ].filter(Boolean).join('<span class="work-meta__dot" aria-hidden="true">·</span>');
     let actions = '';
-    if (w.status !== 'generating') { try { actions = k.actions?.(w, ctx) || ''; } catch (e) { console.error(e); } }
+    if (w.status !== 'generating' || live) { try { actions = k.actions?.(w, ctx) || ''; } catch (e) { console.error(e); } }
     const more = moreItems(w).length ? iconBtn('more', 'More', { menu: 'work-more', data: { id: w.id } }) : '';
     // The identity block opens the page; its actions live in the top row with the trail (the title joins them once scrolled).
-    return pageHeader({ title: w.title, lead: tile(w), heading: titleHtml, extra: editing ? '' : statusChip(w), desc: `<div class="work-meta">${meta}</div>`, actions: actions + more });
+    return pageHeader({ title: shownTitle(w), lead: tile(w), heading: titleHtml, extra: editing ? '' : statusChip(w), desc: `<div class="work-meta">${meta}</div>`, actions: actions + more });
   }
   P.workItem = ({ params, query }) => {
     const w = workById(params.id);
@@ -391,22 +508,33 @@
       return scroller(`<div class="page page--narrow">${emptyState({ icon: w ? 'lock' : 'search', title: w ? 'You don’t have access to this' : 'This work doesn’t exist', desc: w ? 'It’s private, or only the teaching team of its space can see it. Ask the owner to share it.' : 'It may have been deleted.', actions: btn('Back to Work', { v: 'primary', href: '/work' }) })}</div>`);
     }
     const k = kindOf(w), ctx = ctxFor(w, query), sp = ctx.sp;
-    crumbs(query.from === 'space' && sp ? [{ label: sp.name, to: '/space/' + sp.id }, { label: 'Work', to: `/space/${sp.id}?tab=work` }, { label: w.title }] : [{ label: 'Work', to: '/work' }, { label: w.title }]);
-    let body;
-    if (w.status === 'generating') { runGen(w); body = genState(w); }
+    crumbs(query.from === 'space' && sp ? [{ label: sp.name, to: '/space/' + sp.id }, { label: 'Work', to: `/space/${sp.id}?tab=work` }, { label: shownTitle(w) }] : [{ label: 'Work', to: '/work' }, { label: shownTitle(w) }]);
+    // Sources the viewer can no longer open: all of them → nothing of it is shown; some → what came from them is hidden.
+    const srcs = w.sources || [], lost = srcs.filter(id => !readable(id)).length;
+    // A kind that saves as it goes shows its result while the run fills it in (`live`), in place of the chat turn.
+    let body, live = '';
+    if (w.status === 'generating') { runGen(w); try { live = k.live?.(w, ctx) || ''; } catch (e) { console.error(e); } }
+    if (srcs.length && lost === srcs.length && w.status !== 'generating') body = emptyState({ icon: 'lock', title: 'You can no longer open the documents this was made from', desc: 'So none of it is shown here. Make a new one from documents you can open.', actions: btn('New chat', { v: 'primary', icon: 'message-plus', href: '/chat' }), boxed: true });
+    else if (w.status === 'generating') body = live || genState(w, ctx);
+    else if (w.status === 'failed') body = k.held?.(w, ctx) || failState(w, ctx);
     else {
-      try { body = k.render ? k.render(w, ctx) : emptyState({ icon: 'sparkles', title: 'This can’t be shown here yet', desc: `${esc(k.label)} needs a newer version of BoMesh.`, boxed: true }); }
+      try { body = k.render ? k.render(w, ctx) : emptyState({ icon: 'work', title: 'This can’t be shown here yet', desc: `${esc(k.label)} needs a newer version of BoMesh.`, boxed: true }); }
       catch (e) { console.error(e); body = errorState({ title: 'This didn’t load', desc: String(e.message || e) }); }
+      if (lost) body = `<div class="mb-16">${alertBox('default', 'Made partly from documents you can no longer open', 'What came from them is hidden.', '', { icon: 'lock' })}</div>${body}`;
+      if (k.showNext?.(w, ctx) !== false) body += continueLine(w);
+      if (made.has(w.id)) body = doneState(w, body);
     }
-    const layout = k.layout === 'wide' ? 'page--wide work-page--wide' : k.layout === 'doc' ? 'page--wide work-page--doc' : 'work-page';
+    const lay = typeof k.layout === 'function' ? k.layout(w, ctx) : k.layout;
+    const layout = lay === 'wide' ? 'page--wide work-page--wide' : lay === 'doc' ? 'page--wide work-page--doc' : lay === 'focus' ? 'work-page work-page--focus' : lay === 'paper' ? 'work-page work-page--paper' : 'work-page';
     // A kind's side panel (the review's evidence) sits beside the page, non-modal, so the work stays usable while it's open.
     let panel = '';
-    if (w.status !== 'generating') { try { panel = k.panel?.(w, ctx) || ''; } catch (e) { console.error(e); } }
-    return `<div class="split work-split"><div class="split__main">${scroller(`<div class="page ${layout}">${header(w, k, ctx)}${body}</div>`)}</div>${panel}</div>`;
+    if ((live || !['generating', 'failed'].includes(w.status)) && (!srcs.length || lost < srcs.length)) { try { panel = k.panel?.(w, ctx) || ''; } catch (e) { console.error(e); } }
+    return `<div class="split work-split"><div class="split__main">${scroller(`<div class="page ${layout}">${header(w, k, ctx, live)}${body}</div>`)}</div>${panel}</div>`;
   };
   AFTER.workItem = ({ params }) => {
-    const w = workById(params.id);
-    if (w && w.status !== 'generating' && canSee(w)) { try { kindOf(w).after?.(w, ctxFor(w)); } catch (e) { console.error(e); } }
+    const w = workById(params.id); if (!w || !canSee(w)) return;
+    const k = kindOf(w);
+    if (w.status !== 'generating' || k.live) { try { k.after?.(w, ctxFor(w)); } catch (e) { console.error(e); } }
   };
 
   /* Rename: the title is the control. Enter or leaving it applies at once (Undo); an empty or unchanged title just closes.
@@ -419,19 +547,22 @@
     S.ui.workItem = {};
     if (!name || name === prev) { refresh(); return; }
     const evs = (D.events || []).filter(e => e.work === w.id), prevEv = evs.map(e => e.title);
-    w.title = name; save(w); evs.forEach(e => (e.title = `${name.split(' — ')[0]} closes`)); refresh();
+    w.title = name; delete w.autoTitle; save(w); evs.forEach(e => (e.title = `${name.split(' — ')[0]} closes`)); refresh();
     toast(`Renamed to “${name}”`, { action: { label: 'Undo', run: () => { w.title = prev; evs.forEach((e, i) => (e.title = prevEv[i])); save(w); refresh(); } } });
   };
 
   /* More menu */
+  const SHAREABLE = ['quiz', 'draft', 'guide'];
   function moreItems(w) {
-    const k = kindOf(w), ctx = ctxFor(w), gen = w.status === 'generating', sp = ctx.sp, items = [];
+    const k = kindOf(w), ctx = ctxFor(w), gen = w.status === 'generating' || w.status === 'failed', sp = ctx.sp, items = [];
     if (!gen) { try { items.push(...(k.menu?.(w, ctx) || [])); } catch (e) { console.error(e); } }
     if (!gen && ctx.canEdit) items.push({ label: 'Duplicate', icon: 'copy', run: () => duplicate(w) });
-    if (!gen && k.canDownload?.(w, ctx) !== false) {
+    if (!gen && !k.ownDownload && k.canDownload?.(w, ctx) !== false) {
       items.push({ label: 'Download as Word', icon: 'file-text', run: () => download(w, 'word') }, { label: 'Download as PDF', icon: 'download', run: () => download(w, 'pdf') });
       try { items.push(...(k.downloads?.(w, ctx) || [])); } catch (e) { console.error(e); }
     }
+    // A link that shows it to anyone, or to people invited by email (features/shares.js); the space is asked for apart.
+    if (!gen && ctx.isOwner && SHAREABLE.includes(w.kind)) items.push(X.shares.menuItem('work', w.id));
     if (!gen && ctx.isOwner && sp && w.status !== 'published') items.push(w.visibility === 'space' ? { label: 'Make private', icon: 'lock', run: () => setVisibility(w, 'private') } : { label: `Share to ${sp.name}`, icon: 'share', run: () => setVisibility(w, 'space') });
     if (ctx.isOwner) items.push(...(items.length ? [{ sep: true }] : []), { label: 'Delete', icon: 'trash', danger: true, run: () => remove(w) });
     return items;
@@ -450,15 +581,16 @@
     const prev = w.visibility; w.visibility = v; save(w); audit(v === 'space' ? 'Shared work to space' : 'Made work private', w.title); refresh();
     toast(v === 'space' ? `Shared to ${spaceById(w.space)?.name || 'the space'}` : 'Now only you can see it', { action: { label: 'Undo', run: () => { w.visibility = prev; save(w); refresh(); } } });
   }
-  /** Unpublished work goes at once (Undo brings it back); published work takes students' results with it, so that asks first. */
-  function remove(w) {
+  /** Unpublished work goes at once (Undo brings it back); published work takes students' results with it, so that asks
+      first. From its page it goes back to Work; from a card (`leave: false`) the list stays where it is. */
+  function remove(w, { leave = true } = {}) {
     const run = () => {
       const i = works().indexOf(w); if (i < 0) return;
       works().splice(i, 1);
       const evs = (D.events || []).filter(e => e.work === w.id);
       if (evs.length) D.events = D.events.filter(e => e.work !== w.id);
       audit('Deleted work', w.title);
-      go('/work');
+      if (leave) go('/work'); else refresh();
       toast(`Deleted “${w.title}”`, { action: { label: 'Undo', run: () => { works().splice(Math.min(i, works().length), 0, w); if (evs.length) (D.events ??= []).push(...evs); refresh(); } } });
     };
     if (w.status !== 'published') { run(); return; }
@@ -466,8 +598,7 @@
   }
 
   /* ═══════════════ Exports ═══════════════ */
-  X.workItem = workItem;
   X.worksVisible = worksVisible;
   X.workIcon = workIcon;
-  X.work = { create, cite, cites, sourcePicker, docsForSpace, save, exportWord, exportPdf, download, canEdit, canSee, ctxFor, myAttempt, statusChip, tile, byId: workById, audit, newButton, sourceLine };
+  X.work = { makingIn: conv => works().find(w => w.conv === conv && w.kind === 'quiz' && w.status === 'generating' && isOwner(w)) || null, create, cite, cites, sourceBtn, readable, continueLine, docsForSpace, save, exportWord, exportPdf, download, downloadBtn, canEdit, canSee, ctxFor, myAttempt, statusChip, tile, byId: workById, audit, sourceLine, grid: workGrid, gridSkeleton, fail, viewing, play, kindOf, summary };
 })();

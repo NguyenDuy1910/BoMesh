@@ -71,6 +71,7 @@ EXPECTED_TABLES = {
     "password_reset_tokens",
     "permissions",
     "platform_connector_settings",
+    "ai_usage_days",
     "platform_health_checks",
     "recent_items",
     "request_idempotency",

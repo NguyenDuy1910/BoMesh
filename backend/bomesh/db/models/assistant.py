@@ -40,10 +40,12 @@ from bomesh.db.models.base import (
 SANDBOX_STATUSES = ("active", "expired", "closed")
 GENERATION_STATES = ("completed", "interrupted", "failed")
 FEEDBACK_RATINGS = ("helpful", "unhelpful")
-MESSAGE_ITEM_RELATIONS = ("attachment", "artifact")
+MESSAGE_ITEM_RELATIONS = ("attachment", "artifact", "read")
 ARTIFACT_KINDS = ("file", "draft", "evidence_review", "study_guide", "quiz")
 ARTIFACT_AUDIENCES = ("private", "space")
 EVIDENCE_CELL_STATES = ("generating", "supported", "partial", "not_found", "failed")
+#: A conversation's mode is a key of the mode files (``agent/modes``), not a fixed vocabulary.
+CONVERSATION_MODE_PATTERN = "^[a-z][a-z0-9-]{0,62}$"
 
 
 class Conversation(UUIDPrimaryKeyMixin, TimestampMixin, Base):
@@ -54,6 +56,7 @@ class Conversation(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         UniqueConstraint("tenant_id", "code"),
         Index(None, "tenant_id", "owner_user_id", "last_message_at"),
         Index(None, "tenant_id", "owner_user_id", "updated_at"),
+        CheckConstraint(f"mode ~ '{CONVERSATION_MODE_PATTERN}'", name="conversation_mode_is_a_key"),
     )
 
     tenant_id: Mapped[UUID] = uuid_fk("tenants.id", nullable=False)
@@ -62,8 +65,11 @@ class Conversation(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     created_by_session_id: Mapped[UUID] = uuid_fk("access_sessions.id", nullable=False)
     conversation_name: Mapped[str | None] = mapped_column(String(512))
     pinned: Mapped[bool] = flag(False)
+    #: ``Conversation.mode``: the assistant mode's key (a mode file), fixed at creation.
+    mode: Mapped[str] = choice("ask", 63)
     scope_collection_ids: Mapped[list[UUID]] = uuid_array()
     scope_space_ids: Mapped[list[UUID]] = uuid_array()
+    scope_document_ids: Mapped[list[UUID]] = uuid_array()
     summary: Mapped[str | None] = mapped_column(Text)
     summary_updated_at: Mapped[datetime | None] = timestamp()
     #: Agent working state; never exposed.
@@ -154,7 +160,12 @@ class Message(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
 
 
 class MessageItem(CreatedAtMixin, Base):
-    """An Item attached to or produced by one message."""
+    """An Item attached to, produced by or read for one message.
+
+    ``read`` names a document (or Work artifact) whose content the assistant opened
+    for an answer, cited or not: what a link to the conversation may show depends
+    on it (``sharing/content.py``). It never makes the item a resource of later turns.
+    """
 
     __tablename__ = "message_items"
     __table_args__ = (
@@ -223,6 +234,9 @@ class Artifact(Base):
             name="evidence_review_matches_kind",
         ),
         CheckConstraint(
+            "quiz_draft IS NULL OR kind = 'quiz'", name="quiz_draft_matches_kind"
+        ),
+        CheckConstraint(
             "audience <> 'space' OR space_id IS NOT NULL",
             name="space_artifact_names_space",
         ),
@@ -234,6 +248,8 @@ class Artifact(Base):
     space_id: Mapped[UUID | None] = uuid_fk("spaces.id")
     audience: Mapped[str] = choice("private")
     evidence_review: Mapped[JsonObject | None] = mapped_column(JSONB(none_as_null=True))
+    #: A QUIZ's questions while they are written (``QuizDraft``); NULL once every one is stored.
+    quiz_draft: Mapped[JsonObject | None] = mapped_column(JSONB(none_as_null=True))
 
 
 class ArtifactSourceItem(Base):

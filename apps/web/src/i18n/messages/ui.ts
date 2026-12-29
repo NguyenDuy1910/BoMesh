@@ -8,6 +8,15 @@ const vi = {
   confirm: "Xác nhận",
   undo: "Hoàn tác",
   clear: "Xóa",
+  /** The bar over selected text (`SelectionToolbar`). */
+  selection: {
+    label: "Thao tác với vùng chọn",
+    ask: "Hỏi AI",
+    askPassage: "Hỏi AI về đoạn này",
+    copy: "Sao chép",
+    copied: "Đã sao chép",
+    copyFailed: "Không sao chép được",
+  },
   /** Status vocabulary of `StatusChip` (preview `STATUS`). */
   status: {
     doc: {
@@ -103,6 +112,7 @@ const vi = {
   },
   rename: "Đổi tên",
   barChart: "Biểu đồ cột",
+  total: "Tổng",
   sections: "Mục",
   /** Connector registry names that aren't brands (`AppIcon` `APPS`). */
   apps: {
@@ -120,6 +130,14 @@ export const uiText = defineMessages(vi, {
   confirm: "Confirm",
   undo: "Undo",
   clear: "Clear",
+  selection: {
+    label: "Selection actions",
+    ask: "Ask AI",
+    askPassage: "Ask AI about this passage",
+    copy: "Copy",
+    copied: "Copied",
+    copyFailed: "Couldn’t copy",
+  },
   status: {
     doc: {
       ready: "Ready",
@@ -211,6 +229,7 @@ export const uiText = defineMessages(vi, {
   },
   rename: "Rename",
   barChart: "Bar chart",
+  total: "Total",
   sections: "Sections",
   apps: {
     upload: "File upload",

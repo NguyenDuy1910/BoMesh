@@ -8,12 +8,11 @@ import { toast } from "@/components/ui/Toast";
 import { shellText } from "@/i18n/messages/shell";
 import { uiText } from "@/i18n/messages/ui";
 import { textOf, useMessages } from "@/lib/i18n";
-import { useSession } from "@/lib/session";
 import { useWorkspace } from "@/lib/workspace";
 import { closeInbox } from "@/modules/inbox";
 
 import { endTour } from "./overlays";
-import { canvasReady, markWelcomeSeen, shownTourSteps, TOUR, TOUR_PATH, tourTarget } from "./tour";
+import { canvasReady, shownTourSteps, TOUR, TOUR_PATH, tourTarget } from "./tour";
 import { placeCard, resolveStep, revealBy, spotlightPath, stepAfter } from "./tourLayout";
 
 /** Below this width the card is a bottom sheet. */
@@ -30,19 +29,16 @@ const SCROLL_KEYS: Readonly<Record<string, true>> = { PageUp: true, PageDown: tr
 
 /**
  * Product tour on New chat (preview `features/chat.js` tour): a short, modal walk through New chat and the sidebar. It
- * starts from the welcome card (a new member's first visit to the landing), Getting started's "Take the tour" and Help ›
- * Product tour; it opens New chat and waits until it has finished loading. The page is hidden behind a dark scrim with a
+ * starts only from Help › Product tour; it opens New chat and waits until it has finished loading. The page is hidden behind a dark scrim with a
  * spotlight hole on the step's target and inert while the
  * tour runs: no clicks, no scrolling (wheel, touch or keys; only the tour scrolls a target into view), no shortcuts, no
  * menus. Skip tour and Escape end it. Steps are resolved every time the card is painted, so one whose target isn't on
  * screen is skipped, and the ring, hole and card follow the target when the page resizes or changes.
  * The card sits next to its target, never over it (`placeCard`: right of a sidebar item, below or above main content); on
  * phones it is a bottom sheet with the target scrolled above it. Focus moves to the card only when the step changes.
- * However the tour ends, the welcome card counts as answered.
  */
 export function ProductTour({ onStart }: { onStart: () => void }) {
-  const { workspace, id: workspaceId } = useWorkspace();
-  const user = useSession()?.user.name;
+  const { workspace } = useWorkspace();
   const pathname = usePathname();
   const router = useRouter();
   const cardRef = useRef<HTMLDivElement>(null);
@@ -64,7 +60,6 @@ export function ProductTour({ onStart }: { onStart: () => void }) {
 
   const end = useCallback(
     (done: boolean) => {
-      markWelcomeSeen(user, workspaceId);
       document.querySelector(".app")?.removeAttribute("inert");
       const composer = document.querySelector<HTMLTextAreaElement>("#chat-input");
       if (done) {
@@ -77,7 +72,7 @@ export function ProductTour({ onStart }: { onStart: () => void }) {
       }
       endTour();
     },
-    [user, workspaceId],
+    [],
   );
 
   // Start on New chat (closing the off-canvas sidebar and the Inbox) once it has finished loading; leaving it ends the tour.

@@ -75,7 +75,7 @@ recipient. It is not a universal join key.
 
 | Domain | Owning relationship | Intentional user reference |
 |---|---|---|
-| Conversation | `conversation_id -> messages`; `resource_shares.conversation_id` (its live shares) | `owner_user_id`; `created_by_session_id` records the creating user session |
+| Conversation | `conversation_id -> messages`; `resource_shares.conversation_id` (links to it) | `owner_user_id`; `created_by_session_id` records the creating user session |
 | Knowledge | `item_id -> item_revisions`; `item_shortcuts`, `saved_items`, `recent_items`, `space_materials`, `message_items`, `message_citations`, `artifact_source_items`, `resource_shares` reference Items; `item_concepts -> concepts -> concept_schemes`; `document_profiles`, `document_applicability`, `document_supersessions` (1:1 / per Document) | `created_by_user_id`; `owner_user_id` on Documents; `user_id` on saved/recent items and saved searches |
 | Contribution | `contributions.item_id` (candidate) `-> target_item_id` (Collection); suggested concepts are the candidate's `item_concepts` | contributor and reviewer user fields |
 | Ingestion | `integration_connection_id -> ingestion_sources -> external_resources -> item_id`; `ingestion_sources -> ingestion_syncs`; `ingestion_runs -> ingestion_run_items -> item_id` | creator/owner fields only |
@@ -571,10 +571,10 @@ with the provider's row, not with the canonical one.
 | `auth_identities.profile` | the identity provider's normalized profile | provider-shaped, informational |
 | `integration_connections.config`, `ingestion_sources.config`/`sync_checkpoint` | the connector | provider-specific, opaque to the core |
 | `external_resources.provider_data` | the connector: provider facts about one external object (labels, owners, provider path and kind, hierarchy, its cache) | provider-specific; the canonical Item never holds them |
-| `item_revisions.exports` | the producers of derived products (representation, cover, Structured Document manifest, archive expansion summary) | manifests of products, read with their revision |
+| `item_revisions.exports` | the producers of derived products (representation, cover, Structured Document manifest, archive expansion summary, a Work artifact's outline) | manifests of products, read with their revision |
 | `document_profiles.source_metadata` | the batch import (`document_contract.md` "Source metadata"): the source catalogue record a Document was created from — record id, source, URL, the raw fields as the source gave them, the normalised snapshot and the source categories with their paths | catalogue fields differ per source (MARC, OJS, curricula) and are read whole: by CLASSIFYING as hints and by reviewers as lineage; what queries filter on (issuer, number, dates, applicability) is copied into the typed profile columns with field source `source` |
 | `document_profiles.assessment` | the value assessment (`document_contract.md` "Value assessment"): `reasons`, `evidence` (count per detector), `duplicates` (item ids), `model`, `prompt_version` | evidence and reasons are read whole for display and audit; what the gate, filters and facet read (verdict, value, flags, revision, acknowledgement) are typed columns |
-| `contributions.suggestions`/`flags`, `request_types.fields`/`rules`, `requests.fields`/`assistant_context`/`eligibility`, `artifacts.evidence_review`, `evidence_review_cells.citations`, `message_citations.highlights` | their service, typed in the API | small documents read whole with the row |
+| `contributions.suggestions`/`flags`, `request_types.fields`/`rules`, `requests.fields`/`assistant_context`/`eligibility`, `artifacts.evidence_review`, `artifacts.quiz_draft`, `evidence_review_cells.citations`, `message_citations.highlights` | their service, typed in the API | small documents read whole with the row |
 | `ingestion_runs.scope`/`configuration`, `ingestion_run_items.phases`, `ingestion_syncs.failures`, `operations.error`, `*.error` | the run, sync or operation | snapshots and google.rpc.Status, read whole |
 | `conversations.state`, `sandbox_sessions.manifest`/`provider_state` | the assistant runtime | never exposed |
 | `audit_logs.details` | the audit writer | append-only detail, never filtered |
@@ -590,22 +590,28 @@ reader).
 ### Resource shares
 
 `resource_shares` is the one table behind every URL the platform hands
-out: sharing a document, collection, space or conversation, and inviting
+out: sharing a document, collection, space, conversation or artifact, and inviting
 people into a workspace, a space or a collection (API resource
 `workspaces/{workspace}/shares/{share}`, web URL `/s/{token}`). Its columns
 decide what a share does, never its caller:
 
-- `kind = share` points at exactly one target (`item_id`, `space_id` or
-  `conversation_id`). For knowledge and spaces it **grants nothing**: the
-  person who opens it must be signed in and already able to read the target
-  (`item_model.md` §6 invariant 5: references never grant access); otherwise
-  it offers Request access. Its URL is `/s/{share id}`, so it can be copied
-  again at any time. `audience` (`workspace`: active members; `people`:
-  `recipient_user_ids`) decides who it resolves for. A conversation is not
-  knowledge and is owner-private, so a live share is exactly what lets its
-  audience read it: the **live** conversation (turns the owner adds later
-  included), read-only, every turn and citation re-filtered for the reader;
-  only the owner converses.
+- `kind = share` points at exactly one target. For knowledge and spaces
+  (`item_id`, `space_id`) it **grants nothing**: the person who opens it must
+  be signed in and already able to read the target (`item_model.md` §6
+  invariant 5: references never grant access); otherwise it offers Request
+  access. Its URL is `/s/{share id}`, so it can be copied again at any time.
+  `audience` (`workspace`: active members; `people`: `recipient_user_ids`)
+  decides who it resolves for.
+- A share of a conversation (`conversation_id`) or an artifact (`item_id` with
+  `artifact_revision`) is a **link** read outside the workspace: `audience`
+  `public` (anyone, signed in or not) or `invited` (`invited_emails`). It shows
+  what it took at `content_at`, never what its owner adds later, and withholds
+  what rests on documents that may not leave the workspace (`item_model.md` §6
+  invariant 13). Its URL is the row's ID under authenticated encryption
+  (AES-SIV, a key derived from `BOMESH_AUTH_JWT_SECRET`): it cannot be guessed,
+  is the same each time it is copied, and nothing secret is stored; the plain
+  ID opens nothing. Replacing that secret ends every link. It also ends with
+  its target, its creator's membership and the workspace.
 - `kind = invite` targets a scope that holds role grants (no target = the
   workspace; `space_id`; a Collection `item_id`) and carries the `role_id` it
   grants. Accepting it (any signed-in account, `audience = anyone`) creates
@@ -619,15 +625,28 @@ decide what a share does, never its caller:
   creation, and "reset link" revokes and creates a new one.
 - `expires_at`, `max_uses`/`use_count` (invites) and `revoked_at` bound a
   share; DeleteShare revokes (never undone). Accepting twice is a no-op that
-  uses nothing. Every create, revoke and accept is audited.
+  uses nothing. Every create, update, refresh, revoke and accept is audited.
 
 `recipient_user_ids` is a uuid array (small, read whole, trigger-checked to
 be active members of the tenant, GIN-indexed for "shared with me"), like
 `conversations.scope_collection_ids`; a recipients table would add a table
 without its own identity or lifecycle. `resource_shares` replaces
-`conversation_shares` and `conversation_share_recipients`; there is no
-conversation snapshot. The old `item_links` (a Document shown inside another
-Collection) is renamed `item_shortcuts`, so "link" names no table.
+`conversation_shares` and `conversation_share_recipients`. The old
+`item_links` (a Document shown inside another Collection) is renamed
+`item_shortcuts`, so "link" names no table.
+
+The columns of a link: `invited_emails` (people invited need not be members
+or have an account, so user IDs cannot name them; the address of the account
+that opens the link is compared), `message_ids` / `artifact_revision` and
+`content_at` (what it shows, by reference to rows that are never rewritten:
+a superseded message and a past revision stay). Rejected: a copy of the content
+(it would outlive a revoked permission, a deleted conversation and the purge);
+a time cutoff (a retry or edit supersedes messages without a trace of what was
+active at that time); a stored token (the encrypted ID needs none). Existing
+databases: add the columns, replace the table's CHECKs and trigger and
+`message_items`' relation CHECK, revoke conversation shares made for the
+workspace or members, and run `sync_catalog` (`shares.update`,
+`shares.refresh`).
 
 ### API resource persistence
 
@@ -651,6 +670,7 @@ merge, upload lineage, the faceted taxonomy) are justified in `item_model.md`
 | `code` columns (see "ID policy") | client-chosen `{resource}Id` values had no column | using the uuid only (cannot honour client IDs) |
 | `ingestion_sources.sync_checkpoint` (jsonb, nullable) | the API rewrite dropped the connector cursor, so every sync re-listed the whole Source and incremental providers (Google Drive's Changes API) never reported deletions: removed files stayed live | a full listing plus a `last_seen_at` sweep (one complete crawl per sync, and a crawl that misses a file through a transient error would tombstone it); a `source_checkpoints` table (one row per source with no identity or lifecycle of its own). Impact: one opaque, connector-owned cursor per source; written only when a sync finished without failures, cleared when `config` is replaced so the next sync re-scans |
 | `tenants.visibility` (`private \| public`) | a workspace could only be entered by admin invitation; public workspaces (a university open to applicants) need self-service joining and a public listing | an invite link shared publicly (it expires, is single-audience and cannot be listed); a `public` flag in `tenants.settings` (it filters ListWorkspaces, so it must be an indexed-capable column, and JSON settings are never filtered). Impact: one column; joining reuses `tenant_memberships` and `role_assignments` (`roles/workspaceMember`), and the visitor preview evaluates the existing `all_members` grants, so no new grant path exists |
+| `conversations.mode` (varchar(63), not null, default `ask`; CHECK on the key pattern) | a conversation had no record of what it is for, so New chat's Practice and Report could not be conversations: the tools, the mode's instructions and the preloaded skills of every turn must come from the conversation itself, constant across its turns so the request prefix stays cacheable, and `Conversation.mode` is returned on Get/List | the `state` jsonb (never exposed and never filtered, while `mode` is an API field a list may filter); a field on each Converse request (the mode could drift within one conversation and break the cached prefix); a mode table (modes are files of the agent runtime with no lifecycle in the database, so a CHECK on the key pattern and the service's registry check replace a foreign key). Impact: one column; existing rows are `ask`, which is exactly what they were |
 
 Targeted columns, each a filter, authorization or lifecycle input:
 `tenants.template`, `demo`, `ingestion_paused_at` and the `creating |
@@ -658,8 +678,11 @@ archived` states; `users.status` (`active | suspended`) and
 `last_active_at`; `tenant_memberships.last_active_at` (sessions have no
 tenant); `roles.description`, `deleted_at`; `permissions.title`,
 `custom_roles_supported`; `conversations.code`, `pinned`,
-`scope_collection_ids`/`scope_space_ids` (small, read whole, trigger-checked;
-a join table would add a table without a reverse lookup) and `deleted_at`;
+`scope_collection_ids`/`scope_space_ids`/`scope_document_ids` (small, read
+whole, trigger-checked; a join table would add a table without a reverse
+lookup; documents have their own array because a Collection entry means its
+subtree, and `message_items` attachments belong to one turn and never narrow
+search) and `deleted_at`;
 `messages.generation_state` and `feedback_*`; `ingestion_sources.tenant_id`,
 `code`, `schedule_*`, `next_sync_at`, `paused_at`,
 `external_resource_label`; `ingestion_runs.retry_of_run_id`;
@@ -687,6 +710,34 @@ special-Collection discriminator (now `item_type`), `space_id`, `merged_into_ite
 (`superseded_at`); `groups.status` and `group_memberships.status`
 (`deleted_at`); `artifacts.owner_user_id`, `created_at`, `updated_at` (the
 Item's).
+
+### AI usage and quotas
+
+`ai_usage_days` holds what AI costs: one counter per UTC day, workspace,
+person, provider, model and purpose, raised by the `usage` object the provider
+returns with every response (tokens always; `cost` where the provider sends it).
+
+| Addition | Limitation it removes | Alternatives rejected |
+| --- | --- | --- |
+| `ai_usage_days` | provider usage reached only the log: nothing could show or limit what a workspace or a person uses | a row per call (millions during ingestion, read only as sums); summing `messages` (no tokens, no quizzes, reports or documents, and deleting a conversation would refund it); the providers' own usage APIs alone (they know the API key, not our workspaces or people) |
+| `tenants.monthly_ai_token_limit`, `member_monthly_ai_token_limit`; `tenant_memberships.monthly_ai_token_limit` | no limit could be set | `tenants.settings` JSON (read on every request and compared in SQL); a limits table (one optional number per workspace and per member) |
+
+- **Unit.** Limits count tokens: the one figure every provider reports with
+  every response. Money is shown where a provider states it, never computed from
+  a price list of ours.
+- **Period.** The calendar month in UTC, the period OpenAI and OpenRouter use.
+- **What counts.** Chat, quizzes, reports and the search behind them. Document
+  processing is measured and shown but never counted: a bulk import by an
+  administrator must not stop students from asking.
+- **When it stops.** The limit is checked before a turn, a creation or a change
+  starts; what has started finishes. Like the providers' own limits, use can end
+  slightly above the limit.
+- **Writing.** Calls add to an in-process buffer that is written within seconds
+  as one upsert per counter, and at the end of the turn or operation; a check
+  adds what is still in the buffer. A failed write is retried and never fails the call.
+  Who a call is for is ambient (`services/ai_usage/metering.py`): the turn, the
+  generation, the search or the document's processing names it; a call made for
+  none of these is `other`, without a workspace.
 
 ### Column names
 

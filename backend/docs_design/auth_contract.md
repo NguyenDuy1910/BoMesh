@@ -52,9 +52,11 @@ of it. A visitor may call only:
   `document.assessment.flags`, `spaces`) count nothing; a filter may name
   (`parentItem`, `ancestors`) only items of that catalog, and `name = "…"`
   finds a document only inside it;
-- GetWorkspaceAssistant, reduced to `welcomeMessage` and the every-role
-  starter prompts (so New chat greets the visitor; sending a question needs
-  membership);
+- GetWorkspaceAssistant, reduced to `welcomeMessage`, the every-role starter
+  prompts and `modes` (so New chat greets the visitor with the member's tabs
+  and example questions; sending a question needs membership);
+- ListArtifactTemplates: the quick starts of those modes (static per
+  deployment, no workspace data; generating needs membership);
 - GetWorkspaceSettings, reduced to `modules` and `branding` (which pages
   exist, accent and map background);
 - ListSpaces, the directory a member without any space role sees, with
@@ -185,8 +187,10 @@ methods ignore any bearer token; there is no session-upgrade path.
 - The bearer token resolves to an ACTIVE, unexpired Session of an ACTIVE User;
   anything else is `401 UNAUTHENTICATED`. Identity is never taken from caller
   input (no user, workspace, role or permission headers or body fields).
-- Sessions expire at `expireTime`. There is no refresh method; an expired
-  session requires a new CreateSession.
+- Sessions expire at `expireTime`, `BOMESH_AUTH_JWT_EXPIRES_IN_SECONDS` after
+  sign-in (default 7 days), used or not. There is no refresh method; an expired
+  session requires a new CreateSession. Every request checks the session row, so
+  the ways to end one below take effect at the next request, whatever its lifetime.
 - DeleteSession ends the session (`ACTIVE` → `ENDED`) and revokes its token. It
   returns the ended Session; sessions end softly and stay readable. Ending an
   already ENDED session is `400 FAILED_PRECONDITION`; another user's session is
@@ -241,7 +245,11 @@ year a member belongs to. It is personal data:
 ## Error rules
 
 - Global OpenAPI security is bearer; CreateUser, CreateSession,
-  SendPasswordReset and ResetPassword declare `security: []`.
+  SendPasswordReset and ResetPassword declare `security: []`. ResolveShare,
+  ReadSharedContent and ReadSharedFile take a token or none: a `PUBLIC` link
+  opens without an account, an `INVITED` one for the account whose email address
+  was invited (`api_design.md` §4 "Share"). Password accounts do not prove their
+  email address, so an invited link relies on both the address and the secret URL.
 - Errors use the shared error envelope (canonical code plus `reason`);
   stable reasons: `INVALID_CREDENTIALS`, `USER_SUSPENDED`,
   `EMAIL_ALREADY_USED`, `USERNAME_ALREADY_USED`, `RESET_TOKEN_INVALID`.
