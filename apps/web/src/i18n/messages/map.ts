@@ -67,8 +67,6 @@ const vi = {
     noMatchConcepts: "Sơ đồ tìm theo tên mục phân loại và các tài liệu bạn có thể đọc.",
     noMatchCollections: "Sơ đồ tìm theo tên kho tài liệu và các tài liệu bạn có thể đọc.",
     searchInKnowledge: "Tìm trong mục Tài liệu",
-    emptyTitle: "Không gian làm việc chưa có tài liệu nào được công bố",
-    emptyDescription: "Sơ đồ sẽ đầy dần khi tài liệu được công bố.",
   },
 
   legend: {
@@ -177,8 +175,6 @@ export const mapText = defineMessages(vi, {
     noMatchConcepts: "The map finds concept names and documents you can read.",
     noMatchCollections: "The map finds collection names and documents you can read.",
     searchInKnowledge: "Search in Knowledge",
-    emptyTitle: "Your workspace has no published documents yet",
-    emptyDescription: "The map fills in as documents are published.",
   },
 
   legend: {

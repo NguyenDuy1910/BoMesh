@@ -22,6 +22,7 @@ from bomesh.errors import (
     PermissionDenied,
 )
 from bomesh.iam.authorizer import ItemRef, Principal, WorkspaceRef, permission_denied
+from bomesh.services.ai_usage.limits import ensure_ai_allowed
 from bomesh.services.artifacts.artifact_store import (
     EVIDENCE_REVIEW_MIME_TYPE,
     MAX_TITLE_LENGTH,
@@ -164,6 +165,7 @@ class ArtifactResourceService:
                 )
                 if (replayed := await idempotency.replay(key)) is not None:
                     return await _own_operation(session, ctx, replayed)
+            await ensure_ai_allowed(session, workspace_id, ctx.user_id)
             sources = await self._sources(session, ctx, workspace_id, spec.source_items)
             space_id = (
                 await member_space(session, ctx, workspace_id, spec.space, permission="artifacts.create")
@@ -267,6 +269,7 @@ class ArtifactResourceService:
                 )
                 if (replayed := await idempotency.replay(key)) is not None:
                     return await _own_operation(session, ctx, replayed)
+            await ensure_ai_allowed(session, workspace_id, ctx.user_id)
             require_etag(workspace_id, item, etag)
             resume = resume and artifact.kind == "quiz"
             if resume and artifact.quiz_draft is None:

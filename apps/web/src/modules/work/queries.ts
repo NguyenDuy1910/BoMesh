@@ -41,14 +41,15 @@ export function useWorkList(q: string) {
   });
 }
 
-/** How many Work artifacts the caller can read, unsearched (`pageSize=1` → `totalSize`): first run or a list, search or not. */
-export function useWorkCount() {
+/** How many Work artifacts the caller can read, unsearched (`pageSize=1` → `totalSize`): first run or a list, search or not;
+ *  `own`: only the ones they made. */
+export function useWorkCount({ own = false, enabled = true }: { own?: boolean; enabled?: boolean } = {}) {
   const { id, member } = useWorkspace();
-  const f = workFilter("");
+  const f = [workFilter(""), own && member?.name && `owner = ${quote(member.name)}`].filter(Boolean).join(" AND ");
   return useQuery({
     queryKey: [...workKeys.list(id), "count", f],
     queryFn: async () => (await listArtifacts(id, { filter: f, pageSize: 1 })).totalSize ?? 0,
-    enabled: !!member?.name,
+    enabled: enabled && !!member?.name,
     staleTime: 30_000,
   });
 }

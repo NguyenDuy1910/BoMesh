@@ -5,6 +5,7 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import { Clock, History, LogIn, Pause, Play, Plug, RefreshCw, Trash2 } from "lucide-react";
 import { useEffect, useMemo } from "react";
 
+import { AdminHeader } from "@/components/admin";
 import {
   ClearFilters,
   DataTable,
@@ -13,7 +14,7 @@ import {
   Gate,
   IconButton,
   NoMatches,
-  PageHeader,
+  
   PreviewChip,
   SearchInput,
   Segmented,
@@ -81,7 +82,7 @@ export function SourcesSection() {
 
   return (
     <>
-      <PageHeader
+      <AdminHeader
         title={m.nav.sources}
         chips={workspace.demo ? <PreviewChip label={t.sources.demo} tooltip={t.sources.demoTip} /> : null}
         actions={<AddSourceButton />}

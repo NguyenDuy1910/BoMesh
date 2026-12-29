@@ -100,7 +100,6 @@ const vi = {
     /** The folded line of work that couldn't be made. */
     failed: (n: number) => `${fmtNum(n)} bài chưa tạo được`,
     /** The first run (no work yet): one line under the header. */
-    firstRun: "Chưa có gì ở đây. Những gì bạn tạo trong Trò chuyện mới sẽ hiện ở đây.",
     /** Where the viewer is in a quiz, from the attempt kept on this device. */
     atQuestion: ({ n, total }: { n: number; total: number }) => `Câu ${fmtNum(n)}/${fmtNum(total)}`,
   },
@@ -634,7 +633,6 @@ export const workText = defineMessages(vi, {
     goOn: "Keep going",
     more: (n) => `${fmtNum(n)} more`,
     failed: (n) => `${fmtNum(n)} couldn’t be made`,
-    firstRun: "Nothing here yet. What you make in New chat shows up here.",
     atQuestion: ({ n, total }) => `Question ${fmtNum(n)}/${fmtNum(total)}`,
   },
 

@@ -7,7 +7,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import { SessionExpiredDialog } from "@/components/shell/SessionExpiredDialog";
-import { welcomesOnArrival } from "@/components/shell/tour";
 import { EmptyState, ErrorState, List, ListItem, NoMatches, SkeletonRows, StatusChip, toast, WorkspaceMark } from "@/components/ui";
 import { authPagesText } from "@/i18n/messages/auth-pages";
 import { api, call, errorMessage, resourceId, type Schema } from "@/lib/api/client";
@@ -160,8 +159,7 @@ function Chooser() {
     queryClient.removeQueries({ queryKey: workspaceQueryKey });
     const path = await openWorkspace(id, next);
     router.replace(path);
-    // A new member landing on Knowledge gets its welcome card, which confirms the join in place of the toast.
-    if (!welcomesOnArrival(id, path)) toast(m.auth.gate.joined({ workspace: workspace.displayName }));
+    toast(m.auth.gate.joined({ workspace: workspace.displayName }));
   }
 
   async function checkAgain() {
@@ -317,7 +315,7 @@ function Chooser() {
               title={m.nav.platformConsole}
               description={t.chooser.consoleDescription}
               actions={<ChevronRight className="i au-chev" aria-hidden />}
-              href="/p/workspaces"
+              href="/p/overview"
             />
           </List>
         </div>

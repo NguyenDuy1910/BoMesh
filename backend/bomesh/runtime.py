@@ -44,6 +44,12 @@ from bomesh.knowledge import ItemKnowledgeRetriever, ItemReadAccess, SemanticRer
 from bomesh.observability import create_tracer
 from bomesh.provider_gate import configure_provider_gates
 from bomesh.services import current_processing_version
+from bomesh.services.ai_usage.ledger import AiUsageLedger
+from bomesh.services.ai_usage.providers import (
+    AiProviderReader,
+    configured_providers,
+    model_uses,
+)
 from bomesh.services.agent_runtime.docker_sandbox import DockerSandbox
 from bomesh.services.agent_runtime.item_resource_resolver import ItemResourceResolver
 from bomesh.services.agent_runtime.sandbox_workspace import SandboxWorkspace
@@ -113,6 +119,8 @@ class AppRuntime:
         self._jwt_tokens: JwtTokenService | None = None
         self._google_identity: GoogleIdentityVerifier | None = None
         self._connection_providers: ConnectionProviderRegistry | None = None
+        self._ai_usage_ledger: AiUsageLedger | None = None
+        self._ai_provider_reader: AiProviderReader | None = None
 
     @property
     def config(self) -> AppConfig:
@@ -221,8 +229,24 @@ class AppRuntime:
                 langfuse_base_url=observability.langfuse_base_url,
                 langfuse_public_key=observability.langfuse_public_key,
                 langfuse_secret_key=observability.langfuse_secret_key,
-            )
+            ),
+            providers=self.ai_provider_reader(),
+            models=model_uses(self._config),
         )
+
+    def ai_usage_ledger(self) -> AiUsageLedger:
+        """The writer of what this process's model calls used (``ai_usage_days``)."""
+
+        if self._ai_usage_ledger is None:
+            self._ai_usage_ledger = AiUsageLedger(self.sessions())
+        return self._ai_usage_ledger
+
+    def ai_provider_reader(self) -> AiProviderReader:
+        """Spend, limits and credit of the AI providers in use, from their own APIs."""
+
+        if self._ai_provider_reader is None:
+            self._ai_provider_reader = AiProviderReader(configured_providers(self._config))
+        return self._ai_provider_reader
 
     def authentication_service(self, session: AsyncSession) -> AuthenticationService:
         """Sign-in credential verification inside the caller's transaction."""
@@ -701,8 +725,12 @@ class AppRuntime:
             close = getattr(transport, "aclose", None)
             if close is not None:
                 await close()
+        if self._ai_provider_reader is not None:
+            await self._ai_provider_reader.aclose()
         if self._parse_pool is not None:
             await self._parse_pool.aclose()
+        # Every model call has ended: write what they used.
+        await self.ai_usage_ledger().flush()
         if self._gotenberg is not None:
             await self._gotenberg.aclose()
         if self._storage is not None:

@@ -22,9 +22,10 @@ const LONG = 20;
  * The graded paper (preview `gradedView`): the score out of 10 as a ring, one line on how it went and what to do next
  * (`actions`: `GradedActions` in a workspace, redo and take again behind a shared link), the result per part, then the
  * same paper with every question marked from its grade. Wrong answers are open with their explanation and source; right
- * ones open on demand. A long paper has its question list beside it. `onAsk` asks the assistant about a question.
+ * ones open on demand. A long paper has its question list beside it. `onAsk` asks the assistant about a question;
+ * `onSource` shows a question's passage beside the paper (a sample).
  */
-export function GradedPaper({ attempt, quiz, actions, onAsk }: { attempt: Attempt; quiz: readonly PaperQuestion[]; actions: ReactNode; onAsk?: (q: PaperQuestion) => void }) {
+export function GradedPaper({ attempt, quiz, actions, onAsk, onSource }: { attempt: Attempt; quiz: readonly PaperQuestion[]; actions: ReactNode; onAsk?: (q: PaperQuestion) => void; onSource?: (q: PaperQuestion) => void }) {
   const t = useMessages(workText).quiz;
   const [filter, setFilter] = useState<"all" | "missed">("all");
   const qs = roundQuestions(attempt, quiz);
@@ -107,7 +108,7 @@ export function GradedPaper({ attempt, quiz, actions, onAsk }: { attempt: Attemp
             />
           ) : null}
         </header>
-        <PaperParts parts={shown} render={(q) => <GradedQuestion key={q.id} q={q} n={number.get(q.id) ?? 0} attempt={attempt} onAsk={onAsk} />} />
+        <PaperParts parts={shown} render={(q) => <GradedQuestion key={q.id} q={q} n={number.get(q.id) ?? 0} attempt={attempt} onAsk={onAsk} onSource={onSource} />} />
       </article>
       {qs.length > LONG ? (
         <aside className="quiz-sheet" aria-labelledby="quiz-sheet-h">
@@ -147,7 +148,7 @@ export function TakeAgain({ attempt, onPress }: { attempt: Attempt; onPress: () 
   );
 }
 
-function GradedQuestion({ q, n, attempt, onAsk }: { q: PaperQuestion; n: number; attempt: Attempt; onAsk?: (q: PaperQuestion) => void }) {
+function GradedQuestion({ q, n, attempt, onAsk, onSource }: { q: PaperQuestion; n: number; attempt: Attempt; onAsk?: (q: PaperQuestion) => void; onSource?: (q: PaperQuestion) => void }) {
   const t = useMessages(workText).quiz;
   const ans = attempt.answers[q.id];
   const grade = attempt.grades[q.id];
@@ -196,7 +197,7 @@ function GradedQuestion({ q, n, attempt, onAsk }: { q: PaperQuestion; n: number;
             </p>
           ) : null}
           <div className="pq__foot">
-            <QuestionSource source={grade?.source} />
+            <QuestionSource source={grade?.source} onOpen={onSource && (() => onSource(q))} />
             {onAsk ? (
               <button type="button" className="link-button" onClick={() => onAsk(q)}>
                 {t.askThis}

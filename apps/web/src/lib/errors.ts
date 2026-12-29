@@ -30,6 +30,7 @@ const REASON_ACTION: Readonly<Partial<Record<Reason, ErrorAction>>> = {
   MODEL_STREAM_ERROR: "retry",
   AGENT_EXECUTION_FAILED: "retry",
   EMPTY_ANSWER: "retry",
+  AI_PROVIDER_LIMIT_REACHED: "retry",
 };
 
 const STATUS_ACTION: Readonly<Partial<Record<Status, ErrorAction>>> = {

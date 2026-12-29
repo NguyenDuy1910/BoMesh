@@ -9,6 +9,7 @@ import subprocess
 import sys
 from collections.abc import AsyncIterator
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 import pytest_asyncio
@@ -20,6 +21,7 @@ from bomesh.services.knowledge_items.parse_pool import (
     ParseProcessDied,
     excluding_parse_waits,
 )
+from bomesh.services.ai_usage.metering import AI_USAGE, ai_usage_scope
 from parse_support import ScriptedProcessor
 
 pytestmark = pytest.mark.asyncio
@@ -284,3 +286,24 @@ async def test_children_exit_when_their_parent_is_killed(tmp_path: Path) -> None
                 os.kill(pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
+
+
+async def test_what_a_child_used_counts_for_the_document_being_parsed(
+    make_pool: object, tmp_path: Path
+) -> None:
+    pool = make_pool()  # type: ignore[operator]
+    workspace = uuid4()
+
+    with ai_usage_scope(tenant_id=workspace, user_id=None, purpose="document_processing"):
+        document = await pool.parse(
+            _file(tmp_path, "scan.txt", "metered"),
+            file_name="scan.txt",
+            read_images=True,
+            transcripts=_Transcripts(),
+        )
+
+    assert _text(document)[0] == "metered"
+    [(key, count)] = AI_USAGE.take().items()
+    assert (key.tenant_id, key.user_id, key.purpose) == (workspace, None, "document_processing")
+    assert (key.provider, key.model) == ("openrouter", "vision-1")
+    assert (count.requests, count.input_tokens, count.output_tokens) == (1, 300, 20)

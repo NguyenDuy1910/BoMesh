@@ -15,7 +15,7 @@ from uuid import UUID, uuid5
 from bomesh.agent import ResourceRef, StartedArtifact
 from bomesh.agent.models import ToolResult
 from bomesh.agent.tools import ToolInvocation, safe_tool_failure
-from bomesh.errors import FailedPrecondition, InvalidArgument
+from bomesh.errors import FailedPrecondition, InvalidArgument, ResourceExhausted
 from bomesh.provider_gate import ProviderUnavailableError
 
 #: How long a start waits to learn whether its PDFs can be read; within a tool's own budget.
@@ -132,6 +132,9 @@ async def start_artifact(
     except FailedPrecondition as exc:
         # MODULE_DISABLED, a workspace that is not usable: the model tells the user.
         return failure(exc.message, "failed_precondition")
+    except ResourceExhausted as exc:
+        # An AI limit reached since the turn started: what runs finishes, nothing new starts.
+        return failure(exc.message, "resource_exhausted")
     except Exception as exc:
         refusal = safe_tool_failure(exc)
         if refusal is None:

@@ -3,40 +3,17 @@
 import { Button, TextArea, Tooltip } from "@heroui/react";
 import clsx from "clsx";
 import { ArrowUp, Square } from "lucide-react";
-import { memo, useEffect, useRef, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
+import { memo, useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 
 import { chatText } from "@/i18n/messages/chat";
 import { useMessages } from "@/lib/i18n";
 import { AttachMenu, AttachmentCard, type ComposerAttachments } from "@/modules/artifacts";
 
 import type { ConversationScope } from "../api";
+import { setDraft, useDraft } from "../drafts";
+import { useAiQuota } from "../useAiQuota";
+import { QuotaNotice } from "./QuotaNotice";
 import { ScopePicker, useScope } from "./ScopePicker";
-
-/** Drafts per place ("new" for New chat, "proj:<id>", a conversation id): they never leak between threads and survive
- *  navigation. Only the composer showing a draft reads it, so typing re-renders that composer and nothing else. */
-const drafts = new Map<string, string>();
-const draftListeners = new Set<() => void>();
-
-function subscribeDrafts(listener: () => void) {
-  draftListeners.add(listener);
-  return () => void draftListeners.delete(listener);
-}
-
-export function getDraft(key: string): string {
-  return drafts.get(key) ?? "";
-}
-
-/** Set a place's draft from anywhere (URL entry, a suggestion, clearing after send). */
-export function setDraft(key: string, value: string) {
-  if (getDraft(key) === value) return;
-  drafts.set(key, value);
-  for (const l of draftListeners) l();
-}
-
-/** A place's draft, re-rendering only the caller when it changes. */
-export function useDraft(key: string): string {
-  return useSyncExternalStore(subscribeDrafts, () => getDraft(key), () => "");
-}
 
 export interface ComposerProps {
   /** Whose draft this composer edits (see {@link setDraft}). */
@@ -68,7 +45,8 @@ const SIZES_ITSELF = typeof CSS !== "undefined" && CSS.supports("field-sizing", 
 /**
  * The message composer (preview `composerHtml`): chips row, the question,
  * then Attach · Search in · count · Send/Stop. Enter sends, Shift+Enter
- * breaks the line; it grows up to 220 px. The placeholder follows the scope.
+ * breaks the line; it grows up to 220 px. The placeholder follows the scope. The month's AI allowance speaks here once
+ * most of it is used (`QuotaNotice`).
  * Memoized and owning its draft: a page re-rendering, or an answer streaming above, never re-renders it, and typing
  * re-renders only it.
  */
@@ -76,7 +54,9 @@ export const Composer = memo(function Composer({ draftKey, attachments, scope, o
   const t = useMessages(chatText);
   const input = useRef<HTMLTextAreaElement>(null);
   const draft = useDraft(draftKey);
-  const canSend = !!draft.trim() && attachments.ready;
+  /* At the month's AI limit the composer says so and doesn't send; what is typed stays. */
+  const quota = useAiQuota();
+  const canSend = !!draft.trim() && attachments.ready && !quota?.out;
   const stop = streaming ? { label: t.composer.stop, run: onStop } : onStopWork && !draft.trim() ? { label: t.composer.stopQuiz, run: onStopWork } : null;
   const where = useScope(scope);
   const hint = placeholder ?? where.placeholder;
@@ -104,46 +84,51 @@ export const Composer = memo(function Composer({ draftKey, attachments, scope, o
     send();
   };
 
+  const notice = quota ? <QuotaNotice quota={quota} /> : null;
   return (
-    <div className={clsx("chat-composer", lg && "chat-composer--lg")} id="chat-composer">
-      <div className="chat-composer__files" id="chat-files" hidden={!chips && !attachments.files.length}>
-        {chips}
-        {attachments.files.map((file, i) => (
-          <AttachmentCard key={`${file.name}-${i}`} file={file} onRemove={() => attachments.remove(i)} />
-        ))}
+    <>
+      {lg ? null : notice}
+      <div className={clsx("chat-composer", lg && "chat-composer--lg")} id="chat-composer">
+        <div className="chat-composer__files" id="chat-files" hidden={!chips && !attachments.files.length}>
+          {chips}
+          {attachments.files.map((file, i) => (
+            <AttachmentCard key={`${file.name}-${i}`} file={file} onRemove={() => attachments.remove(i)} />
+          ))}
+        </div>
+        <TextArea
+          ref={input}
+          className="chat-composer__input"
+          id="chat-input"
+          rows={lg ? 2 : 1}
+          placeholder={hint}
+          aria-label={hint}
+          value={draft}
+          onChange={(e) => setDraft(draftKey, e.target.value)}
+          onKeyDown={onKeyDown}
+        />
+        <div className="chat-composer__bar">
+          <AttachMenu composer={attachments} />
+          {hideScope ? null : <ScopePicker scope={scope} onChange={onScopeChange} />}
+          <span className="grow" />
+          {attachments.files.length ? <span className="t-xs muted num chat-composer__count">{attachments.files.length}/5</span> : null}
+          {stop ? (
+            <Tooltip>
+              <Button isIconOnly variant="tertiary" aria-label={stop.label} className="chat-composer__send" onPress={stop.run}>
+                <Square className="i" aria-hidden />
+              </Button>
+              <Tooltip.Content>{stop.label}</Tooltip.Content>
+            </Tooltip>
+          ) : (
+            <Tooltip>
+              <Button isIconOnly variant="primary" aria-label={t.common.send} id="chat-send" className="chat-composer__send" isDisabled={!canSend} onPress={send}>
+                <ArrowUp className="i" aria-hidden />
+              </Button>
+              <Tooltip.Content>{t.common.send}</Tooltip.Content>
+            </Tooltip>
+          )}
+        </div>
       </div>
-      <TextArea
-        ref={input}
-        className="chat-composer__input"
-        id="chat-input"
-        rows={lg ? 2 : 1}
-        placeholder={hint}
-        aria-label={hint}
-        value={draft}
-        onChange={(e) => setDraft(draftKey, e.target.value)}
-        onKeyDown={onKeyDown}
-      />
-      <div className="chat-composer__bar">
-        <AttachMenu composer={attachments} />
-        {hideScope ? null : <ScopePicker scope={scope} onChange={onScopeChange} />}
-        <span className="grow" />
-        {attachments.files.length ? <span className="t-xs muted num chat-composer__count">{attachments.files.length}/5</span> : null}
-        {stop ? (
-          <Tooltip>
-            <Button isIconOnly variant="tertiary" aria-label={stop.label} className="chat-composer__send" onPress={stop.run}>
-              <Square className="i" aria-hidden />
-            </Button>
-            <Tooltip.Content>{stop.label}</Tooltip.Content>
-          </Tooltip>
-        ) : (
-          <Tooltip>
-            <Button isIconOnly variant="primary" aria-label={t.common.send} id="chat-send" className="chat-composer__send" isDisabled={!canSend} onPress={send}>
-              <ArrowUp className="i" aria-hidden />
-            </Button>
-            <Tooltip.Content>{t.common.send}</Tooltip.Content>
-          </Tooltip>
-        )}
-      </div>
-    </div>
+      {lg ? notice : null}
+    </>
   );
 });

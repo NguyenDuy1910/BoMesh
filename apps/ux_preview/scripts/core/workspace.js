@@ -207,7 +207,7 @@ function previewWorkspace(id) {
 /** The pages a visitor opens as they are: the member sidebar's own pages (Browse without searched words, Saved · My files, the
     knowledge map, New chat, Work, Requests and its catalog of request types, Projects, Spaces, My contributions), a document
     (features/reader.js: its title and summary with Sign in) and Not found. */
-const VISITOR_PAGES = new Set(['catalog', 'library', 'atlas', 'chats', 'work', 'requests', 'requestNew', 'projects', 'spaces', 'contributions', 'docViewer', 'notFound']);
+const VISITOR_PAGES = new Set(['samples', 'sample', 'catalog', 'library', 'atlas', 'chats', 'work', 'requests', 'requestNew', 'projects', 'spaces', 'contributions', 'docViewer', 'notFound']);
 const visitorMay = cur => VISITOR_PAGES.has(cur.r.page) && !(cur.r.page === 'catalog' && cur.query.q) && !(cur.r.page === 'requestNew' && cur.query.type);
 /** Any other address a visitor opens shows the nearest page they may open — nothing asks them to sign in until they act: searched
     words wait in Browse's search field (Enter asks), a request form shows the request types, a space Spaces, a project Projects…,

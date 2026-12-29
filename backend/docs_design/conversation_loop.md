@@ -78,7 +78,9 @@ conversation's Work artifacts, stores the user message
   `output_index` continuing across steps, and one terminal event sent after
   the message is stored — `response.completed` (state `COMPLETED`),
   `response.incomplete` (the model stopped early; `INTERRUPTED`) or
-  `response.failed` (`FAILED`, `error` is a `google.rpc.Status`). The
+  `response.failed` (`FAILED`, `error` is a `google.rpc.Status`; when the
+  model provider refuses for its own limit or key its reason is
+  `AI_PROVIDER_LIMIT_REACHED`, and that refusal is never asked again). The
   terminal event's `response.output` is empty: every item was already sent
   as it settled (`response.output_item.done`), so a long turn never ends by
   repeating itself. Every SSE frame carries `id:` = the event's
@@ -171,7 +173,9 @@ input          recent history (plain recency window)
   an empty value omits the field). Encrypted reasoning is never requested.
 - **Observability.** Each `model.sample` generation records the response usage
   (input, cached, output, reasoning tokens), and the runtime logs one
-  `agent_step_usage` line per step.
+  `agent_step_usage` line per step. The same usage is added to the caller's
+  AI quota (`database_architecture.md` "AI usage and quotas"); a turn over the
+  limit is refused before it starts (`api_design.md` "AI quota").
 
 ## Knowledge retrieval (`knowledge_search`)
 

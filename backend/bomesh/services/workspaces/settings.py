@@ -73,7 +73,8 @@ MAX_WELCOME = 60
 MAX_PROMPT_TITLE = 40
 MAX_PROMPT_TEXT = 160
 MAX_PROMPTS_PER_ROLE = 3
-DEFAULT_WELCOME = "How can I help you today?"
+#: Never set: the client greets in the reader's language.
+DEFAULT_WELCOME = ""
 _DEFAULT_CAPABILITIES = {"web_search": False, "file_work": True, "charts": True}
 _CAPABILITY_PATHS = {
     "capabilities.webSearch": "web_search",

@@ -33,6 +33,7 @@ from bomesh.knowledge import (
     RetrievalContext,
     SearchRanking,
 )
+from bomesh.services.ai_usage.metering import ai_usage_scope
 
 log = logging.getLogger(__name__)
 
@@ -91,6 +92,21 @@ class ItemKnowledgeRetriever:
         limit: int,
         ctx: RetrievalContext,
         context_chunks: int = 0,
+    ) -> Retrieval:
+        """:meth:`_search`, its model calls (query embedding, reranking) counted as the
+        searcher's ``search`` use, also inside a chat turn or a generation."""
+        with ai_usage_scope(tenant_id=ctx.tenant_id, user_id=ctx.user_id, purpose="search"):
+            return await self._search(
+                queries, limit=limit, ctx=ctx, context_chunks=context_chunks
+            )
+
+    async def _search(
+        self,
+        queries: Sequence[str],
+        *,
+        limit: int,
+        ctx: RetrievalContext,
+        context_chunks: int,
     ) -> Retrieval:
         """The search with the taxonomy ranking (``conversation_loop.md`` "Knowledge retrieval"; ``api_design.md`` SearchItems), when set:
         recall passes narrowed to the documents each reading's concepts match, fused with

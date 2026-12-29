@@ -18,12 +18,14 @@ import { Pager } from "@/components/ui/Pager";
 import { SectionTabs } from "@/components/ui/SectionTabs";
 import { Segmented } from "@/components/ui/Segmented";
 import { browseText } from "@/i18n/messages/browse";
+import { samplesText } from "@/i18n/messages/samples";
 import { resourceId } from "@/lib/api/client";
 import { useAppear } from "@/lib/appear";
 import { fmtNum, plural } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { consumeVisitorWords, useRequireMember } from "@/modules/auth/gate";
+import { MyFileButton, SampleEmpty } from "@/modules/samples";
 
 import type { Concept, SearchItemsResult } from "../api";
 import { CreateCollectionDialog } from "../bases/components/CreateCollectionDialog";
@@ -538,23 +540,23 @@ function ExplorerSkeleton() {
   );
 }
 
-/** Empty Browse: nothing readable yet (preview `emptyKnowledge`). */
+/** Empty Browse: nothing readable yet (preview `emptyKnowledge`): what will be here, and a finished answer meanwhile. */
 function EmptyKnowledge() {
   const bt = useMessages(browseText).empty;
-  const { can, member } = useWorkspace();
+  const t = useMessages(samplesText).empty;
+  const { can } = useWorkspace();
   const [creating, setCreating] = useState(false);
-  const canUpload = can("contributions.create") || !!member?.personalCollection;
   const canCreate = can("items.create");
   return (
     <>
-      <EmptyState
+      <SampleEmpty
         icon={BookOpen}
-        boxed
-        title={bt.title}
-        description={canUpload ? bt.canUpload : bt.nothingShared}
-        actions={
+        title={t.browse.title}
+        description={t.browse.desc}
+        kinds={["ANSWER", "ANSWER"]}
+        action={
           <>
-            <ContributeButton variant="primary" />
+            <MyFileButton />
             {canCreate ? (
               <Button variant="tertiary" onPress={() => setCreating(true)}>
                 <Plus aria-hidden />

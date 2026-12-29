@@ -28,6 +28,7 @@ import re
 import threading
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
+from contextvars import copy_context
 from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
@@ -162,7 +163,11 @@ def transcribe_pages(
             pool = ThreadPoolExecutor(max_workers=min(concurrency, len(missing)))
             futures: dict[Future[tuple[DoclingDocument, VisionReply] | None], int] = {}
             try:
-                futures = {pool.submit(transcribe, page_no): page_no for page_no in missing}
+                # Each page in a copy of this context: its AI use counts for the same document.
+                futures = {
+                    pool.submit(copy_context().run, transcribe, page_no): page_no
+                    for page_no in missing
+                }
                 for future in as_completed(futures):
                     if future.exception() is not None:
                         break

@@ -494,6 +494,8 @@
 .chat-canvas__inner { display: flex; flex-direction: column; gap: 16px; width: 100%; max-width: var(--layout-conversation); }
 .chat-canvas__title { margin: 0 0 8px; text-align: center; font-size: var(--text-2xl); line-height: var(--leading-2xl); font-weight: var(--weight-semibold); letter-spacing: -0.015em; text-wrap: balance; }
 /* The composer and its suggestions: the product tour's first target. */
+.chat-canvas__lead { margin: -16px 0 8px; text-align: center; font-size: 15px; line-height: 1.55; color: var(--muted); text-wrap: pretty; }
+@container app (max-width: 679px) { .chat-canvas__lead { font-size: 14px; } }
 .chat-ask { display: flex; flex-direction: column; gap: 16px; }
 
 /* ───── New chat's modes (features/chat-modes.js): the server's list as tabs over the one composer ─────

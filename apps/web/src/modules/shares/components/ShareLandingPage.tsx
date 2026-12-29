@@ -7,7 +7,6 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import { welcomesOnArrival } from "@/components/shell/tour";
 import { toast } from "@/components/ui";
 import { sharesText } from "@/i18n/messages/shares";
 import { ApiError, errorMessage } from "@/lib/api/client";
@@ -75,7 +74,7 @@ function ShareLanding({ token }: { token: string }) {
   const [requested, setRequested] = useState(false);
   const [openError, setOpenError] = useState("");
   // The toast shown once the target opens ("You joined …" after Accept); opening starts once per page.
-  const welcome = useRef<string | undefined>(undefined);
+  const joined = useRef<string | undefined>(undefined);
   const started = useRef(false);
 
   // The stored session is readable only in the browser.
@@ -98,18 +97,16 @@ function ShareLanding({ token }: { token: string }) {
     retry: false,
   });
 
-  // A target you can read, or an invite with nothing left to grant (or just accepted): open it, replacing the link. A new
-  // member landing on Knowledge gets its welcome card, which confirms the join in place of the toast.
+  // A target you can read, or an invite with nothing left to grant (or just accepted): open it, replacing the link.
   useEffect(() => {
     if (!r?.canOpen || shared || started.current) return;
     started.current = true;
-    const joined = welcome.current;
-    const message = joined ?? (r.reason === "ALREADY_MEMBER" ? textOf(sharesText).landing.alreadyIn({ name: r.targetDisplayName || r.workspaceDisplayName || textOf(sharesText).landing.thisWorkspace }) : undefined);
+    const message = joined.current ?? (r.reason === "ALREADY_MEMBER" ? textOf(sharesText).landing.alreadyIn({ name: r.targetDisplayName || r.workspaceDisplayName || textOf(sharesText).landing.thisWorkspace }) : undefined);
     targetPath(r.target)
       .then(async (to) => {
         if (!to) throw new Error(textOf(sharesText).landing.cantOpenTarget);
         const path = await openWorkspace(to.workspace, to.path);
-        if (message && !(joined && welcomesOnArrival(to.workspace, path))) toast(message, { tone: "success" });
+        if (message) toast(message, { tone: "success" });
         router.replace(path);
       })
       .catch((error: unknown) => setOpenError(errorMessage(error)));
@@ -241,7 +238,7 @@ function ShareLanding({ token }: { token: string }) {
         setBusy(true);
         try {
           const after = await acceptShare(token);
-          welcome.current = t.joined({ name: after.targetDisplayName || name });
+          joined.current = t.joined({ name: after.targetDisplayName || name });
           // The effect opens the target once the resolution says it can be opened.
           queryClient.setQueryData(shareKeys.resolve(token, viewer), after);
           if (!after.canOpen) setBusy(false);

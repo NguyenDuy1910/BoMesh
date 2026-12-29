@@ -105,8 +105,8 @@
     const group = CTB_GROUPS.find(g => g[0] === u.seg) || CTB_GROUPS[0];
     const inGroup = (d, g) => !g[2] || g[2].includes(lifecycleOf(d).key);
     const rows = all.filter(d => inGroup(d, group) && matchesQ(uk, d.name, kbById(d.kb)?.name));
-    const contribute = canContribute() ? btn('Contribute', { v: 'primary', icon: 'upload', act: 'contribute' }) : '';
-    const empty = () => emptyState({ icon: 'upload', title: 'No contributions yet', desc: canContribute() ? 'Share a document with your team. You check what the assistant suggests, then a reviewer publishes it.' : 'Documents you share with your team show up here, with where they stand.', boxed: true });
+    const contribute = canContribute() && all.length && S.pageState !== 'empty' ? btn('Contribute', { v: 'primary', icon: 'upload', act: 'contribute' }) : '';
+    const empty = () => emptyState({ icon: 'upload', title: inLang('Share a document with everyone here', 'Chia sẻ tài liệu với mọi người'), desc: canContribute() ? inLang('Send lecture notes, forms or guides. A reviewer checks them, then everyone can find and ask about them. You follow each step here.', 'Gửi bài giảng, biểu mẫu hoặc hướng dẫn. Người duyệt kiểm tra, sau đó mọi người tìm và hỏi được. Bạn theo dõi từng bước ở đây.') : 'Documents you share with your team show up here, with where they stand.', actions: canContribute() ? btn(inLang('Send a document', 'Gửi tài liệu'), { v: 'primary', icon: 'upload', act: 'contribute' }) : btn('Browse knowledge', { v: 'primary', href: '/knowledge' }), boxed: true });
     const head = pageHeader({ title: 'My contributions', actions: contribute });
     const body = gate({
       loading: () => skelRows(4), empty,
@@ -147,7 +147,12 @@
     let shown = all.filter(d => (!toks.length || scoreRes(d, toks) > 0) && inKind(uk, d));
     if (u.sort === 'updated') shown = [...shown].sort((a, b) => b.updated - a.updated);
     else if (u.sort === 'title') shown = [...shown].sort((a, b) => a.name.localeCompare(b.name));
-    const empty = () => emptyState({ icon: 'bookmark', title: 'Nothing saved yet', desc: 'Save resources you come back to. They stay here.', actions: btn('Browse knowledge', { v: 'primary', href: '/knowledge' }), boxed: true });
+    const docs = X.samples.hasKnowledge();
+    const empty = () => X.samples.empty({
+      icon: 'bookmark', title: inLang('Keep the documents you come back to', 'Giữ lại tài liệu bạn hay mở'),
+      desc: inLang('Select the bookmark on a document and it stays here.', 'Chọn biểu tượng dấu trang trên một tài liệu để giữ tài liệu đó ở đây.'),
+      ids: ['academic-warning'], ownFirst: docs, action: docs ? btn(inLang('Find a document', 'Tìm tài liệu'), { v: 'primary', href: '/knowledge' }) : X.samples.ownFile(inLang('Use my file', 'Dùng tệp của tôi')),
+    });
     const sortLabel = SAVED_SORTS[u.sort] || SAVED_SORTS.saved;
     const tools = longOr(all.length, u.q) ? searchField({ uiKey: uk, placeholder: 'Search saved' }) + btn(sortLabel, { v: 'ghost', size: 'sm', icon: 'sort', menu: 'lib-sort' }) : '';
     return gate({
@@ -167,16 +172,12 @@
     const uk = 'libFiles', u = ui(uk);
     const all = kb ? docsIn(kb.id).sort((a, b) => b.updated - a.updated) : [];
     const ups = (S.uploads || []).filter(x => x.kb === kb?.id);
-    const samples = (X.uploadSamples?.() || []).map(s => btn(s.name, { v: 'outline', size: 'sm', icon: 'plus', act: 'lib-sample', data: { name: s.name, size: Math.round(s.size) } })).join('');
-    // Empty: the page is the drop zone, said in one panel with the one action.
-    const empty = () => `<div class="lib-empty">
-      <span class="lib-empty__icon">${ic('upload', 'i-lg')}</span>
-      <h2 class="lib-empty__title">Drop files here</h2>
-      <p class="lib-empty__desc">Upload notes or drafts to ask about them. Only you can see them.</p>
-      ${btn('Upload', { v: 'primary', icon: 'upload', act: 'lib-upload' })}
-      <p class="t-xs muted">PDF, Word, Excel, PowerPoint, text, Markdown, HTML or a ZIP · up to 100 MB each</p>
-      ${samples ? `<div class="lib-empty__samples"><span class="t-xs muted">Or try a sample:</span>${samples}</div>` : ''}
-    </div>`;
+    // Empty: what one's own files are for, over two finished results; the whole page still takes dropped files.
+    const empty = () => X.samples.empty({
+      icon: 'upload', title: inLang('Ask and practise on your own files', 'Hỏi và luyện tập trên tệp của bạn'),
+      desc: inLang('Upload lecture notes, outlines or drafts to ask about them, make quizzes and write reports. Only you can see them.', 'Tải lên bài giảng, đề cương hoặc bản nháp để hỏi, tạo đề luyện tập và viết báo cáo. Chỉ bạn xem được.'),
+      ids: ['academic-warning', 'normalization-quick'], action: btn('Upload', { v: 'secondary', icon: 'upload', act: 'lib-upload' }),
+    });
     return gate({
       loading: () => skelGallery(8), empty,
       ok: () => {

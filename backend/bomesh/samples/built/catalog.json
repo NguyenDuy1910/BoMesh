@@ -1,0 +1,2963 @@
+{
+ "samples": [
+  {
+   "id": "academic-warning",
+   "display_name": "Khi nào sinh viên bị cảnh báo học vụ?",
+   "description": "Trả lời từ một quy chế đào tạo, mỗi ý kèm chỗ trong văn bản.",
+   "kind": "ANSWER",
+   "mode": "ask",
+   "prompt": "Khi nào sinh viên bị cảnh báo học vụ?",
+   "featured": true,
+   "source": {
+    "id": "quy-che-dao-tao",
+    "display_name": "Quy chế đào tạo (mẫu)",
+    "file_name": "Quy chế đào tạo (mẫu).pdf",
+    "page_count": 6,
+    "sha256": "c47bdc3a2e0522c49fc2a91ec2ae10190f28834f8944e0f63a88881ec915fd5a",
+    "structure": {
+     "fingerprint": "b1c12174e1ee881f",
+     "docling_schema": "1.10.0",
+     "size_bytes": 9732,
+     "nodes": 88,
+     "pictures": 0,
+     "pages": 6
+    }
+   },
+   "answer": "Theo Điều 12, cuối mỗi học kỳ chính, sinh viên bị cảnh báo học vụ khi thuộc **ít nhất một** trong ba trường hợp [1]:\n\n- **Điểm trung bình học kỳ thấp:** dưới 0,8 ở học kỳ đầu của khóa học, hoặc dưới 1,0 ở các học kỳ sau [2].\n- **Điểm trung bình tích lũy thấp:** dưới 1,2 với năm thứ nhất, 1,4 với năm thứ hai, 1,6 với năm thứ ba và 1,8 từ năm thứ tư [3].\n- **Không đạt hoặc nợ nhiều tín chỉ:** không đạt quá một nửa số tín chỉ đã đăng ký trong học kỳ, hoặc còn nợ quá 24 tín chỉ từ đầu khóa [4].\n\n**Nếu bị cảnh báo**, bạn phải gặp cố vấn học tập trong hai tuần đầu của học kỳ kế tiếp [5] và chỉ được đăng ký tối đa 14 tín chỉ trong học kỳ đó [6]. Cảnh báo được gỡ khi hết một học kỳ chính sau đó mà bạn không còn thuộc trường hợp nào ở trên [7]. Bị cảnh báo ba học kỳ chính liên tiếp thì bị buộc thôi học [8].\n\nĐây là quy chế mẫu; mức điểm ở trường bạn có thể khác, hãy đọc quy chế chính thức của trường [9].",
+   "citations": [
+    {
+     "number": 1,
+     "quote": "Cuối mỗi học kỳ chính, Phòng Đào tạo xét kết quả học tập và cảnh báo học vụ đối với sinh viên thuộc ít nhất một trong ba trường hợp nêu tại khoản 2 của điều này.",
+     "section": "Điều 12. Cảnh báo học vụ",
+     "refs": [
+      "texts/48"
+     ],
+     "highlights": [
+      {
+       "page": 4,
+       "boxes": [
+        [
+         0.2102,
+         0.5475,
+         0.9043,
+         0.6084
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 2,
+     "quote": "Điểm trung bình học kỳ dưới 0,8 ở học kỳ đầu của khóa học, hoặc dưới 1,0 ở các học kỳ sau.",
+     "section": "Điều 12. Cảnh báo học vụ",
+     "refs": [
+      "texts/50"
+     ],
+     "highlights": [
+      {
+       "page": 4,
+       "boxes": [
+        [
+         0.2436,
+         0.6435,
+         0.9025,
+         0.6811
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 3,
+     "quote": "Điểm trung bình tích lũy dưới 1,2 đối với sinh viên năm thứ nhất, dưới 1,4 đối với năm thứ hai, dưới 1,6 đối với năm thứ ba và dưới 1,8 đối với năm thứ tư trở đi.",
+     "section": "Điều 12. Cảnh báo học vụ",
+     "refs": [
+      "texts/51"
+     ],
+     "highlights": [
+      {
+       "page": 4,
+       "boxes": [
+        [
+         0.2433,
+         0.6896,
+         0.9031,
+         0.747
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 4,
+     "quote": "Số tín chỉ không đạt trong học kỳ vượt quá một nửa số tín chỉ đã đăng ký, hoặc số tín chỉ còn nợ từ đầu khóa vượt quá 24.",
+     "section": "Điều 12. Cảnh báo học vụ",
+     "refs": [
+      "texts/52"
+     ],
+     "highlights": [
+      {
+       "page": 4,
+       "boxes": [
+        [
+         0.2433,
+         0.7588,
+         0.8978,
+         0.7963
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 5,
+     "quote": "Sinh viên bị cảnh báo phải gặp cố vấn học tập trong hai tuần đầu của học kỳ kế tiếp để lập kế hoạch học tập",
+     "section": "Điều 12. Cảnh báo học vụ",
+     "refs": [
+      "texts/54"
+     ],
+     "highlights": [
+      {
+       "page": 4,
+       "boxes": [
+        [
+         0.2099,
+         0.8545,
+         0.9036,
+         0.892
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 6,
+     "quote": "Sinh viên đang bị cảnh báo học vụ chỉ được đăng ký tối đa 14 tín chỉ trong học kỳ chính kế tiếp.",
+     "section": "Điều 5. Đăng ký học phần",
+     "refs": [
+      "texts/23"
+     ],
+     "highlights": [
+      {
+       "page": 2,
+       "boxes": [
+        [
+         0.2101,
+         0.5413,
+         0.9036,
+         0.5788
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 7,
+     "quote": "Cảnh báo học vụ được gỡ khi kết thúc một học kỳ chính sau đó mà sinh viên không còn thuộc trường hợp nào tại khoản 2.",
+     "section": "Điều 12. Cảnh báo học vụ",
+     "refs": [
+      "texts/56"
+     ],
+     "highlights": [
+      {
+       "page": 5,
+       "boxes": [
+        [
+         0.2101,
+         0.0874,
+         0.9029,
+         0.125
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 8,
+     "quote": "Sinh viên bị buộc thôi học khi bị cảnh báo học vụ ở ba học kỳ chính liên tiếp",
+     "section": "Điều 13. Buộc thôi học",
+     "refs": [
+      "texts/58"
+     ],
+     "highlights": [
+      {
+       "page": 5,
+       "boxes": [
+        [
+         0.2112,
+         0.169,
+         0.8974,
+         0.1835
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 9,
+     "quote": "Sinh viên cần đọc quy chế chính thức của trường mình.",
+     "section": "Quy chế đào tạo trình độ đại học theo hệ thống tín chỉ",
+     "refs": [
+      "texts/0"
+     ],
+     "highlights": [
+      {
+       "page": 1,
+       "boxes": [
+        [
+         0.1913,
+         0.216,
+         0.9033,
+         0.2535
+        ]
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "normalization-quick",
+   "display_name": "Kiểm tra nhanh: Chuẩn hóa cơ sở dữ liệu",
+   "description": "Năm câu dễ từ một bài giảng, làm trong vài phút.",
+   "kind": "QUIZ",
+   "mode": "practice",
+   "template": "quick",
+   "prompt": "Tạo bài kiểm tra nhanh 5 câu dễ từ tài liệu này để xem mình đã nhớ các ý chính về chuẩn hóa cơ sở dữ liệu chưa.",
+   "featured": true,
+   "source": {
+    "id": "chuan-hoa-co-so-du-lieu",
+    "display_name": "Bài giảng Chuẩn hóa cơ sở dữ liệu",
+    "file_name": "Bài giảng Chuẩn hóa cơ sở dữ liệu.pdf",
+    "page_count": 7,
+    "sha256": "d727349e00d683c2ee5f4cbe1099667bf92c7498b6e9f47ea29362c0c043a1cf",
+    "structure": {
+     "fingerprint": "b1c12174e1ee881f",
+     "docling_schema": "1.10.0",
+     "size_bytes": 11034,
+     "nodes": 70,
+     "pictures": 0,
+     "pages": 7
+    }
+   },
+   "questions": [
+    {
+     "topic": "Khái niệm chuẩn hóa",
+     "text": "Phụ thuộc hàm X → Y nghĩa là gì?",
+     "options": [
+      "Hai bộ giống nhau trên Y thì giống nhau trên X",
+      "Mỗi bộ có giá trị trên X bằng giá trị trên Y",
+      "Hai bộ giống nhau trên X thì giống nhau trên Y",
+      "Hai bộ khác nhau trên X thì khác nhau trên Y"
+     ],
+     "answer": 2,
+     "explanation": "Hai bộ bất kỳ đã cùng giá trị trên X thì buộc phải cùng giá trị trên Y, nên biết X là xác định được Y.",
+     "citation": {
+      "number": 1,
+      "quote": "hai bộ bất kỳ có cùng giá trị trên X thì cũng có cùng giá trị trên Y.",
+      "section": "2.1. Định nghĩa",
+      "refs": [
+       "texts/9"
+      ],
+      "highlights": [
+       {
+        "page": 2,
+        "boxes": [
+         [
+          0.171,
+          0.1689,
+          0.7525,
+          0.1834
+         ]
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "topic": "Khái niệm chuẩn hóa",
+     "text": "Khóa của một lược đồ quan hệ là gì?",
+     "options": [
+      "Tập thuộc tính không xác định thuộc tính nào",
+      "Thuộc tính có mặt trong mọi vế phải",
+      "Siêu khóa không bỏ bớt được thuộc tính nào",
+      "Siêu khóa chứa mọi thuộc tính của lược đồ"
+     ],
+     "answer": 2,
+     "explanation": "Khóa là siêu khóa tối tiểu: bỏ đi bất kỳ thuộc tính nào thì nó không còn là siêu khóa.",
+     "citation": {
+      "number": 1,
+      "quote": "Khóa là siêu khóa tối tiểu: bỏ đi bất kỳ thuộc tính nào thì nó không còn là siêu khóa.",
+      "section": "3.2. Siêu khóa, khóa và thuộc tính khóa",
+      "refs": [
+       "texts/27"
+      ],
+      "highlights": [
+       {
+        "page": 3,
+        "boxes": [
+         [
+          0.1435,
+          0.3645,
+          0.9028,
+          0.4016
+         ]
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "topic": "Khái niệm chuẩn hóa",
+     "text": "Quan hệ ở dạng chuẩn 1 khi mọi thuộc tính thỏa điều kiện nào?",
+     "options": [
+      "Chỉ chứa giá trị nguyên tố",
+      "Không phụ thuộc bắc cầu vào khóa",
+      "Nằm trong ít nhất một khóa",
+      "Phụ thuộc đầy đủ vào khóa"
+     ],
+     "answer": 0,
+     "explanation": "Dạng chuẩn 1 đòi hỏi mỗi ô chỉ có một giá trị không chia nhỏ hơn trong ngữ cảnh sử dụng.",
+     "citation": {
+      "number": 1,
+      "quote": "Một quan hệ ở dạng chuẩn 1 khi mọi thuộc tính chỉ chứa giá trị nguyên tố",
+      "section": "4.1. Dạng chuẩn 1 (1NF)",
+      "refs": [
+       "texts/30"
+      ],
+      "highlights": [
+       {
+        "page": 3,
+        "boxes": [
+         [
+          0.1437,
+          0.6282,
+          0.78,
+          0.6427
+         ]
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "topic": "Khái niệm chuẩn hóa",
+     "text": "So với 2NF, dạng chuẩn 3 loại bỏ thêm loại phụ thuộc nào?",
+     "options": [
+      "Phụ thuộc đầy đủ",
+      "Phụ thuộc một phần",
+      "Phụ thuộc tầm thường",
+      "Phụ thuộc bắc cầu"
+     ],
+     "answer": 3,
+     "explanation": "Quan hệ ở 3NF không có thuộc tính không khóa nào phụ thuộc bắc cầu vào khóa.",
+     "citation": {
+      "number": 1,
+      "quote": "Một quan hệ ở dạng chuẩn 3 khi nó ở 2NF và không có thuộc tính không khóa nào phụ thuộc bắc cầu vào khóa.",
+      "section": "4.3. Dạng chuẩn 3 (3NF)",
+      "refs": [
+       "texts/37"
+      ],
+      "highlights": [
+       {
+        "page": 4,
+        "boxes": [
+         [
+          0.1433,
+          0.4052,
+          0.9037,
+          0.442
+         ]
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "topic": "Khái niệm chuẩn hóa",
+     "text": "Việc cùng một sự thật bị ghi ở nhiều nơi trong bảng gọi là gì?",
+     "options": [
+      "Kết nối tự nhiên",
+      "Dư thừa dữ liệu",
+      "Phân rã quan hệ",
+      "Bao đóng thuộc tính"
+     ],
+     "answer": 1,
+     "explanation": "Bài giảng gọi hiện tượng này là dư thừa dữ liệu, nguồn gốc của các bất thường khi sửa, thêm và xóa.",
+     "citation": {
+      "number": 1,
+      "quote": "Việc cùng một sự thật bị ghi ở nhiều nơi gọi là dư thừa dữ liệu.",
+      "section": "1.1. Một bảng chứa quá nhiều chuyện",
+      "refs": [
+       "texts/3"
+      ],
+      "highlights": [
+       {
+        "page": 1,
+        "boxes": [
+         [
+          0.1438,
+          0.5087,
+          0.9025,
+          0.5455
+         ]
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "difficulty": "EASY"
+  },
+  {
+   "id": "web-internship-report",
+   "display_name": "Báo cáo thực tập lập trình web",
+   "description": "Báo cáo hoàn chỉnh viết từ nhật ký thực tập 8 tuần, có bìa, mục lục và bảng.",
+   "kind": "REPORT",
+   "mode": "report",
+   "template": "internship",
+   "prompt": "Viết báo cáo thực tập từ nhật ký này, theo mẫu báo cáo thực tập của khoa. Chỉ dùng những gì có trong nhật ký.",
+   "featured": true,
+   "source": {
+    "id": "nhat-ky-thuc-tap",
+    "display_name": "Nhật ký thực tập lập trình web",
+    "file_name": "Nhật ký thực tập lập trình web.pdf",
+    "page_count": 5,
+    "sha256": "fff063f6ce7aaa118f48cf3a3d401036ec6f0ed423223ac9814344144b8c602a",
+    "structure": {
+     "fingerprint": "b1c12174e1ee881f",
+     "docling_schema": "1.10.0",
+     "size_bytes": 8817,
+     "nodes": 45,
+     "pictures": 0,
+     "pages": 5
+    }
+   },
+   "citations": [
+    {
+     "number": 1,
+     "quote": "Tôi tham gia dự án LịchKhám, một website đặt lịch hẹn cho phòng khám nha khoa.",
+     "section": "1.2. Dự án tham gia",
+     "refs": [
+      "texts/4"
+     ],
+     "highlights": [
+      {
+       "page": 1,
+       "boxes": [
+        [
+         0.1434,
+         0.7289,
+         0.8983,
+         0.743
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 2,
+     "quote": "Phần còn thiếu là đặt lịch và quản lý lịch hẹn.",
+     "section": "1.2. Dự án tham gia",
+     "refs": [
+      "texts/4"
+     ],
+     "highlights": [
+      {
+       "page": 1,
+       "boxes": [
+        [
+         0.2479,
+         0.7976,
+         0.6397,
+         0.8121
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 3,
+     "quote": "tôi đặt ba mục tiêu: làm quen với quy trình phát triển phần mềm của một nhóm chuyên nghiệp; hoàn thành trọn vẹn một chức năng từ giao diện đến cơ sở dữ liệu; nhận ra những kiến thức còn thiếu để học thêm.",
+     "section": "1.3. Mục tiêu của tôi",
+     "refs": [
+      "texts/6"
+     ],
+     "highlights": [
+      {
+       "page": 2,
+       "boxes": [
+        [
+         0.1439,
+         0.1134,
+         0.9038,
+         0.174
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 4,
+     "quote": "Công ty TNHH Phần mềm Mây Trắng thành lập năm 2019, chuyên làm phần mềm quản lý và website theo đơn đặt hàng cho phòng khám, trung tâm đào tạo và cửa hàng bán lẻ.",
+     "section": "1.1. Đơn vị thực tập",
+     "refs": [
+      "texts/2"
+     ],
+     "highlights": [
+      {
+       "page": 1,
+       "boxes": [
+        [
+         0.1435,
+         0.5015,
+         0.9052,
+         0.539
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 5,
+     "quote": "Công ty có 35 người, chia thành bốn bộ phận: Phát triển 22 người, Kiểm thử 5 người, Thiết kế 3 người, Kinh doanh và vận hành 5 người.",
+     "section": "1.1. Đơn vị thực tập",
+     "refs": [
+      "texts/2"
+     ],
+     "highlights": [
+      {
+       "page": 1,
+       "boxes": [
+        [
+         0.1434,
+         0.5475,
+         0.897,
+         0.5851
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 6,
+     "quote": "Nhóm web nơi tôi thực tập thuộc bộ phận Phát triển, có 6 người: một trưởng nhóm, hai lập trình viên giao diện, hai lập trình viên máy chủ và một kiểm thử viên biệt phái từ bộ phận Kiểm thử.",
+     "section": "1.1. Đơn vị thực tập",
+     "refs": [
+      "texts/3"
+     ],
+     "highlights": [
+      {
+       "page": 1,
+       "boxes": [
+        [
+         0.1434,
+         0.6008,
+         0.9046,
+         0.6613
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 7,
+     "quote": "Nhóm họp nhanh 15 phút lúc 9 giờ mỗi sáng và làm việc theo chu kỳ hai tuần.",
+     "section": "1.1. Đơn vị thực tập",
+     "refs": [
+      "texts/3"
+     ],
+     "highlights": [
+      {
+       "page": 1,
+       "boxes": [
+        [
+         0.1433,
+         0.6466,
+         0.9026,
+         0.6812
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 8,
+     "quote": "Mỗi thay đổi được viết trên một nhánh riêng, gửi yêu cầu hợp nhất (merge request) và phải có ít nhất một người khác duyệt mới được gộp vào nhánh chính.",
+     "section": "Tuần 1 (06/07 – 10/07): Làm quen",
+     "refs": [
+      "texts/8"
+     ],
+     "highlights": [
+      {
+       "page": 2,
+       "boxes": [
+        [
+         0.1435,
+         0.278,
+         0.9028,
+         0.3357
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 9,
+     "quote": "Người bệnh chọn bác sĩ, ngày và khung giờ; lễ tân xác nhận, đổi hoặc hủy lịch; quản lý xem số lịch hẹn theo ngày.",
+     "section": "1.2. Dự án tham gia",
+     "refs": [
+      "texts/4"
+     ],
+     "highlights": [
+      {
+       "page": 1,
+       "boxes": [
+        [
+         0.1432,
+         0.7512,
+         0.9053,
+         0.7891
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 10,
+     "quote": "Công nghệ của dự án gồm React và TypeScript cho giao diện, Node.js với Express cho máy chủ, PostgreSQL cho cơ sở dữ liệu.",
+     "section": "1.2. Dự án tham gia",
+     "refs": [
+      "texts/5"
+     ],
+     "highlights": [
+      {
+       "page": 1,
+       "boxes": [
+        [
+         0.1435,
+         0.8278,
+         0.903,
+         0.8653
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 11,
+     "quote": "chạy được dự án trên máy cá nhân từ ngày thứ hai.",
+     "section": "Tuần 1 (06/07 – 10/07): Làm quen",
+     "refs": [
+      "texts/9"
+     ],
+     "highlights": [
+      {
+       "page": 2,
+       "boxes": [
+        [
+         0.2249,
+         0.355,
+         0.6674,
+         0.369
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 12,
+     "quote": "Anh Huy khuyên bắt đầu từ một màn hình cụ thể, lần theo dữ liệu từ nút bấm đến câu truy vấn thay vì đọc từng tệp theo thứ tự.",
+     "section": "Tuần 1 (06/07 – 10/07): Làm quen",
+     "refs": [
+      "texts/10"
+     ],
+     "highlights": [
+      {
+       "page": 2,
+       "boxes": [
+        [
+         0.1433,
+         0.4308,
+         0.9048,
+         0.4906
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 13,
+     "quote": "dựng 4 thành phần giao diện dùng chung theo bản thiết kế Figma là nút bấm, ô nhập, hộp chọn và hộp thoại.",
+     "section": "Tuần 2 (13/07 – 17/07): Thành phần giao diện dùng chung",
+     "refs": [
+      "texts/11"
+     ],
+     "highlights": [
+      {
+       "page": 2,
+       "boxes": [
+        [
+         0.143,
+         0.5354,
+         0.9036,
+         0.5729
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 14,
+     "quote": "yêu cầu hợp nhất đầu tiên của tuần nhận 17 góp ý, phần lớn về đặt tên và kiểu dữ liệu.",
+     "section": "Tuần 2 (13/07 – 17/07): Thành phần giao diện dùng chung",
+     "refs": [
+      "texts/13"
+     ],
+     "highlights": [
+      {
+       "page": 2,
+       "boxes": [
+        [
+         0.1438,
+         0.6649,
+         0.9062,
+         0.7017
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 15,
+     "quote": "Do máy chủ chưa có API, tôi dùng dữ liệu giả theo cấu trúc đã thống nhất với nhóm máy chủ.",
+     "section": "Tuần 3 (20/07 – 24/07): Trang đặt lịch",
+     "refs": [
+      "texts/14"
+     ],
+     "highlights": [
+      {
+       "page": 2,
+       "boxes": [
+        [
+         0.1435,
+         0.7926,
+         0.9036,
+         0.8302
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 16,
+     "quote": "Nguyên nhân là ngày giờ bị đổi sang giờ quốc tế UTC khi chuyển thành chuỗi, trong khi giao diện coi chuỗi đó là giờ Việt Nam.",
+     "section": "Tuần 3 (20/07 – 24/07): Trang đặt lịch",
+     "refs": [
+      "texts/16",
+      "texts/17"
+     ],
+     "highlights": [
+      {
+       "page": 2,
+       "boxes": [
+        [
+         0.1438,
+         0.8764,
+         0.9033,
+         0.9135
+        ]
+       ]
+      },
+      {
+       "page": 3,
+       "boxes": [
+        [
+         0.144,
+         0.0878,
+         0.2638,
+         0.1019
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 17,
+     "quote": "viết 4 API lịch hẹn gồm lấy danh sách, tạo mới, đổi giờ và hủy; thiết kế bảng lịch hẹn cùng anh Huy.",
+     "section": "Tuần 4 (27/07 – 31/07): API lịch hẹn",
+     "refs": [
+      "texts/18"
+     ],
+     "highlights": [
+      {
+       "page": 3,
+       "boxes": [
+        [
+         0.143,
+         0.169,
+         0.9032,
+         0.2066
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 18,
+     "quote": "Tôi thêm ràng buộc duy nhất trên cặp bác sĩ và giờ bắt đầu trong cơ sở dữ liệu; người đến sau nhận thông báo khung giờ vừa có người đặt và được gợi ý khung giờ khác.",
+     "section": "Tuần 4 (27/07 – 31/07): API lịch hẹn",
+     "refs": [
+      "texts/20"
+     ],
+     "highlights": [
+      {
+       "page": 3,
+       "boxes": [
+        [
+         0.1433,
+         0.2985,
+         0.9036,
+         0.3591
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 19,
+     "quote": "Với bộ dữ liệu thử gồm 12.000 lịch hẹn, thời gian tải danh sách giảm từ 2,4 giây xuống 0,6 giây nhờ phân trang 50 dòng mỗi trang và thêm chỉ mục trên cột ngày hẹn.",
+     "section": "Tuần 5 (03/08 – 07/08): Trang quản lý lịch hẹn",
+     "refs": [
+      "texts/22"
+     ],
+     "highlights": [
+      {
+       "page": 3,
+       "boxes": [
+        [
+         0.1433,
+         0.4563,
+         0.9059,
+         0.5169
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 20,
+     "quote": "ban đầu tôi định tối ưu phần giao diện, nhưng đo thời gian cho thấy phần lớn thời gian nằm ở câu truy vấn.",
+     "section": "Tuần 5 (03/08 – 07/08): Trang quản lý lịch hẹn",
+     "refs": [
+      "texts/23"
+     ],
+     "highlights": [
+      {
+       "page": 3,
+       "boxes": [
+        [
+         0.1433,
+         0.5326,
+         0.9056,
+         0.5701
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 21,
+     "quote": "viết 28 ca kiểm thử tự động cho phần đặt lịch, gồm 18 ca cho giao diện và 10 ca cho máy chủ.",
+     "section": "Tuần 6 (10/08 – 14/08): Kiểm thử",
+     "refs": [
+      "texts/24"
+     ],
+     "highlights": [
+      {
+       "page": 3,
+       "boxes": [
+        [
+         0.145,
+         0.6142,
+         0.9048,
+         0.6517
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 22,
+     "quote": "Tỷ lệ mã được kiểm thử của phần đặt lịch tăng từ 41% lên 76%.",
+     "section": "Tuần 6 (10/08 – 14/08): Kiểm thử",
+     "refs": [
+      "texts/25"
+     ],
+     "highlights": [
+      {
+       "page": 3,
+       "boxes": [
+        [
+         0.1445,
+         0.6674,
+         0.9058,
+         0.7018
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 23,
+     "quote": "Các ca kiểm thử phát hiện 3 lỗi, trong đó có lỗi cho phép đặt lịch vào ngày đã qua.",
+     "section": "Tuần 6 (10/08 – 14/08): Kiểm thử",
+     "refs": [
+      "texts/25"
+     ],
+     "highlights": [
+      {
+       "page": 3,
+       "boxes": [
+        [
+         0.1944,
+         0.6902,
+         0.9,
+         0.705
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 24,
+     "quote": "Thời gian chạy quy trình tích hợp giảm từ 9 phút xuống 5 phút nhờ lưu lại các gói thư viện giữa các lần chạy.",
+     "section": "Tuần 7 (17/08 – 21/08): Triển khai thử và lấy ý kiến người dùng",
+     "refs": [
+      "texts/28"
+     ],
+     "highlights": [
+      {
+       "page": 4,
+       "boxes": [
+        [
+         0.1434,
+         0.0874,
+         0.9029,
+         0.125
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 25,
+     "quote": "Buổi dùng thử thu được 11 góp ý; nhóm xử lý 8 góp ý trong tuần và chuyển 3 góp ý sang giai đoạn sau.",
+     "section": "Tuần 7 (17/08 – 21/08): Triển khai thử và lấy ý kiến người dùng",
+     "refs": [
+      "texts/28"
+     ],
+     "highlights": [
+      {
+       "page": 4,
+       "boxes": [
+        [
+         0.1435,
+         0.1104,
+         0.8964,
+         0.148
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 26,
+     "quote": "lễ tân thấy nút Hủy lịch quá gần nút Xác nhận nên dễ bấm nhầm.",
+     "section": "Tuần 7 (17/08 – 21/08): Triển khai thử và lấy ý kiến người dùng",
+     "refs": [
+      "texts/29"
+     ],
+     "highlights": [
+      {
+       "page": 4,
+       "boxes": [
+        [
+         0.2401,
+         0.1634,
+         0.7983,
+         0.1782
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 27,
+     "quote": "Phần đặt lịch và quản lý lịch hẹn chạy trên máy chủ thử nghiệm và được bàn giao cho hai lập trình viên của nhóm.",
+     "section": "Tuần 8 (24/08 – 28/08): Hoàn thiện và bàn giao",
+     "refs": [
+      "texts/31"
+     ],
+     "highlights": [
+      {
+       "page": 4,
+       "boxes": [
+        [
+         0.1435,
+         0.2985,
+         0.9042,
+         0.336
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 28,
+     "quote": "Ba góp ý còn lại của người dùng là nhắc lịch qua tin nhắn, in danh sách trong ngày và đặt lịch cho người thân.",
+     "section": "Tuần 8 (24/08 – 28/08): Hoàn thiện và bàn giao",
+     "refs": [
+      "texts/31"
+     ],
+     "highlights": [
+      {
+       "page": 4,
+       "boxes": [
+        [
+         0.1438,
+         0.322,
+         0.9031,
+         0.3591
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 29,
+     "quote": "Sau 8 tuần, tôi hoàn thành 22 yêu cầu hợp nhất trong 320 giờ làm việc.",
+     "section": "3. Tổng hợp kết quả",
+     "refs": [
+      "texts/33"
+     ],
+     "highlights": [
+      {
+       "page": 4,
+       "boxes": [
+        [
+         0.1445,
+         0.6637,
+         0.7569,
+         0.6782
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 30,
+     "quote": "An đi làm đúng giờ, hỏi khi cần và ghi chép cẩn thận.",
+     "section": "4. Nhận xét của người hướng dẫn tại công ty",
+     "refs": [
+      "texts/34"
+     ],
+     "highlights": [
+      {
+       "page": 4,
+       "boxes": [
+        [
+         0.4411,
+         0.8002,
+         0.8996,
+         0.8147
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 31,
+     "quote": "Điểm trung bình của năm tiêu chí là 4,4 trên 5.",
+     "section": "4. Nhận xét của người hướng dẫn tại công ty",
+     "refs": [
+      "texts/35"
+     ],
+     "highlights": [
+      {
+       "page": 5,
+       "boxes": [
+        [
+         0.1436,
+         0.2425,
+         0.5418,
+         0.257
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 32,
+     "quote": "Ràng buộc quan trọng phải nằm trong cơ sở dữ liệu, không chỉ trong mã chương trình.",
+     "section": "5. Điều tôi rút ra",
+     "refs": [
+      "texts/38"
+     ],
+     "highlights": [
+      {
+       "page": 5,
+       "boxes": [
+        [
+         0.2099,
+         0.356,
+         0.9114,
+         0.3903
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 33,
+     "quote": "nên có một bản hướng dẫn đọc dự án cho người mới, đi theo một màn hình cụ thể từ giao diện đến cơ sở dữ liệu.",
+     "section": "5. Điều tôi rút ra",
+     "refs": [
+      "texts/41"
+     ],
+     "highlights": [
+      {
+       "page": 5,
+       "boxes": [
+        [
+         0.1435,
+         0.5277,
+         0.9041,
+         0.5655
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 34,
+     "quote": "nên thêm bài thực hành về múi giờ và về nhiều người dùng cùng ghi dữ liệu, vì hai tình huống này đều gặp trong dự án thật.",
+     "section": "5. Điều tôi rút ra",
+     "refs": [
+      "texts/41"
+     ],
+     "highlights": [
+      {
+       "page": 5,
+       "boxes": [
+        [
+         0.1433,
+         0.5514,
+         0.9043,
+         0.6116
+        ]
+       ]
+      }
+     ]
+    }
+   ],
+   "report": "---\nreport: 1\ntype: internship\nlanguage: vi\nschool: TRƯỜNG ĐẠI HỌC MINH HỌA\nfaculty: KHOA CÔNG NGHỆ THÔNG TIN\nkind_label: Báo cáo thực tập\ntitle: Xây dựng chức năng đặt lịch và quản lý lịch hẹn cho website phòng khám nha khoa\nsupervisor: ThS. Lê Thu Hà\nstudents:\n  - {name: Trần Minh An, student_id: SV2300417, work: \"\", share: \"\"}\nplace_date: Tháng 9 năm 2026\nlayout: {font: Times New Roman, size: 13, line: 1.5, top: 2.5, bottom: 2.5, left: 3.0, right: 2.0, page_number: bottom-center, header: chapter}\nfront: [acknowledgements, contents, tables, abbreviations]\nacknowledgements: \"Em xin cảm ơn Công ty TNHH Phần mềm Mây Trắng đã nhận em vào thực tập và giao cho em một phần việc thật của dự án LịchKhám.\\n\\nEm cảm ơn anh Phạm Quang Huy, trưởng nhóm phát triển web, đã hướng dẫn em cách đọc dự án, cùng em thiết kế bảng lịch hẹn và góp ý thẳng thắn trong suốt tám tuần. Em cảm ơn các anh chị trong nhóm đã duyệt mã và chỉ ra những chỗ em làm chưa tốt.\\n\\nEm cảm ơn cô Lê Thu Hà đã hướng dẫn em trong kỳ thực tập và khi viết báo cáo này.\"\nabbreviations:\n  API: Giao diện lập trình ứng dụng (Application Programming Interface)\n  CSDL: Cơ sở dữ liệu\n  TNHH: Trách nhiệm hữu hạn\n  UTC: Giờ phối hợp quốc tế (Coordinated Universal Time)\nreferences:\n  nhatky: {text: \"Trần Minh An, “Nhật ký thực tập lập trình web,” ghi chép cá nhân tại Công ty TNHH Phần mềm Mây Trắng, 06/07/2026 – 28/08/2026.\"}\n  nhanxet: {text: \"Phạm Quang Huy, “Nhận xét của người hướng dẫn tại công ty,” trong Nhật ký thực tập lập trình web, mục 4, 2026.\"}\nai_statement: Báo cáo mẫu này do trợ lý AI soạn từ nhật ký thực tập. Sinh viên, người hướng dẫn, trường, công ty và mọi số liệu đều là giả định. Khi viết báo cáo của mình, người viết cần đọc lại từng đoạn, đối chiếu với ghi chép và chịu trách nhiệm về nội dung.\n---\n\n# Mở đầu {-}\n\nBáo cáo này trình bày kỳ thực tập lập trình web của em tại Công ty TNHH Phần mềm Mây Trắng. Kỳ thực tập kéo dài 8 tuần, từ 06/07/2026 đến 28/08/2026, mỗi tuần 5 ngày và mỗi ngày 8 giờ [@nhatky].\n\nEm tham gia dự án LịchKhám, một website đặt lịch hẹn cho phòng khám nha khoa. Khi em vào, dự án đã có trang chủ, đăng nhập và danh mục bác sĩ; phần còn thiếu là đặt lịch và quản lý lịch hẹn [@nhatky]. Đây cũng là phần việc chính của em.\n\nEm đặt ra ba mục tiêu: làm quen với quy trình phát triển phần mềm của một nhóm chuyên nghiệp, hoàn thành trọn vẹn một chức năng từ giao diện đến cơ sở dữ liệu, và nhận ra những kiến thức còn thiếu để học thêm [@nhatky].\n\nBáo cáo gồm ba chương. Chương 1 giới thiệu đơn vị thực tập và dự án. Chương 2 mô tả công việc đã làm và cách giải quyết các khó khăn kỹ thuật. Chương 3 tổng hợp kết quả, nhận xét của người hướng dẫn, bài học và đề xuất.\n\n# Đơn vị thực tập và dự án\n\n## Công ty TNHH Phần mềm Mây Trắng\n\nCông ty thành lập năm 2019, chuyên làm phần mềm quản lý và website theo đơn đặt hàng cho phòng khám, trung tâm đào tạo và cửa hàng bán lẻ [@nhatky]. Trong nhóm khách hàng phòng khám có phòng khám nha khoa của dự án mà em tham gia.\n\nCông ty có 35 người, chia thành bốn bộ phận như [#bo-phan]. Bộ phận Phát triển đông nhất với 22 người, chiếm gần hai phần ba nhân sự [@nhatky].\n\nBảng: Nhân sự của công ty theo bộ phận {#bo-phan}\n\n| Bộ phận | Số người |\n|---|---|\n| Phát triển | 22 |\n| Kiểm thử | 5 |\n| Thiết kế | 3 |\n| Kinh doanh và vận hành | 5 |\n| Tổng | 35 |\n\n## Nhóm phát triển web\n\nEm làm việc trong nhóm web thuộc bộ phận Phát triển. Nhóm có 6 người: một trưởng nhóm, hai lập trình viên giao diện, hai lập trình viên máy chủ và một kiểm thử viên biệt phái từ bộ phận Kiểm thử [@nhatky]. Người hướng dẫn em là anh Phạm Quang Huy, trưởng nhóm.\n\nNhóm họp nhanh 15 phút lúc 9 giờ mỗi sáng và làm việc theo chu kỳ hai tuần [@nhatky]. Nhờ vậy, mỗi vướng mắc đều có dịp được nêu ra trong vòng một ngày.\n\nMọi thay đổi mã nguồn đều đi qua cùng một quy trình. Người viết tạo một nhánh riêng, gửi yêu cầu hợp nhất, và phải có ít nhất một người khác duyệt thì thay đổi mới được gộp vào nhánh chính [@nhatky].\n\n## Dự án LịchKhám\n\nLịchKhám phục vụ ba nhóm người dùng. Người bệnh chọn bác sĩ, ngày và khung giờ; lễ tân xác nhận, đổi hoặc hủy lịch; quản lý xem số lịch hẹn theo ngày [@nhatky].\n\nCác công nghệ và công cụ của dự án được tóm tắt trong [#cong-nghe]. Giao diện và máy chủ là hai phần riêng, trao đổi dữ liệu với nhau qua API [@nhatky].\n\nBảng: Công nghệ và công cụ của dự án LịchKhám {#cong-nghe}\n\n| Phần việc | Công nghệ, công cụ |\n|---|---|\n| Giao diện | React, TypeScript |\n| Máy chủ | Node.js với Express |\n| Cơ sở dữ liệu | PostgreSQL |\n| Quản lý mã nguồn | Git trên GitLab |\n| Thiết kế giao diện | Figma |\n| Thử API | Postman |\n| Đóng gói và triển khai | Docker |\n\n# Công việc đã thực hiện\n\n## Kế hoạch theo tuần\n\nCông việc đi từ dễ đến khó: hai tuần đầu làm quen và dựng thành phần giao diện, ba tuần giữa xây chức năng, ba tuần cuối kiểm thử, triển khai thử và bàn giao. [#theo-tuan] ghi nội dung chính và số yêu cầu hợp nhất của từng tuần [@nhatky].\n\nBảng: Công việc và số yêu cầu hợp nhất theo tuần {#theo-tuan}\n\n| Tuần | Thời gian | Nội dung chính | Yêu cầu hợp nhất |\n|---|---|---|---|\n| 1 | 06/07 – 10/07 | Làm quen dự án | 2 |\n| 2 | 13/07 – 17/07 | Thành phần giao diện dùng chung | 4 |\n| 3 | 20/07 – 24/07 | Trang đặt lịch | 3 |\n| 4 | 27/07 – 31/07 | API lịch hẹn | 3 |\n| 5 | 03/08 – 07/08 | Trang quản lý lịch hẹn | 2 |\n| 6 | 10/08 – 14/08 | Kiểm thử | 4 |\n| 7 | 17/08 – 21/08 | Triển khai thử | 3 |\n| 8 | 24/08 – 28/08 | Hoàn thiện và bàn giao | 1 |\n| Tổng | | | 22 |\n\n## Làm quen và dựng thành phần giao diện\n\nTrong tuần đầu, em cài môi trường, đọc quy ước viết mã và chạy được dự án trên máy cá nhân từ ngày thứ hai. Hai yêu cầu hợp nhất đầu tiên là sửa nhãn sai trên trang danh mục bác sĩ và bổ sung hướng dẫn cài đặt cho hệ điều hành Windows [@nhatky].\n\nKhó khăn lớn nhất lúc này là chưa quen đọc một dự án có nhiều thư mục. Theo lời khuyên của anh Huy, em bắt đầu từ một màn hình cụ thể rồi lần theo dữ liệu từ nút bấm đến câu truy vấn, thay vì đọc từng tệp theo thứ tự [@nhatky].\n\nSang tuần thứ hai, em dựng 4 thành phần giao diện dùng chung theo bản thiết kế: nút bấm, ô nhập, hộp chọn và hộp thoại. Mỗi thành phần có đủ trạng thái bình thường, đang tải, lỗi và vô hiệu hóa, và dùng được bằng bàn phím. Hộp thoại mới thay cho 3 hộp thoại viết riêng lẻ trước đó [@nhatky].\n\nYêu cầu hợp nhất đầu tiên của tuần này nhận 17 góp ý, phần lớn về đặt tên và kiểu dữ liệu. Em tự đối chiếu với danh sách quy ước trước mỗi lần gửi, và yêu cầu cuối tuần chỉ còn 3 góp ý [@nhatky].\n\n## Xây dựng trang đặt lịch\n\nTrang đặt lịch cho phép người bệnh chọn bác sĩ, chọn ngày và chọn khung giờ 30 phút. Do máy chủ chưa có API, em dùng dữ liệu giả theo cấu trúc đã thống nhất với nhóm máy chủ, nên hai bên làm việc song song được [@nhatky].\n\nLỗi khó nhất của kỳ thực tập xuất hiện ở đây: khung giờ hiển thị lệch 7 giờ so với giờ thực tế. Nguyên nhân là ngày giờ bị đổi sang giờ UTC khi chuyển thành chuỗi, trong khi giao diện coi chuỗi đó là giờ Việt Nam [@nhatky].\n\nEm sửa bằng cách luôn gửi thời điểm kèm múi giờ và chỉ đổi sang giờ địa phương khi hiển thị. Lỗi này tốn gần hai ngày [@nhatky], một phần vì em tự tìm quá lâu trước khi hỏi.\n\n## Viết API và chống đặt trùng lịch\n\nTuần thứ tư, em viết 4 API lịch hẹn gồm lấy danh sách, tạo mới, đổi giờ và hủy, đồng thời thiết kế bảng lịch hẹn cùng anh Huy. Sau đó giao diện chuyển từ dữ liệu giả sang dữ liệu thật [@nhatky].\n\nKhi thử, em phát hiện hai người cùng đặt một khung giờ thì cả hai đều được báo thành công. Kiểm tra khung giờ trống rồi mới ghi là chưa đủ, vì hai yêu cầu có thể cùng kiểm tra trước khi có yêu cầu nào ghi xong [@nhatky].\n\nGiải pháp là thêm ràng buộc duy nhất trên cặp bác sĩ và giờ bắt đầu trong CSDL. Người đến sau nhận thông báo khung giờ vừa có người đặt và được gợi ý khung giờ khác [@nhatky]. Với cách này, hai yêu cầu đến gần như cùng lúc vẫn chỉ có một yêu cầu ghi được.\n\n## Trang quản lý lịch hẹn và tối ưu tốc độ\n\nTrang danh sách lịch hẹn giúp lễ tân lọc theo bác sĩ, theo ngày và theo trạng thái. Với bộ dữ liệu thử gồm 12.000 lịch hẹn, bản đầu tiên mất 2,4 giây để tải danh sách [@nhatky].\n\nBan đầu em định tối ưu phần giao diện, nhưng đo thời gian cho thấy phần lớn thời gian nằm ở câu truy vấn. Em phân trang 50 dòng mỗi trang và thêm chỉ mục trên cột ngày hẹn; thời gian tải giảm còn 0,6 giây [@nhatky], tức nhanh gấp bốn lần.\n\n## Kiểm thử, triển khai thử và bàn giao\n\nEm viết 28 ca kiểm thử tự động cho phần đặt lịch, gồm 18 ca cho giao diện và 10 ca cho máy chủ. Các ca này phát hiện 3 lỗi, trong đó có lỗi cho phép đặt lịch vào ngày đã qua; cả 3 lỗi được sửa trong tuần [@nhatky].\n\nVài ca kiểm thử lúc đạt lúc không vì phụ thuộc vào giờ hiện tại của máy. Em sửa bằng cách truyền thời điểm giả định vào hàm cần kiểm tra [@nhatky].\n\nỞ tuần thứ bảy, em viết cấu hình Docker cho máy chủ thử nghiệm và tham gia buổi dùng thử với 5 lễ tân. Buổi này thu được 11 góp ý; nhóm xử lý 8 góp ý trong tuần và chuyển 3 góp ý sang giai đoạn sau [@nhatky].\n\nGóp ý đáng nhớ nhất là nút Hủy lịch quá gần nút Xác nhận nên dễ bấm nhầm. Tuần cuối, em tách hai nút, thêm bước hỏi lại trước khi hủy, viết tài liệu mô tả API và trình bày phần việc trước nhóm trong 20 phút [@nhatky].\n\n# Kết quả, bài học và đề xuất\n\n## Kết quả đạt được\n\nSau 8 tuần, em hoàn thành 22 yêu cầu hợp nhất trong 320 giờ làm việc. Phần đặt lịch và quản lý lịch hẹn chạy trên máy chủ thử nghiệm và được bàn giao cho hai lập trình viên của nhóm [@nhatky].\n\n[#chi-so] so sánh ba chỉ số đo được trước và sau khi cải thiện [@nhatky].\n\nBảng: Ba chỉ số trước và sau khi cải thiện {#chi-so}\n\n| Chỉ số | Trước | Sau |\n|---|---|---|\n| Thời gian tải danh sách 12.000 lịch hẹn | 2,4 giây | 0,6 giây |\n| Tỷ lệ mã được kiểm thử của phần đặt lịch | 41% | 76% |\n| Thời gian chạy quy trình tích hợp | 9 phút | 5 phút |\n\nBa góp ý của người dùng chưa làm trong kỳ thực tập là nhắc lịch qua tin nhắn, in danh sách trong ngày và đặt lịch cho người thân [@nhatky].\n\n## Nhận xét của người hướng dẫn tại công ty\n\nAnh Phạm Quang Huy ghi nhận em đi làm đúng giờ, hỏi khi cần, ghi chép cẩn thận, và từ tuần thứ tư đã tự nhận việc, tự theo việc đến khi xong [@nhanxet]. Điểm từng tiêu chí ở [#danh-gia]; điểm trung bình là 4,4 trên 5 và kết quả thực tập được xếp mức tốt [@nhanxet].\n\nBảng: Đánh giá của người hướng dẫn tại công ty {#danh-gia}\n\n| Tiêu chí | Điểm (thang 5) |\n|---|---|\n| Kỷ luật và thái độ | 5 |\n| Kiến thức chuyên môn | 4 |\n| Làm việc nhóm | 4 |\n| Giao tiếp | 4 |\n| Chủ động | 5 |\n\nHai điểm cần cải thiện là ước lượng thời gian và trao đổi sớm hơn khi bị vướng, thay vì tự tìm quá lâu [@nhanxet]. Em đồng ý với cả hai: lỗi múi giờ ở tuần thứ ba là ví dụ rõ nhất.\n\n## Bài học rút ra\n\nKỳ thực tập để lại cho em bốn bài học [@nhatky]:\n\n- Đo trước khi tối ưu. Nếu không đo ở tuần thứ năm, em đã sửa sai chỗ.\n- Ràng buộc quan trọng phải nằm trong CSDL, không chỉ trong mã chương trình.\n- Người dùng thật nhìn thấy những lỗi mà người viết không thấy.\n- Hỏi sớm rẻ hơn tự tìm lâu. Lỗi múi giờ đã có người trong nhóm từng gặp.\n\nKiến thức em dùng nhiều nhất là các môn Cơ sở dữ liệu, Lập trình web và Công nghệ phần mềm. Phần còn yếu là ước lượng thời gian: em thường đoán ngắn hơn thực tế [@nhatky].\n\n## Đề xuất\n\nVới công ty, em đề xuất một bản hướng dẫn đọc dự án cho người mới, đi theo một màn hình cụ thể từ giao diện đến CSDL [@nhatky]. Chính cách đọc này đã giúp em vượt qua khó khăn của tuần đầu.\n\nVới khoa, em đề xuất thêm bài thực hành về múi giờ và về nhiều người dùng cùng ghi dữ liệu, vì hai tình huống này đều gặp trong dự án thật [@nhatky].\n\n# Kết luận {-}\n\nTrong 8 tuần tại Công ty TNHH Phần mềm Mây Trắng, em đã xây dựng và bàn giao chức năng đặt lịch và quản lý lịch hẹn của dự án LịchKhám, từ thành phần giao diện, API, ràng buộc dữ liệu đến kiểm thử và triển khai thử [@nhatky]. Cả ba mục tiêu nêu ở phần mở đầu đều đạt, dù phần múi giờ và phần nhiều người cùng ghi dữ liệu còn phải học thêm [@nhatky].\n\nChức năng còn ba góp ý của người dùng chưa thực hiện và mới chạy trên máy chủ thử nghiệm, chưa đưa vào sử dụng chính thức. Về phía mình, em cần luyện cách ước lượng thời gian và thói quen trao đổi sớm. Đây là hai việc em sẽ chú ý trước tiên trong những dự án sau.\n",
+   "chapters": [
+    "Đơn vị thực tập và dự án",
+    "Công việc đã thực hiện",
+    "Kết quả, bài học và đề xuất"
+   ],
+   "report_page_count": 15
+  },
+  {
+   "id": "graduation-conditions",
+   "display_name": "Điều kiện tốt nghiệp gồm những gì?",
+   "description": "Danh sách điều kiện rút từ quy chế, kèm lịch xét và cách xếp hạng.",
+   "kind": "ANSWER",
+   "mode": "ask",
+   "prompt": "Điều kiện tốt nghiệp gồm những gì?",
+   "featured": false,
+   "source": {
+    "id": "quy-che-dao-tao",
+    "display_name": "Quy chế đào tạo (mẫu)",
+    "file_name": "Quy chế đào tạo (mẫu).pdf",
+    "page_count": 6,
+    "sha256": "c47bdc3a2e0522c49fc2a91ec2ae10190f28834f8944e0f63a88881ec915fd5a",
+    "structure": {
+     "fingerprint": "b1c12174e1ee881f",
+     "docling_schema": "1.10.0",
+     "size_bytes": 9732,
+     "nodes": 88,
+     "pictures": 0,
+     "pages": 6
+    }
+   },
+   "answer": "Theo Điều 15, bạn được xét và công nhận tốt nghiệp khi có **đủ cả năm** điều kiện:\n\n1. Tích lũy đủ học phần và số tín chỉ của chương trình, đồng thời đạt chuẩn đầu ra [1]. Chương trình cử nhân có tối thiểu 120 tín chỉ, không kể Giáo dục thể chất và Giáo dục quốc phòng và an ninh [2].\n2. Điểm trung bình tích lũy toàn khóa từ 2,00 trở lên [3].\n3. Có chứng chỉ Giáo dục quốc phòng và an ninh, hoàn thành học phần Giáo dục thể chất [4].\n4. Đạt chuẩn ngoại ngữ và chuẩn kỹ năng công nghệ thông tin của chương trình [5].\n5. Tại thời điểm xét, không bị truy cứu trách nhiệm hình sự và không đang bị đình chỉ học tập [6].\n\n**Khi nào nộp:** trường xét bốn đợt mỗi năm, vào tháng 3, 6, 9 và 12 [7]; bạn đăng ký trên hệ thống chậm nhất 30 ngày trước đợt xét [8].\n\n**Hạng tốt nghiệp** xếp theo điểm trung bình tích lũy: xuất sắc từ 3,60; giỏi từ 3,20; khá từ 2,50; trung bình từ 2,00 [9]. Hạng xuất sắc hoặc giỏi bị giảm một mức nếu phải học lại quá 5% tổng số tín chỉ, hoặc từng bị kỷ luật từ mức cảnh cáo trở lên [10].",
+   "citations": [
+    {
+     "number": 1,
+     "quote": "Tích lũy đủ các học phần và số tín chỉ của chương trình đào tạo, đồng thời đạt chuẩn đầu ra của chương trình.",
+     "section": "Điều 15. Điều kiện xét tốt nghiệp",
+     "refs": [
+      "texts/69"
+     ],
+     "highlights": [
+      {
+       "page": 5,
+       "boxes": [
+        [
+         0.2435,
+         0.6725,
+         0.9029,
+         0.7101
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 2,
+     "quote": "Chương trình đào tạo cử nhân có khối lượng tối thiểu 120 tín chỉ, không kể khối lượng Giáo dục thể chất và Giáo dục quốc phòng và an ninh.",
+     "section": "Điều 2. Chương trình đào tạo và tín chỉ",
+     "refs": [
+      "texts/7"
+     ],
+     "highlights": [
+      {
+       "page": 1,
+       "boxes": [
+        [
+         0.2102,
+         0.5316,
+         0.9099,
+         0.5691
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 3,
+     "quote": "Điểm trung bình tích lũy của toàn khóa học đạt từ 2,00 trở lên.",
+     "section": "Điều 15. Điều kiện xét tốt nghiệp",
+     "refs": [
+      "texts/70"
+     ],
+     "highlights": [
+      {
+       "page": 5,
+       "boxes": [
+        [
+         0.2436,
+         0.7186,
+         0.7838,
+         0.7331
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 4,
+     "quote": "Có chứng chỉ Giáo dục quốc phòng và an ninh và hoàn thành học phần Giáo dục thể chất.",
+     "section": "Điều 15. Điều kiện xét tốt nghiệp",
+     "refs": [
+      "texts/71"
+     ],
+     "highlights": [
+      {
+       "page": 5,
+       "boxes": [
+        [
+         0.2439,
+         0.7417,
+         0.9094,
+         0.7784
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 5,
+     "quote": "Đạt chuẩn ngoại ngữ và chuẩn kỹ năng sử dụng công nghệ thông tin theo quy định của chương trình.",
+     "section": "Điều 15. Điều kiện xét tốt nghiệp",
+     "refs": [
+      "texts/72"
+     ],
+     "highlights": [
+      {
+       "page": 5,
+       "boxes": [
+        [
+         0.2436,
+         0.7877,
+         0.9024,
+         0.8253
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 6,
+     "quote": "Tại thời điểm xét, không bị truy cứu trách nhiệm hình sự và không trong thời gian bị kỷ luật ở mức đình chỉ học tập.",
+     "section": "Điều 15. Điều kiện xét tốt nghiệp",
+     "refs": [
+      "texts/73"
+     ],
+     "highlights": [
+      {
+       "page": 5,
+       "boxes": [
+        [
+         0.2435,
+         0.8338,
+         0.9163,
+         0.8714
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 7,
+     "quote": "Trường tổ chức xét tốt nghiệp bốn đợt mỗi năm, vào các tháng 3, 6, 9 và 12.",
+     "section": "Điều 15. Điều kiện xét tốt nghiệp",
+     "refs": [
+      "texts/74"
+     ],
+     "highlights": [
+      {
+       "page": 6,
+       "boxes": [
+        [
+         0.2101,
+         0.0871,
+         0.8962,
+         0.1019
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 8,
+     "quote": "Sinh viên đăng ký xét tốt nghiệp trên hệ thống chậm nhất 30 ngày trước đợt xét.",
+     "section": "Điều 15. Điều kiện xét tốt nghiệp",
+     "refs": [
+      "texts/74"
+     ],
+     "highlights": [
+      {
+       "page": 6,
+       "boxes": [
+        [
+         0.2112,
+         0.1105,
+         0.9001,
+         0.125
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 9,
+     "quote": "Hạng tốt nghiệp được xác định theo điểm trung bình tích lũy toàn khóa: xuất sắc từ 3,60 đến 4,00; giỏi từ 3,20 đến 3,59; khá từ 2,50 đến 3,19; trung bình từ 2,00 đến 2,49.",
+     "section": "Điều 16. Hạng tốt nghiệp",
+     "refs": [
+      "texts/77"
+     ],
+     "highlights": [
+      {
+       "page": 6,
+       "boxes": [
+        [
+         0.2099,
+         0.2151,
+         0.912,
+         0.2725
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 10,
+     "quote": "Hạng tốt nghiệp xuất sắc hoặc giỏi bị giảm một mức nếu khối lượng học phần phải học lại vượt quá 5% tổng số tín chỉ của chương trình, hoặc sinh viên đã bị kỷ luật từ mức cảnh cáo trở lên trong thời gian học.",
+     "section": "Điều 16. Hạng tốt nghiệp",
+     "refs": [
+      "texts/78"
+     ],
+     "highlights": [
+      {
+       "page": 6,
+       "boxes": [
+        [
+         0.2101,
+         0.2842,
+         0.9033,
+         0.3448
+        ]
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "third-normal-form",
+   "display_name": "Giải thích 3NF kèm ví dụ",
+   "description": "Giải thích một khái niệm bằng đúng ví dụ trong bài giảng.",
+   "kind": "ANSWER",
+   "mode": "ask",
+   "prompt": "Giải thích 3NF kèm ví dụ",
+   "featured": false,
+   "source": {
+    "id": "chuan-hoa-co-so-du-lieu",
+    "display_name": "Bài giảng Chuẩn hóa cơ sở dữ liệu",
+    "file_name": "Bài giảng Chuẩn hóa cơ sở dữ liệu.pdf",
+    "page_count": 7,
+    "sha256": "d727349e00d683c2ee5f4cbe1099667bf92c7498b6e9f47ea29362c0c043a1cf",
+    "structure": {
+     "fingerprint": "b1c12174e1ee881f",
+     "docling_schema": "1.10.0",
+     "size_bytes": 11034,
+     "nodes": 70,
+     "pictures": 0,
+     "pages": 7
+    }
+   },
+   "answer": "Một quan hệ ở **dạng chuẩn 3 (3NF)** khi nó đã ở 2NF và không có thuộc tính không khóa nào phụ thuộc bắc cầu vào khóa [1]. Nói đơn giản: thuộc tính không khóa phải do khóa xác định trực tiếp, không đi vòng qua một thuộc tính khác.\n\n**Ví dụ chưa đạt 3NF.** Quan hệ SV_KHOA(MaSV, TenSV, MaKhoa, TenKhoa) có khóa là MaSV. Vì MaSV → MaKhoa và MaKhoa → TenKhoa, tên khoa phụ thuộc bắc cầu vào mã sinh viên [2]. Hậu quả là tên khoa bị lặp ở mỗi sinh viên cùng khoa [3].\n\n**Cách sửa.** Tách phụ thuộc gây lỗi ra một quan hệ riêng [4]:\n\n| Quan hệ | Thuộc tính | Khóa |\n|---|---|---|\n| SINHVIEN | MaSV, TenSV, MaKhoa | MaSV |\n| KHOA | MaKhoa, TenKhoa | MaKhoa |\n\nMaKhoa ở lại SINHVIEN làm khóa ngoại [5]. Nay tên mỗi khoa chỉ ghi một lần, nên đổi tên khoa chỉ cần sửa một dòng [6]. Việc tách không làm mất thông tin, vì phần chung MaKhoa là khóa của KHOA [7].\n\n**Cách kiểm tra nhanh.** Với mỗi phụ thuộc hàm không tầm thường X → A, quan hệ đạt 3NF nếu X là siêu khóa hoặc A là thuộc tính khóa [8].",
+   "citations": [
+    {
+     "number": 1,
+     "quote": "Một quan hệ ở dạng chuẩn 3 khi nó ở 2NF và không có thuộc tính không khóa nào phụ thuộc bắc cầu vào khóa.",
+     "section": "4.3. Dạng chuẩn 3 (3NF)",
+     "refs": [
+      "texts/37"
+     ],
+     "highlights": [
+      {
+       "page": 4,
+       "boxes": [
+        [
+         0.1433,
+         0.4052,
+         0.9037,
+         0.442
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 2,
+     "quote": "Trong SV_KHOA, khóa là MaSV, ta có MaSV → MaKhoa và MaKhoa → TenKhoa, nên TenKhoa phụ thuộc bắc cầu vào MaSV.",
+     "section": "4.3. Dạng chuẩn 3 (3NF)",
+     "refs": [
+      "texts/38"
+     ],
+     "highlights": [
+      {
+       "page": 4,
+       "boxes": [
+        [
+         0.1434,
+         0.482,
+         0.8978,
+         0.519
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 3,
+     "quote": "SV_KHOA vẫn lặp tên khoa ở mỗi sinh viên cùng khoa",
+     "section": "4.2. Dạng chuẩn 2 (2NF)",
+     "refs": [
+      "texts/35"
+     ],
+     "highlights": [
+      {
+       "page": 4,
+       "boxes": [
+        [
+         0.1435,
+         0.2702,
+         0.9051,
+         0.3048
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 4,
+     "quote": "Tách phụ thuộc gây lỗi ra, ta được hai quan hệ SINHVIEN(MaSV, TenSV, MaKhoa) và KHOA(MaKhoa, TenKhoa).",
+     "section": "4.3. Dạng chuẩn 3 (3NF)",
+     "refs": [
+      "texts/38"
+     ],
+     "highlights": [
+      {
+       "page": 4,
+       "boxes": [
+        [
+         0.1433,
+         0.505,
+         0.9033,
+         0.562
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 5,
+     "quote": "Thuộc tính MaKhoa ở lại SINHVIEN làm khóa ngoại tham chiếu đến KHOA.",
+     "section": "4.3. Dạng chuẩn 3 (3NF)",
+     "refs": [
+      "texts/38"
+     ],
+     "highlights": [
+      {
+       "page": 4,
+       "boxes": [
+        [
+         0.1439,
+         0.5511,
+         0.9046,
+         0.585
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 6,
+     "quote": "Tên khoa Công nghệ giờ chỉ được ghi một lần, nên đổi tên khoa chỉ cần sửa một dòng.",
+     "section": "4.3. Dạng chuẩn 3 (3NF)",
+     "refs": [
+      "texts/39"
+     ],
+     "highlights": [
+      {
+       "page": 4,
+       "boxes": [
+        [
+         0.1439,
+         0.6499,
+         0.9048,
+         0.6875
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 7,
+     "quote": "Vì MaKhoa → TenKhoa nên MaKhoa là khóa của KHOA, do đó phân rã bảo toàn thông tin.",
+     "section": "5.2. Kiểm tra trên ví dụ",
+     "refs": [
+      "texts/46",
+      "texts/47"
+     ],
+     "highlights": [
+      {
+       "page": 5,
+       "boxes": [
+        [
+         0.1433,
+         0.3875,
+         0.9037,
+         0.4445
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 8,
+     "quote": "với mọi phụ thuộc hàm không tầm thường X → A, hoặc X là siêu khóa, hoặc A là thuộc tính khóa.",
+     "section": "4.3. Dạng chuẩn 3 (3NF)",
+     "refs": [
+      "texts/37"
+     ],
+     "highlights": [
+      {
+       "page": 4,
+       "boxes": [
+        [
+         0.1435,
+         0.4287,
+         0.903,
+         0.4659
+        ]
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "normalization-deep",
+   "display_name": "Đào sâu: Chuẩn hóa cơ sở dữ liệu",
+   "description": "Mười câu khó: tìm khóa, xác định dạng chuẩn, kiểm tra phân rã.",
+   "kind": "QUIZ",
+   "mode": "practice",
+   "template": "deep",
+   "prompt": "Tạo 10 câu khó từ tài liệu này về chuẩn hóa cơ sở dữ liệu: tìm khóa, xác định dạng chuẩn và kiểm tra phân rã, có giải thích.",
+   "featured": false,
+   "source": {
+    "id": "chuan-hoa-co-so-du-lieu",
+    "display_name": "Bài giảng Chuẩn hóa cơ sở dữ liệu",
+    "file_name": "Bài giảng Chuẩn hóa cơ sở dữ liệu.pdf",
+    "page_count": 7,
+    "sha256": "d727349e00d683c2ee5f4cbe1099667bf92c7498b6e9f47ea29362c0c043a1cf",
+    "structure": {
+     "fingerprint": "b1c12174e1ee881f",
+     "docling_schema": "1.10.0",
+     "size_bytes": 11034,
+     "nodes": 70,
+     "pictures": 0,
+     "pages": 7
+    }
+   },
+   "questions": [
+    {
+     "topic": "Phụ thuộc hàm và khóa",
+     "text": "Cho R(A, B, C, D) với F = {A → B, C → D}. Tập nào là khóa của R?",
+     "options": [
+      "{A, B}",
+      "{A, D}",
+      "{A, C}",
+      "{B, D}"
+     ],
+     "answer": 2,
+     "explanation": "A và C không xuất hiện ở vế phải nào nên phải nằm trong mọi khóa, và bao đóng của {A, C} đã đủ bốn thuộc tính. Chọn {A, D} thì bao đóng chỉ có A, B, D, vẫn thiếu C.",
+     "citation": {
+      "number": 1,
+      "quote": "thuộc tính không xuất hiện ở vế phải của phụ thuộc hàm nào thì phải nằm trong mọi khóa.",
+      "section": "3.2. Siêu khóa, khóa và thuộc tính khóa",
+      "refs": [
+       "texts/28"
+      ],
+      "highlights": [
+       {
+        "page": 3,
+        "boxes": [
+         [
+          0.1435,
+          0.4633,
+          0.905,
+          0.5009
+         ]
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "topic": "Phụ thuộc hàm và khóa",
+     "text": "Trong một bảng 50 dòng, các dòng cùng MaGV luôn cùng Phong. Kết luận nào đúng về MaGV → Phong?",
+     "options": [
+      "Dữ liệu hiện có chưa bác bỏ nó, nhưng cũng chưa chứng minh nó",
+      "Nó là phụ thuộc hàm tầm thường, vì giá trị bị lặp lại",
+      "Nó chắc chắn sai, vì bảng còn có thể nhận thêm dòng mới",
+      "Nó chắc chắn đúng, vì cả 50 dòng của bảng đều thỏa mãn"
+     ],
+     "answer": 0,
+     "explanation": "Phụ thuộc hàm là quy tắc nghiệp vụ, đúng với mọi dữ liệu có thể có, nên một bảng cụ thể chỉ bác bỏ được chứ không chứng minh được. Dù 50 dòng đều thỏa mãn, dòng thứ 51 vẫn có thể vi phạm nếu nghiệp vụ không có quy tắc đó.",
+     "citation": {
+      "number": 1,
+      "quote": "Nhìn vào một bảng cụ thể, ta chỉ có thể bác bỏ một phụ thuộc hàm chứ không thể chứng minh nó.",
+      "section": "2.1. Định nghĩa",
+      "refs": [
+       "texts/10"
+      ],
+      "highlights": [
+       {
+        "page": 2,
+        "boxes": [
+         [
+          0.1435,
+          0.2451,
+          0.905,
+          0.2795
+         ]
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "topic": "Phụ thuộc hàm và khóa",
+     "text": "Cho F = {A → B, B → C, D → E}. Phụ thuộc hàm nào suy ra được từ F?",
+     "options": [
+      "C → A",
+      "A → C",
+      "D → C",
+      "A → E"
+     ],
+     "answer": 1,
+     "explanation": "Bao đóng của {A} là {A, B, C}, có chứa C, nên suy ra được A → C. Bao đóng này không có E, còn bao đóng của {C} chỉ gồm C và bao đóng của {D} chỉ gồm D, E.",
+     "citation": {
+      "number": 1,
+      "quote": "X → Y suy ra được từ F khi và chỉ khi Y nằm trong X+.",
+      "section": "3.1. Bao đóng của tập thuộc tính",
+      "refs": [
+       "texts/26"
+      ],
+      "highlights": [
+       {
+        "page": 3,
+        "boxes": [
+         [
+          0.1433,
+          0.2835,
+          0.8763,
+          0.32
+         ]
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "topic": "Phụ thuộc hàm và khóa",
+     "text": "Trong DANGKY, {MaSV, MaHP} đã xác định mọi thuộc tính. Vậy {MaSV, MaHP, TenSV} là gì?",
+     "options": [
+      "Khóa vì xác định mọi thuộc tính",
+      "Không phải siêu khóa lẫn khóa",
+      "Siêu khóa nhưng không phải khóa",
+      "Khóa thứ hai của quan hệ này"
+     ],
+     "answer": 2,
+     "explanation": "Tập này xác định mọi thuộc tính nên là siêu khóa, nhưng bỏ TenSV đi vẫn còn là siêu khóa, tức chưa tối tiểu. Xác định được mọi thuộc tính mới chỉ là điều kiện của siêu khóa, chưa đủ để là khóa.",
+     "citation": {
+      "number": 1,
+      "quote": "Khóa là siêu khóa tối tiểu: bỏ đi bất kỳ thuộc tính nào thì nó không còn là siêu khóa.",
+      "section": "3.2. Siêu khóa, khóa và thuộc tính khóa",
+      "refs": [
+       "texts/27"
+      ],
+      "highlights": [
+       {
+        "page": 3,
+        "boxes": [
+         [
+          0.1435,
+          0.3645,
+          0.9028,
+          0.4016
+         ]
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "topic": "Xác định dạng chuẩn",
+     "text": "NHANVIEN(MaNV, TenNV, MaPhong, TenPhong) có mọi ô nguyên tố, MaNV → TenNV, MaPhong và MaPhong → TenPhong. Dạng chuẩn cao nhất của quan hệ là gì?",
+     "options": [
+      "BCNF",
+      "1NF",
+      "3NF",
+      "2NF"
+     ],
+     "answer": 3,
+     "explanation": "Khóa duy nhất MaNV chỉ có một thuộc tính nên quan hệ đương nhiên đạt 2NF. TenPhong phụ thuộc bắc cầu vào MaNV qua MaPhong, nên quan hệ không đạt 3NF.",
+     "citation": {
+      "number": 1,
+      "quote": "quan hệ ở 1NF mà mọi khóa chỉ có một thuộc tính thì đương nhiên ở 2NF",
+      "section": "4.2. Dạng chuẩn 2 (2NF)",
+      "refs": [
+       "texts/33"
+      ],
+      "highlights": [
+       {
+        "page": 3,
+        "boxes": [
+         [
+          0.1438,
+          0.8556,
+          0.9025,
+          0.8927
+         ]
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "topic": "Xác định dạng chuẩn",
+     "text": "S(A, B, C) với F = {AB → C, C → B} đạt 3NF nhưng không đạt BCNF. Lý do là gì?",
+     "options": [
+      "A phụ thuộc bắc cầu vào khóa AB thông qua C",
+      "C không là siêu khóa, còn B là thuộc tính khóa",
+      "C là siêu khóa, còn B không là thuộc tính khóa",
+      "C phụ thuộc một phần vào khóa AB của quan hệ"
+     ],
+     "answer": 1,
+     "explanation": "Các khóa là AB và AC, nên B là thuộc tính khóa và C → B được 3NF chấp nhận. BCNF bỏ ngoại lệ này: vế trái C phải là siêu khóa, nhưng bao đóng của {C} chỉ gồm B và C.",
+     "citation": {
+      "number": 1,
+      "quote": "với mọi phụ thuộc hàm không tầm thường X → A, hoặc X là siêu khóa, hoặc A là thuộc tính khóa.",
+      "section": "4.3. Dạng chuẩn 3 (3NF)",
+      "refs": [
+       "texts/37"
+      ],
+      "highlights": [
+       {
+        "page": 4,
+        "boxes": [
+         [
+          0.1435,
+          0.4287,
+          0.903,
+          0.4659
+         ]
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "topic": "Xác định dạng chuẩn",
+     "text": "DONHANG(MaDon, MaHang, TenHang, SoLuong) có khóa {MaDon, MaHang} và MaHang → TenHang. Vì sao quan hệ chưa đạt 2NF?",
+     "options": [
+      "MaHang không phải là một thuộc tính khóa",
+      "SoLuong chỉ phụ thuộc vào một phần của khóa",
+      "Khóa của quan hệ có nhiều hơn một thuộc tính",
+      "TenHang chỉ phụ thuộc vào một phần của khóa"
+     ],
+     "answer": 3,
+     "explanation": "Bỏ MaDon khỏi khóa, MaHang vẫn xác định TenHang, nên TenHang phụ thuộc một phần vào khóa. Khóa có hai thuộc tính không phải là lỗi; lỗi chỉ xuất hiện khi có thuộc tính không khóa phụ thuộc vào một phần của nó.",
+     "citation": {
+      "number": 1,
+      "quote": "Một quan hệ ở dạng chuẩn 2 khi nó ở 1NF và mọi thuộc tính không khóa đều phụ thuộc đầy đủ vào mọi khóa.",
+      "section": "4.2. Dạng chuẩn 2 (2NF)",
+      "refs": [
+       "texts/33"
+      ],
+      "highlights": [
+       {
+        "page": 3,
+        "boxes": [
+         [
+          0.1437,
+          0.8321,
+          0.9046,
+          0.8697
+         ]
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "topic": "Phân rã quan hệ",
+     "text": "SACH(MaSach, TenSach, MaNXB, TenNXB) có MaSach → TenSach, MaNXB và MaNXB → TenNXB; hai nhà xuất bản có thể trùng tên. Cách tách nào bảo toàn thông tin?",
+     "options": [
+      "(MaSach, TenSach, MaNXB) và (MaNXB, TenNXB)",
+      "(MaSach, TenSach, TenNXB) và (MaNXB, TenNXB)",
+      "(MaSach, MaNXB) và (TenSach, MaNXB, TenNXB)",
+      "(MaSach, TenSach) và (MaNXB, TenNXB)"
+     ],
+     "answer": 0,
+     "explanation": "Phần chung MaNXB xác định toàn bộ quan hệ (MaNXB, TenNXB), nên phân rã bảo toàn thông tin. Nếu phần chung là TenNXB thì hai nhà xuất bản trùng tên sẽ sinh ra dòng giả khi kết nối.",
+     "citation": {
+      "number": 1,
+      "quote": "phân rã bảo toàn thông tin khi phần thuộc tính chung của R1 và R2 xác định toàn bộ R1 hoặc toàn bộ R2.",
+      "section": "5.1. Điều kiện",
+      "refs": [
+       "texts/45"
+      ],
+      "highlights": [
+       {
+        "page": 5,
+        "boxes": [
+         [
+          0.1434,
+          0.2829,
+          0.9031,
+          0.32
+         ]
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "topic": "Phân rã quan hệ",
+     "text": "Tách U(A, B, C) với F = {B → C} thành (A, B) và (B, C). Phân rã này có tính chất gì?",
+     "options": [
+      "Bảo toàn cả thông tin lẫn phụ thuộc hàm",
+      "Mất thông tin, bảo toàn phụ thuộc hàm",
+      "Bảo toàn thông tin, mất phụ thuộc hàm",
+      "Mất cả thông tin lẫn phụ thuộc hàm"
+     ],
+     "answer": 0,
+     "explanation": "Phần chung B xác định C nên là khóa của (B, C), do đó thông tin được bảo toàn. Phụ thuộc hàm duy nhất B → C nằm trọn trong (B, C), nên kiểm tra được mà không cần kết nối.",
+     "citation": {
+      "number": 1,
+      "quote": "Một phân rã bảo toàn phụ thuộc hàm khi mọi phụ thuộc hàm của F có thể kiểm tra được từ các phụ thuộc hàm trên từng quan hệ con, không cần kết nối.",
+      "section": "5.3. Bảo toàn phụ thuộc hàm",
+      "refs": [
+       "texts/49"
+      ],
+      "highlights": [
+       {
+        "page": 5,
+        "boxes": [
+         [
+          0.1433,
+          0.591,
+          0.9043,
+          0.6286
+         ]
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "topic": "Phân rã quan hệ",
+     "text": "Sau khi tách HUONGDAN thành (GiangVien, MonHoc) và (SinhVien, GiangVien), khó khăn nào xuất hiện khi ghi dữ liệu?",
+     "options": [
+      "Phải ghi lặp lại môn học ở mỗi sinh viên của giảng viên",
+      "Phải kết nối hai quan hệ để kiểm tra một phụ thuộc hàm",
+      "Không còn biết được mỗi giảng viên đang dạy môn học nào",
+      "Không khôi phục được dữ liệu ban đầu bằng phép kết nối"
+     ],
+     "answer": 1,
+     "explanation": "Quy tắc mỗi sinh viên học một môn với đúng một giảng viên không còn nằm trọn trong quan hệ nào, nên phải kết nối mới kiểm tra được. Dữ liệu vẫn khôi phục đúng, vì phần chung GiangVien xác định MonHoc.",
+     "citation": {
+      "number": 1,
+      "quote": "Song phụ thuộc hàm SinhVien, MonHoc → GiangVien không còn nằm trong quan hệ nào, nên mỗi lần ghi dữ liệu phải kết nối hai quan hệ để kiểm tra.",
+      "section": "5.3. Bảo toàn phụ thuộc hàm",
+      "refs": [
+       "texts/50"
+      ],
+      "highlights": [
+       {
+        "page": 5,
+        "boxes": [
+         [
+          0.1438,
+          0.7138,
+          0.9031,
+          0.7739
+         ]
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "difficulty": "HARD"
+  },
+  {
+   "id": "supply-demand-exam",
+   "display_name": "Thi thử: Cung, cầu và độ co giãn",
+   "description": "Mười lăm câu cân bằng, làm trong 30 phút như một bài kiểm tra thật.",
+   "kind": "QUIZ",
+   "mode": "practice",
+   "template": "exam",
+   "prompt": "Tạo đề thi thử 15 câu mức cân bằng, làm trong 30 phút, từ tài liệu này về cung, cầu và độ co giãn.",
+   "featured": false,
+   "source": {
+    "id": "cung-cau-do-co-gian",
+    "display_name": "Bài giảng Cung, cầu và độ co giãn",
+    "file_name": "Bài giảng Cung, cầu và độ co giãn.pdf",
+    "page_count": 5,
+    "sha256": "c92fbf802c75d8f8c85184b5cf6f7fdcbedc2c3e3073f2b7a3476e0d66d3c0f8",
+    "structure": {
+     "fingerprint": "b1c12174e1ee881f",
+     "docling_schema": "1.10.0",
+     "size_bytes": 8137,
+     "nodes": 48,
+     "pictures": 0,
+     "pages": 5
+    }
+   },
+   "questions": [
+    {
+     "topic": "Cung và cầu",
+     "text": "Điều nào làm di chuyển dọc theo đường cầu trà sữa mà không làm dịch chuyển đường cầu?",
+     "options": [
+      "Giá của chính trà sữa thay đổi",
+      "Thu nhập của người mua thay đổi",
+      "Giá của cà phê thay đổi",
+      "Số người mua trà sữa thay đổi"
+     ],
+     "answer": 0,
+     "explanation": "Giá của chính hàng hóa thay đổi chỉ làm lượng cầu thay đổi, tức di chuyển dọc theo đường cầu. Thu nhập, giá hàng liên quan và số người mua làm cả đường cầu dịch chuyển.",
+     "citation": {
+      "number": 1,
+      "quote": "Khi chính giá của hàng hóa thay đổi, ta di chuyển dọc theo đường cầu và nói lượng cầu thay đổi.",
+      "section": "1.2. Các yếu tố làm dịch chuyển đường cầu",
+      "refs": [
+       "texts/5"
+      ],
+      "highlights": [
+       {
+        "page": 1,
+        "boxes": [
+         [
+          0.1438,
+          0.5617,
+          0.9018,
+          0.5993
+         ]
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "topic": "Cung và cầu",
+     "text": "Hàm cầu trà sữa là Qd = 120 − 2P (P: nghìn đồng, Q: nghìn ly). Giá tăng thêm 5 nghìn đồng thì lượng cầu thay đổi thế nào?",
+     "options": [
+      "Giảm 5 nghìn ly",
+      "Tăng 10 nghìn ly",
+      "Giảm 2 nghìn ly",
+      "Giảm 10 nghìn ly"
+     ],
+     "answer": 3,
+     "explanation": "Mỗi 1 nghìn đồng tăng giá làm lượng cầu giảm 2 nghìn ly, nên tăng 5 nghìn đồng làm giảm 5 × 2 = 10 nghìn ly.",
+     "citation": {
+      "number": 1,
+      "quote": "giá tăng 1 nghìn đồng thì lượng cầu giảm 2 nghìn ly.",
+      "section": "1.1. Lượng cầu và luật cầu",
+      "refs": [
+       "texts/4"
+      ],
+      "highlights": [
+       {
+        "page": 1,
+        "boxes": [
+         [
+          0.4409,
+          0.5032,
+          0.8944,
+          0.5177
+         ]
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "topic": "Cung và cầu",
+     "text": "Mì gói là hàng thứ cấp. Khi thu nhập của người dân tăng, điều gì xảy ra trên thị trường mì gói?",
+     "options": [
+      "Cung về mì gói tăng",
+      "Cầu về mì gói giảm",
+      "Cầu về mì gói tăng",
+      "Cung về mì gói giảm"
+     ],
+     "answer": 1,
+     "explanation": "Với hàng thứ cấp, người có thu nhập cao hơn mua ít đi, nên cầu giảm. Thu nhập của người mua không phải là yếu tố của phía cung.",
+     "citation": {
+      "number": 1,
+      "quote": "Với hàng thứ cấp, thu nhập tăng làm cầu giảm.",
+      "section": "1.2. Các yếu tố làm dịch chuyển đường cầu",
+      "refs": [
+       "texts/6"
+      ],
+      "highlights": [
+       {
+        "page": 1,
+        "boxes": [
+         [
+          0.2106,
+          0.6385,
+          0.9041,
+          0.6756
+         ]
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "topic": "Cung và cầu",
+     "text": "Giá đường và sữa cùng tăng. Đường nào trên thị trường trà sữa dịch chuyển, và về phía nào?",
+     "options": [
+      "Đường cung dịch sang trái",
+      "Đường cầu dịch sang trái",
+      "Đường cầu dịch sang phải",
+      "Đường cung dịch sang phải"
+     ],
+     "answer": 0,
+     "explanation": "Nguyên liệu đắt hơn làm chi phí mỗi ly tăng, nên ở mỗi mức giá người bán cung ứng ít hơn trước và đường cung dịch sang trái.",
+     "citation": {
+      "number": 1,
+      "quote": "Giá đường và sữa tăng làm chi phí một ly trà sữa tăng, nên đường cung dịch sang trái",
+      "section": "2.2. Các yếu tố làm dịch chuyển đường cung",
+      "refs": [
+       "texts/12"
+      ],
+      "highlights": [
+       {
+        "page": 2,
+        "boxes": [
+         [
+          0.1435,
+          0.1925,
+          0.8987,
+          0.2296
+         ]
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "topic": "Cân bằng thị trường",
+     "text": "Một thị trường có Qd = 90 − P và Qs = −30 + 2P, giá tính bằng nghìn đồng. Giá cân bằng là bao nhiêu?",
+     "options": [
+      "30 nghìn đồng",
+      "40 nghìn đồng",
+      "60 nghìn đồng",
+      "120 nghìn đồng"
+     ],
+     "answer": 1,
+     "explanation": "Cho lượng cầu bằng lượng cung: 90 − P = −30 + 2P, suy ra 3P = 120 và P = 40 nghìn đồng.",
+     "citation": {
+      "number": 1,
+      "quote": "Thị trường cân bằng khi lượng cầu bằng lượng cung.",
+      "section": "3.1. Giá và lượng cân bằng",
+      "refs": [
+       "texts/14"
+      ],
+      "highlights": [
+       {
+        "page": 2,
+        "boxes": [
+         [
+          0.1434,
+          0.3339,
+          0.5949,
+          0.3484
+         ]
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "topic": "Cân bằng thị trường",
+     "text": "Với Qd = 120 − 2P và Qs = −30 + 3P, thị trường ở trạng thái nào tại giá 25 nghìn đồng?",
+     "options": [
+      "Dư thừa 25 nghìn ly",
+      "Thiếu hụt 70 nghìn ly",
+      "Thiếu hụt 25 nghìn ly",
+      "Dư thừa 45 nghìn ly"
+     ],
+     "answer": 2,
+     "explanation": "Tại P = 25, lượng cầu là 120 − 50 = 70 và lượng cung là −30 + 75 = 45 nghìn ly. Lượng cầu lớn hơn lượng cung 25 nghìn ly nên thị trường thiếu hụt.",
+     "citation": {
+      "number": 1,
+      "quote": "Khi giá thấp hơn giá cân bằng, lượng cầu lớn hơn lượng cung và thị trường thiếu hụt.",
+      "section": "3.2. Thiếu hụt và dư thừa",
+      "refs": [
+       "texts/15"
+      ],
+      "highlights": [
+       {
+        "page": 2,
+        "boxes": [
+         [
+          0.1437,
+          0.6143,
+          0.8981,
+          0.6288
+         ]
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "topic": "Cân bằng thị trường",
+     "text": "Thu nhập tăng làm cầu trà sữa tăng, còn cung không đổi. Cân bằng mới so với trước thế nào?",
+     "options": [
+      "Giá giảm và lượng giảm",
+      "Giá tăng và lượng giảm",
+      "Giá giảm và lượng tăng",
+      "Giá tăng và lượng tăng"
+     ],
+     "answer": 3,
+     "explanation": "Đường cầu dịch sang phải trên một đường cung không đổi, nên điểm cân bằng mới có cả giá và lượng cao hơn.",
+     "citation": {
+      "number": 1,
+      "quote": "Cầu tăng trong khi cung không đổi làm cả giá và lượng cân bằng cùng tăng.",
+      "section": "3.3. Cân bằng thay đổi",
+      "refs": [
+       "texts/17"
+      ],
+      "highlights": [
+       {
+        "page": 2,
+        "boxes": [
+         [
+          0.1435,
+          0.8643,
+          0.9036,
+          0.9019
+         ]
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "topic": "Cân bằng thị trường",
+     "text": "Cầu và cung về một hàng hóa cùng tăng, nhưng không rõ bên nào tăng nhiều hơn. Kết luận nào chắc chắn đúng?",
+     "options": [
+      "Lượng cân bằng giảm",
+      "Lượng cân bằng tăng",
+      "Giá cân bằng tăng",
+      "Giá cân bằng giảm"
+     ],
+     "answer": 1,
+     "explanation": "Cả hai thay đổi đều đẩy lượng cân bằng lên. Giá thì có thể tăng, giảm hoặc không đổi, tùy bên nào dịch chuyển nhiều hơn.",
+     "citation": {
+      "number": 1,
+      "quote": "Nếu cầu và cung cùng tăng, lượng cân bằng chắc chắn tăng",
+      "section": "3.3. Cân bằng thay đổi",
+      "refs": [
+       "texts/19"
+      ],
+      "highlights": [
+       {
+        "page": 3,
+        "boxes": [
+         [
+          0.1439,
+          0.1867,
+          0.9034,
+          0.2243
+         ]
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "topic": "Độ co giãn",
+     "text": "Giá một hàng hóa tăng 10% làm lượng cầu giảm 4%. Cầu về hàng hóa này thuộc loại nào?",
+     "options": [
+      "Co giãn đơn vị",
+      "Hoàn toàn không co giãn",
+      "Co giãn",
+      "Kém co giãn"
+     ],
+     "answer": 3,
+     "explanation": "Độ co giãn là −4% : 10% = −0,4; giá trị tuyệt đối 0,4 nhỏ hơn 1 nên cầu kém co giãn. Lượng cầu vẫn thay đổi nên không phải hoàn toàn không co giãn.",
+     "citation": {
+      "number": 1,
+      "quote": "Cầu kém co giãn khi |Ed| nhỏ hơn 1: lượng cầu phản ứng yếu hơn giá.",
+      "section": "4.1. Độ co giãn của cầu theo giá",
+      "refs": [
+       "texts/23"
+      ],
+      "highlights": [
+       {
+        "page": 3,
+        "boxes": [
+         [
+          0.2106,
+          0.4509,
+          0.8154,
+          0.4654
+         ]
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "topic": "Độ co giãn",
+     "text": "Cầu về một hàng hóa đang co giãn. Nếu người bán tăng giá thì doanh thu thay đổi thế nào?",
+     "options": [
+      "Doanh thu không đổi",
+      "Doanh thu giảm",
+      "Doanh thu đạt cực đại",
+      "Doanh thu tăng"
+     ],
+     "answer": 1,
+     "explanation": "Khi cầu co giãn, lượng bán giảm theo tỷ lệ lớn hơn mức tăng của giá, nên tích của giá và lượng giảm.",
+     "citation": {
+      "number": 1,
+      "quote": "cầu co giãn thì tăng giá làm doanh thu giảm",
+      "section": "4.3. Độ co giãn và doanh thu",
+      "refs": [
+       "texts/27"
+      ],
+      "highlights": [
+       {
+        "page": 3,
+        "boxes": [
+         [
+          0.4319,
+          0.8056,
+          0.8195,
+          0.8201
+         ]
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "topic": "Độ co giãn",
+     "text": "Đặc điểm nào làm cầu về một hàng hóa co giãn hơn?",
+     "options": [
+      "Chiếm phần nhỏ của ngân sách",
+      "Người mua có ít thời gian điều chỉnh",
+      "Có nhiều hàng thay thế gần",
+      "Là hàng thiết yếu hằng ngày"
+     ],
+     "answer": 2,
+     "explanation": "Có nhiều hàng thay thế gần thì người mua dễ chuyển sang hàng khác khi giá tăng. Ba đặc điểm còn lại đều làm người mua phản ứng yếu hơn với giá.",
+     "citation": {
+      "number": 1,
+      "quote": "Cầu càng co giãn khi hàng hóa có nhiều hàng thay thế gần, khi khoản chi chiếm phần lớn ngân sách của người mua, khi hàng không thiết yếu và khi người mua có nhiều thời gian để điều chỉnh.",
+      "section": "4.4. Điều gì làm cầu co giãn nhiều hay ít",
+      "refs": [
+       "texts/29"
+      ],
+      "highlights": [
+       {
+        "page": 4,
+        "boxes": [
+         [
+          0.1435,
+          0.3461,
+          0.9045,
+          0.4066
+         ]
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "topic": "Độ co giãn",
+     "text": "Khi giá hàng A tăng 10%, lượng cầu hàng B giảm 6%. Hai hàng này có quan hệ gì?",
+     "options": [
+      "Cùng là hàng thứ cấp",
+      "Thay thế cho nhau",
+      "Độc lập với nhau",
+      "Bổ sung cho nhau"
+     ],
+     "answer": 3,
+     "explanation": "Độ co giãn chéo là −6% : 10% = −0,6; giá trị âm cho biết hai hàng bổ sung cho nhau, thường được dùng cùng nhau.",
+     "citation": {
+      "number": 1,
+      "quote": "Giá trị dương cho biết hai hàng thay thế nhau, giá trị âm cho biết hai hàng bổ sung cho nhau.",
+      "section": "4.5. Độ co giãn theo thu nhập và độ co giãn chéo",
+      "refs": [
+       "texts/31"
+      ],
+      "highlights": [
+       {
+        "page": 4,
+        "boxes": [
+         [
+          0.143,
+          0.6191,
+          0.9021,
+          0.6567
+         ]
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "topic": "Chính phủ can thiệp",
+     "text": "Thị trường đang cân bằng ở giá 30 nghìn đồng. Giá trần 35 nghìn đồng gây ra điều gì?",
+     "options": [
+      "Thị trường bị dư thừa hàng",
+      "Thị trường bị thiếu hụt hàng",
+      "Thị trường không bị ảnh hưởng",
+      "Thị trường tăng giá lên mức trần"
+     ],
+     "answer": 2,
+     "explanation": "Giá trần 35 nghìn đồng cao hơn giá cân bằng nên không ràng buộc ai: hàng vẫn được bán ở 30 nghìn đồng.",
+     "citation": {
+      "number": 1,
+      "quote": "Giá trần chỉ có tác dụng khi đặt thấp hơn giá cân bằng, và khi đó gây ra thiếu hụt.",
+      "section": "5.1. Giá trần và giá sàn",
+      "refs": [
+       "texts/34"
+      ],
+      "highlights": [
+       {
+        "page": 5,
+        "boxes": [
+         [
+          0.144,
+          0.1458,
+          0.9031,
+          0.1834
+         ]
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "topic": "Chính phủ can thiệp",
+     "text": "Thuế 6 nghìn đồng mỗi sản phẩm, người bán nộp, làm giá người mua trả tăng từ 40 lên 44 nghìn đồng. Người bán chịu bao nhiêu trên mỗi sản phẩm?",
+     "options": [
+      "1 nghìn đồng",
+      "2 nghìn đồng",
+      "4 nghìn đồng",
+      "6 nghìn đồng"
+     ],
+     "answer": 1,
+     "explanation": "Người bán giữ lại 44 − 6 = 38 nghìn đồng, ít hơn trước 2 nghìn đồng. Phần còn lại, 4 nghìn đồng, do người mua chịu qua giá cao hơn.",
+     "citation": {
+      "number": 1,
+      "quote": "Người bán chỉ giữ lại 33 − 5 = 28 nghìn đồng, tức ít hơn trước 2 nghìn đồng.",
+      "section": "5.2. Thuế và ai là người chịu thuế",
+      "refs": [
+       "texts/37"
+      ],
+      "highlights": [
+       {
+        "page": 5,
+        "boxes": [
+         [
+          0.1441,
+          0.4035,
+          0.9032,
+          0.4406
+         ]
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "topic": "Chính phủ can thiệp",
+     "text": "Điều gì quyết định bên nào chịu phần thuế lớn hơn?",
+     "options": [
+      "Độ co giãn của mỗi bên",
+      "Số người của mỗi bên",
+      "Bên đứng ra nộp thuế",
+      "Doanh thu của mỗi bên"
+     ],
+     "answer": 0,
+     "explanation": "Bên kém co giãn hơn khó phản ứng với giá nên chịu phần lớn hơn, bất kể ai là người nộp thuế cho nhà nước.",
+     "citation": {
+      "number": 1,
+      "quote": "Bên kém co giãn hơn chịu phần thuế lớn hơn, bất kể ai là người nộp.",
+      "section": "6. Ghi nhớ",
+      "refs": [
+       "texts/44"
+      ],
+      "highlights": [
+       {
+        "page": 5,
+        "boxes": [
+         [
+          0.2104,
+          0.754,
+          0.8027,
+          0.7685
+         ]
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "difficulty": "BALANCED",
+   "time_limit_minutes": 30
+  },
+  {
+   "id": "library-survey-report",
+   "display_name": "Báo cáo khảo sát thư viện",
+   "description": "Báo cáo môn học viết từ đề bài và bảng số liệu cho sẵn, có phân tích và đề xuất.",
+   "kind": "REPORT",
+   "mode": "report",
+   "template": "course",
+   "prompt": "Viết báo cáo môn học theo đề bài trong tài liệu này. Chỉ dùng số liệu của Phần C và nêu rõ hạn chế của khảo sát.",
+   "featured": false,
+   "source": {
+    "id": "khao-sat-thu-vien",
+    "display_name": "Đề bài và số liệu khảo sát thư viện",
+    "file_name": "Đề bài và số liệu khảo sát thư viện.pdf",
+    "page_count": 5,
+    "sha256": "01a855b6f9787f9c70b12deb6813002476e756bc1004ae73a92816d0ab847657",
+    "structure": {
+     "fingerprint": "b1c12174e1ee881f",
+     "docling_schema": "1.10.0",
+     "size_bytes": 9582,
+     "nodes": 45,
+     "pictures": 0,
+     "pages": 5
+    }
+   },
+   "citations": [
+    {
+     "number": 1,
+     "quote": "Thư viện trường muốn cải thiện dịch vụ nhưng ngân sách năm tới chỉ đủ cho một đến hai thay đổi lớn.",
+     "section": "A.2. Yêu cầu",
+     "refs": [
+      "texts/5"
+     ],
+     "highlights": [
+      {
+       "page": 1,
+       "boxes": [
+        [
+         0.1433,
+         0.3862,
+         0.9027,
+         0.4237
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 2,
+     "quote": "Tổng thể là toàn bộ đối tượng cần nghiên cứu; mẫu là phần được chọn ra để thu thập dữ liệu.",
+     "section": "B.1. Tổng thể, mẫu và cách chọn mẫu",
+     "refs": [
+      "texts/16"
+     ],
+     "highlights": [
+      {
+       "page": 2,
+       "boxes": [
+        [
+         0.1434,
+         0.1456,
+         0.9055,
+         0.1826
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 3,
+     "quote": "Cách này nhanh và rẻ nhưng mẫu có thể không đại diện cho tổng thể",
+     "section": "B.1. Tổng thể, mẫu và cách chọn mẫu",
+     "refs": [
+      "texts/16"
+     ],
+     "highlights": [
+      {
+       "page": 2,
+       "boxes": [
+        [
+         0.2306,
+         0.1917,
+         0.8294,
+         0.2064
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 4,
+     "quote": "Với câu hỏi được chọn nhiều đáp án, tần suất vẫn tính trên số người trả lời, nên tổng có thể vượt 100%.",
+     "section": "B.2. Tần số, tần suất và câu hỏi nhiều lựa chọn",
+     "refs": [
+      "texts/17"
+     ],
+     "highlights": [
+      {
+       "page": 2,
+       "boxes": [
+        [
+         0.1433,
+         0.3193,
+         0.9024,
+         0.3572
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 5,
+     "quote": "Thang Likert 5 mức ghi nhận mức độ đồng ý hoặc hài lòng, từ 1 là rất không hài lòng đến 5 là rất hài lòng.",
+     "section": "B.3. Thang Likert và điểm trung bình",
+     "refs": [
+      "texts/18"
+     ],
+     "highlights": [
+      {
+       "page": 2,
+       "boxes": [
+        [
+         0.1434,
+         0.4012,
+         0.9032,
+         0.4388
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 6,
+     "quote": "Vì vậy nên đọc kèm tỷ lệ hài lòng, tức tỷ lệ chọn mức 4 và 5, và tỷ lệ không hài lòng, tức tỷ lệ chọn mức 1 và 2.",
+     "section": "B.3. Thang Likert và điểm trung bình",
+     "refs": [
+      "texts/18"
+     ],
+     "highlights": [
+      {
+       "page": 2,
+       "boxes": [
+        [
+         0.1443,
+         0.4938,
+         0.902,
+         0.5309
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 7,
+     "quote": "Khi các nhóm có số người khác nhau, phải so sánh bằng tỷ lệ trong từng nhóm, không so sánh bằng số đếm.",
+     "section": "B.4. Bảng chéo",
+     "refs": [
+      "texts/19"
+     ],
+     "highlights": [
+      {
+       "page": 2,
+       "boxes": [
+        [
+         0.1437,
+         0.598,
+         0.9031,
+         0.6356
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 8,
+     "quote": "Nhóm khảo sát phát 240 phiếu giấy, thu về 214 phiếu, loại 14 phiếu trả lời thiếu, còn 200 phiếu hợp lệ.",
+     "section": "C.1. Cách thu thập",
+     "refs": [
+      "texts/21"
+     ],
+     "highlights": [
+      {
+       "page": 2,
+       "boxes": [
+        [
+         0.1439,
+         0.7629,
+         0.8999,
+         0.8004
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 9,
+     "quote": "Có 142 sinh viên, tương đương 71%, đến thư viện ít nhất một lần mỗi tuần.",
+     "section": "C.2. Mức độ sử dụng",
+     "refs": [
+      "texts/23"
+     ],
+     "highlights": [
+      {
+       "page": 3,
+       "boxes": [
+        [
+         0.1433,
+         0.2448,
+         0.8981,
+         0.2819
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 10,
+     "quote": "Tỷ lệ đến thư viện hằng tuần tăng dần theo năm học, từ 57,1% ở năm thứ nhất lên 88,9% ở năm thứ tư.",
+     "section": "C.2. Mức độ sử dụng",
+     "refs": [
+      "texts/26"
+     ],
+     "highlights": [
+      {
+       "page": 3,
+       "boxes": [
+        [
+         0.1434,
+         0.7154,
+         0.8872,
+         0.7498
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 11,
+     "quote": "Tự học là mục đích phổ biến nhất với 142 lượt chọn, tương đương 71% người trả lời; mượn sách in đứng thứ hai với 88 lượt, tương đương 44%.",
+     "section": "C.3. Mục đích sử dụng",
+     "refs": [
+      "texts/27"
+     ],
+     "highlights": [
+      {
+       "page": 3,
+       "boxes": [
+        [
+         0.1433,
+         0.7975,
+         0.9036,
+         0.8576
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 12,
+     "quote": "Hai dịch vụ có điểm cao nhất là nhân viên hỗ trợ với 3,81 điểm và tài liệu in với 3,53 điểm.",
+     "section": "C.4. Mức độ hài lòng",
+     "refs": [
+      "texts/29"
+     ],
+     "highlights": [
+      {
+       "page": 4,
+       "boxes": [
+        [
+         0.143,
+         0.2927,
+         0.9035,
+         0.3295
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 13,
+     "quote": "Giờ mở cửa có điểm thấp nhất, 2,92 điểm, và là dịch vụ duy nhất dưới mức trung lập 3.",
+     "section": "C.4. Mức độ hài lòng",
+     "refs": [
+      "texts/29"
+     ],
+     "highlights": [
+      {
+       "page": 4,
+       "boxes": [
+        [
+         0.144,
+         0.3157,
+         0.8967,
+         0.3533
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 14,
+     "quote": "Mở cửa đến 22 giờ được 78 sinh viên chọn, tương đương 39%, nhiều nhất trong các phương án.",
+     "section": "C.5. Thay đổi mong muốn nhất",
+     "refs": [
+      "texts/32"
+     ],
+     "highlights": [
+      {
+       "page": 4,
+       "boxes": [
+        [
+         0.1435,
+         0.682,
+         0.8803,
+         0.7195
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 15,
+     "quote": "Trong 142 sinh viên đến thư viện hằng tuần, có 64 người chọn mở cửa đến 22 giờ, tương đương 45,1%.",
+     "section": "C.5. Thay đổi mong muốn nhất",
+     "refs": [
+      "texts/34"
+     ],
+     "highlights": [
+      {
+       "page": 5,
+       "boxes": [
+        [
+         0.1434,
+         0.1458,
+         0.9054,
+         0.1834
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 16,
+     "quote": "Trong 58 sinh viên đến ít hơn, có 14 người chọn phương án này, tương đương 24,1%.",
+     "section": "C.5. Thay đổi mong muốn nhất",
+     "refs": [
+      "texts/34"
+     ],
+     "highlights": [
+      {
+       "page": 5,
+       "boxes": [
+        [
+         0.1438,
+         0.1689,
+         0.9027,
+         0.2064
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 17,
+     "quote": "buổi chiều học xong thì thư viện đã gần đóng cửa (27 phiếu), khó tìm chỗ ngồi theo nhóm vào giữa và cuối kỳ (19 phiếu)",
+     "section": "C.6. Ý kiến ghi thêm",
+     "refs": [
+      "texts/34"
+     ],
+     "highlights": [
+      {
+       "page": 5,
+       "boxes": [
+        [
+         0.143,
+         0.2505,
+         0.9067,
+         0.311
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 18,
+     "quote": "Tỷ lệ không hài lòng với giờ mở cửa là 38%, cao nhất trong năm dịch vụ",
+     "section": "C.4. Mức độ hài lòng",
+     "refs": [
+      "texts/31"
+     ],
+     "highlights": [
+      {
+       "page": 4,
+       "boxes": [
+        [
+         0.1434,
+         0.5543,
+         0.7916,
+         0.5688
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 19,
+     "quote": "Thư viện hiện mở cửa từ 7 giờ 30 đến 17 giờ, từ thứ Hai đến thứ Sáu.",
+     "section": "C.1. Cách thu thập",
+     "refs": [
+      "texts/21"
+     ],
+     "highlights": [
+      {
+       "page": 2,
+       "boxes": [
+        [
+         0.145,
+         0.786,
+         0.9052,
+         0.8235
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 20,
+     "quote": "Khảo sát phát phiếu tại sảnh thư viện và giảng đường nên người hay đến thư viện có thể được hỏi nhiều hơn tỷ lệ thật trong toàn trường.",
+     "section": "C.7. Lưu ý khi dùng số liệu",
+     "refs": [
+      "texts/35"
+     ],
+     "highlights": [
+      {
+       "page": 5,
+       "boxes": [
+        [
+         0.1437,
+         0.3551,
+         0.9054,
+         0.3927
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 21,
+     "quote": "Khảo sát không hỏi chi phí của từng thay đổi và không hỏi sinh viên học chương trình buổi tối.",
+     "section": "C.7. Lưu ý khi dùng số liệu",
+     "refs": [
+      "texts/35"
+     ],
+     "highlights": [
+      {
+       "page": 5,
+       "boxes": [
+        [
+         0.1433,
+         0.3786,
+         0.9031,
+         0.4157
+        ]
+       ]
+      }
+     ]
+    }
+   ],
+   "report": "---\nreport: 1\ntype: course\nlanguage: vi\nschool: TRƯỜNG ĐẠI HỌC MINH HỌA\nfaculty: KHOA KINH TẾ\nkind_label: Báo cáo môn học\ncourse: Thống kê ứng dụng\ntitle: Thực trạng sử dụng và đề xuất cải thiện dịch vụ thư viện từ khảo sát 200 sinh viên\nsupervisor: TS. Nguyễn Hoài Nam\nclass_code: TKUD-01\nstudents:\n  - {name: Phạm Ngọc Hân, student_id: SV2400126, work: \"\", share: \"\"}\nplace_date: Tháng 11 năm 2026\nlayout: {font: Times New Roman, size: 13, line: 1.5, top: 2.5, bottom: 2.5, left: 3.0, right: 2.0, page_number: bottom-center, header: chapter}\nfront: [contents, tables]\nreferences:\n  debai: {text: \"Nguyễn Hoài Nam, “Đề bài và kiến thức cần dùng,” báo cáo học phần Thống kê ứng dụng, Khoa Kinh tế, Trường Đại học Minh Họa, học kỳ I năm học 2026–2027.\"}\n  khaosat: {text: \"Khoa Kinh tế, “Số liệu khảo sát thư viện, 05/10/2026 – 16/10/2026,” Phần C của đề bài học phần Thống kê ứng dụng, Trường Đại học Minh Họa, 2026.\"}\nai_statement: Báo cáo mẫu này do trợ lý AI soạn từ đề bài và số liệu cho sẵn. Trường, người học, giảng viên và toàn bộ số liệu đều là giả định. Khi viết bài của mình, người viết cần tự kiểm tra lại từng phép tính và chịu trách nhiệm về nhận định.\n---\n\n# Mở đầu {-}\n\nThư viện trường muốn cải thiện dịch vụ nhưng ngân sách năm tới chỉ đủ cho một đến hai thay đổi lớn [@debai]. Chọn đúng việc cần làm trước vì thế quan trọng hơn việc liệt kê thật nhiều đề xuất.\n\nBáo cáo dùng số liệu của cuộc khảo sát 200 sinh viên để trả lời ba câu hỏi của đề bài: sinh viên dùng thư viện thường xuyên đến mức nào và để làm gì; họ hài lòng và chưa hài lòng với dịch vụ nào; thư viện nên ưu tiên thay đổi nào trước [@debai].\n\nPhạm vi của báo cáo là mô tả và so sánh số liệu cho sẵn. Báo cáo không đưa thêm số liệu ngoài đề bài, không ước tính chi phí của các thay đổi vì khảo sát không hỏi về chi phí [@khaosat].\n\nBáo cáo gồm ba chương. Chương 1 tóm tắt các khái niệm thống kê được dùng. Chương 2 trình bày kết quả phân tích. Chương 3 đề xuất thứ tự ưu tiên và nêu hạn chế của cuộc khảo sát.\n\n# Cơ sở lý thuyết\n\n## Mẫu và cách chọn mẫu\n\nTổng thể là toàn bộ đối tượng cần nghiên cứu, còn mẫu là phần được chọn ra để thu thập dữ liệu [@debai]. Ở đây tổng thể là sinh viên của trường, mẫu là 200 người có phiếu hợp lệ.\n\nChọn mẫu thuận tiện là chọn những người dễ tiếp cận. Cách này nhanh và rẻ, nhưng mẫu có thể không đại diện cho tổng thể nên phải thận trọng khi suy rộng [@debai].\n\n## Tần suất và câu hỏi nhiều lựa chọn\n\nTần suất là tần số chia cho số người trả lời. Với câu hỏi được chọn nhiều đáp án, tần suất vẫn tính trên số người trả lời, nên tổng có thể vượt 100% [@debai]. Câu hỏi về mục đích đến thư viện thuộc loại này.\n\n## Thang Likert\n\nMức hài lòng được đo bằng thang Likert 5 mức, từ 1 là rất không hài lòng đến 5 là rất hài lòng [@debai]. Điểm trung bình của một dịch vụ được tính như sau, trong đó $n_i$ là số người chọn mức $i$ và $N$ là tổng số người trả lời:\n\n$\\bar{x} = \\frac{1 \\cdot n_1 + 2 \\cdot n_2 + 3 \\cdot n_3 + 4 \\cdot n_4 + 5 \\cdot n_5}{N}$\n\nĐiểm trung bình che mất sự phân tán, nên cần đọc kèm tỷ lệ hài lòng (mức 4 và 5) và tỷ lệ không hài lòng (mức 1 và 2) [@debai].\n\n## Bảng chéo\n\nBảng chéo đếm câu trả lời theo hai tiêu chí cùng lúc. Khi các nhóm có số người khác nhau, phải so sánh bằng tỷ lệ trong từng nhóm; bảng chéo cũng chưa đủ để kết luận đặc điểm này gây ra đặc điểm kia [@debai].\n\n# Kết quả phân tích\n\n## Mẫu khảo sát\n\nKhảo sát diễn ra từ 05/10/2026 đến 16/10/2026 tại sảnh thư viện và hai giảng đường. Trong 240 phiếu phát ra, 214 phiếu được thu về và 200 phiếu hợp lệ [@khaosat], tức tỷ lệ phiếu hợp lệ trên số phiếu phát ra là 83,3%.\n\nMẫu có đủ bốn năm học: 56 sinh viên năm thứ nhất, 60 năm thứ hai, 48 năm thứ ba và 36 năm thứ tư [@khaosat]. Vì số người mỗi nhóm khác nhau, các so sánh theo năm học dưới đây đều dùng tỷ lệ trong nhóm.\n\n## Mức độ và mục đích sử dụng\n\nThư viện được dùng thường xuyên. Có 142 sinh viên, tương đương 71%, đến ít nhất một lần mỗi tuần; chỉ 20 sinh viên, tương đương 10%, hầu như không đến [@khaosat]. [#muc-do] cho biết chi tiết.\n\nBảng: Mức độ đến thư viện của 200 sinh viên {#muc-do}\n\n| Mức độ | Số người | Tỷ lệ |\n|---|---|---|\n| Hằng ngày | 24 | 12% |\n| 2–3 lần một tuần | 66 | 33% |\n| 1 lần một tuần | 52 | 26% |\n| 1–2 lần một tháng | 38 | 19% |\n| Hầu như không đến | 20 | 10% |\n| Tổng | 200 | 100% |\n\nSinh viên càng học lên cao càng đến thư viện đều hơn. Tỷ lệ đến hằng tuần tăng từ 57,1% ở năm thứ nhất lên 88,9% ở năm thứ tư, như [#theo-nam] [@khaosat]. Số liệu chỉ cho thấy hai đặc điểm đi cùng nhau, chưa cho biết nguyên nhân.\n\nBảng: Tỷ lệ sinh viên đến thư viện hằng tuần theo năm học {#theo-nam}\n\n| Năm học | Đến hằng tuần | Số người trong nhóm | Tỷ lệ |\n|---|---|---|---|\n| Năm thứ nhất | 32 | 56 | 57,1% |\n| Năm thứ hai | 40 | 60 | 66,7% |\n| Năm thứ ba | 38 | 48 | 79,2% |\n| Năm thứ tư | 32 | 36 | 88,9% |\n\nTự học là mục đích phổ biến nhất với 71% người trả lời, tiếp theo là mượn sách in với 44% [@khaosat] và học nhóm với 37% ([#muc-dich]). Hai trong ba mục đích hàng đầu là ngồi học tại chỗ, nên chỗ ngồi và giờ mở cửa ảnh hưởng đến nhiều người hơn là số đầu sách.\n\nBảng: Mục đích đến thư viện (được chọn nhiều đáp án) {#muc-dich}\n\n| Mục đích | Số lượt chọn | Tỷ lệ trên 200 người |\n|---|---|---|\n| Tự học | 142 | 71% |\n| Mượn sách in | 88 | 44% |\n| Học nhóm | 74 | 37% |\n| Dùng máy tính, in ấn | 46 | 23% |\n| Tra cứu tài liệu số | 30 | 15% |\n\nTổng cộng có 380 lượt chọn, trung bình mỗi người nêu 1,9 mục đích.\n\n## Mức độ hài lòng\n\n[#hai-long] xếp năm dịch vụ theo điểm trung bình, kèm tỷ lệ hài lòng và không hài lòng tính từ số người chọn từng mức [@khaosat]. Ví dụ, điểm của giờ mở cửa là (1 × 20 + 2 × 56 + 3 × 62 + 4 × 44 + 5 × 18) : 200 = 584 : 200 = 2,92.\n\nBảng: Mức độ hài lòng với năm dịch vụ {#hai-long}\n\n| Dịch vụ | Điểm trung bình | Hài lòng (mức 4–5) | Không hài lòng (mức 1–2) |\n|---|---|---|---|\n| Nhân viên hỗ trợ | 3,81 | 69% | 9% |\n| Tài liệu in | 3,53 | 56% | 15% |\n| Không gian, chỗ ngồi | 3,27 | 45% | 25% |\n| Máy tính và mạng | 3,00 | 34% | 34% |\n| Giờ mở cửa | 2,92 | 31% | 38% |\n\nSinh viên hài lòng nhất với nhân viên hỗ trợ và tài liệu in. Giờ mở cửa có điểm thấp nhất và là dịch vụ duy nhất dưới mức trung lập 3 [@khaosat].\n\nMáy tính và mạng là trường hợp điểm trung bình dễ gây hiểu nhầm. Điểm 3,00 trông như trung lập, nhưng thực ra số người hài lòng và không hài lòng bằng nhau, đều là 34%. Ý kiến ở đây chia đôi chứ không phải ai cũng thấy bình thường.\n\n## Thay đổi mong muốn\n\nKhi chỉ được chọn một thay đổi, 78 sinh viên, tương đương 39%, chọn mở cửa đến 22 giờ, nhiều nhất trong các phương án [@khaosat]. Thêm chỗ học nhóm đứng thứ hai với 26% ([#mong-muon]).\n\nBảng: Thay đổi được chọn cho năm tới {#mong-muon}\n\n| Thay đổi | Số người | Tỷ lệ |\n|---|---|---|\n| Mở cửa đến 22 giờ | 78 | 39% |\n| Thêm chỗ học nhóm | 52 | 26% |\n| Thêm ổ cắm điện và nâng cấp Wi-Fi | 40 | 20% |\n| Mua thêm sách mới | 18 | 9% |\n| Thay đổi khác | 12 | 6% |\n| Tổng | 200 | 100% |\n\nNhu cầu này mạnh hơn ở người dùng thường xuyên. Trong 142 sinh viên đến hằng tuần, 45,1% chọn mở cửa đến 22 giờ; trong 58 sinh viên đến ít hơn, tỷ lệ là 24,1% [@khaosat].\n\nÝ kiến ghi thêm cho thấy cùng một điều: 27 phiếu nói buổi chiều học xong thì thư viện đã gần đóng cửa, 19 phiếu nói khó tìm chỗ ngồi theo nhóm vào giữa và cuối kỳ [@khaosat].\n\n# Đề xuất và hạn chế\n\n## Thứ tự ưu tiên\n\nTừ kết quả trên, báo cáo đề xuất hai thay đổi theo thứ tự:\n\n1. Kéo dài giờ mở cửa đến 22 giờ. Ba chỉ số cùng chỉ về việc này: giờ mở cửa có điểm hài lòng thấp nhất, tỷ lệ không hài lòng cao nhất với 38%, và là thay đổi được chọn nhiều nhất với 39% [@khaosat].\n2. Thêm chỗ học nhóm. Đây là thay đổi được chọn nhiều thứ hai với 26%, trong khi 37% người trả lời đến thư viện để học nhóm [@khaosat].\n\nNếu ngân sách chỉ đủ cho một thay đổi, nên chọn giờ mở cửa. Thư viện hiện đóng cửa lúc 17 giờ [@khaosat], nên thời gian phục vụ buổi tối hoàn toàn chưa có.\n\nMua thêm sách mới nên để sau: chỉ 9% chọn phương án này và tài liệu in đang được đánh giá khá tốt với 3,53 điểm [@khaosat]. Ổ cắm điện và Wi-Fi có 20% người chọn, có thể xem xét khi có thêm ngân sách.\n\n## Cách triển khai thận trọng\n\nKhảo sát không cho biết chi phí, cũng không cho biết sẽ có bao nhiêu sinh viên thật sự ở lại buổi tối. Vì vậy thư viện nên thử mở cửa đến 22 giờ trong một thời gian, đếm số người theo từng giờ, rồi mới quyết định giữ lâu dài.\n\n## Hạn chế của khảo sát\n\nKết quả cần được đọc cùng ba hạn chế:\n\n- Mẫu được chọn thuận tiện và phiếu được phát tại sảnh thư viện và giảng đường, nên người hay đến thư viện có thể được hỏi nhiều hơn tỷ lệ thật trong toàn trường [@khaosat]. Con số 71% đến hằng tuần vì thế có thể cao hơn thực tế.\n- Khảo sát không hỏi chi phí của từng thay đổi và không hỏi sinh viên học chương trình buổi tối [@khaosat], trong khi đây là nhóm có thể hưởng lợi nhiều từ giờ mở cửa mới.\n- Số liệu cho thấy sự khác biệt giữa các nhóm nhưng không giải thích nguyên nhân.\n\n# Kết luận {-}\n\nKhảo sát 200 sinh viên cho ba câu trả lời. Thứ nhất, thư viện được dùng đều đặn: 71% đến ít nhất một lần mỗi tuần, chủ yếu để tự học [@khaosat]. Thứ hai, sinh viên hài lòng với nhân viên hỗ trợ và tài liệu in, chưa hài lòng với giờ mở cửa. Thứ ba, thư viện nên ưu tiên kéo dài giờ mở cửa đến 22 giờ, sau đó là thêm chỗ học nhóm.\n\nDo mẫu được chọn thuận tiện, các tỷ lệ trên mô tả nhóm được hỏi hơn là toàn trường. Một cuộc khảo sát chọn mẫu ngẫu nhiên, có hỏi thêm sinh viên học buổi tối, sẽ giúp kiểm tra lại kết luận này trước khi thư viện quyết định lâu dài.\n",
+   "chapters": [
+    "Cơ sở lý thuyết",
+    "Kết quả phân tích",
+    "Đề xuất và hạn chế"
+   ],
+   "report_page_count": 11
+  }
+ ]
+}

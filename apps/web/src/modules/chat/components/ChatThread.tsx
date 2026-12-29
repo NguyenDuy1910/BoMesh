@@ -38,7 +38,8 @@ import { openAnswerCitation, openFoundSource } from "../open";
 import { dismissTurn, sendTurn, sentFiles, stopTurn, useLiveArtifacts, useLiveShape, useStreamingConversation, type AnswerAttempt, type SentFile } from "../runtime";
 import { buildThread, RETRY_MODIFIER, type AnswerView, type ThreadRow } from "../thread";
 import type { AnswerMarker, FoundSource, Turn } from "../turn";
-import { Composer, setDraft } from "./Composer";
+import { setDraft } from "../drafts";
+import { Composer } from "./Composer";
 import { quotePassage } from "./quotePassage";
 import { ThreadAnswer, UserMessage, type RetryMode } from "./ThreadMessages";
 

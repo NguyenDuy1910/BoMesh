@@ -50,7 +50,7 @@
   P.search = ({ query }) => {
     const q = (query.q || '').trim();
     const box = `<h1 class="sr-only">Search</h1><div class="srch-top">${searchField({ id: 'srch-q', value: query.q || '', act: 'srch-q', size: 'lg', autofocus: true, placeholder: 'Search documents, collections and conversations', label: 'Search' })}</div>`;
-    if (!q) return `<div class="page page--narrow">${box}${emptyState({ icon: 'search', title: 'Search your workspace', desc: 'Find documents by name or content, collections and past conversations.' })}</div>`;
+    if (!q) return `<div class="page page--narrow">${box}${X.samples.hasKnowledge() ? emptyState({ icon: 'search', title: 'Search your workspace', desc: 'Find documents by name or content, collections and past conversations.' }) : X.samples.empty({ icon: 'search', title: inLang('Nothing to search yet', 'Chưa có tài liệu để tìm'), desc: inLang('Search looks through your organisation’s documents and your conversations. Until documents are published, you can ask about a file of yours.', 'Tìm kiếm xem trong tài liệu của tổ chức và các cuộc trò chuyện của bạn. Khi chưa có tài liệu nào, bạn vẫn hỏi được trên tệp của mình.'), ids: ['academic-warning'], action: X.samples.ownFile(inLang('Use my file', 'Dùng tệp của tôi')) })}</div>`;
 
     const r = results(q), toks = r.toks;
     // What the search understood, then — for an ambiguous term — each meaning's first documents under its label, else the top documents.

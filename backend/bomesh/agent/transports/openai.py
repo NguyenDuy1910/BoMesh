@@ -1,10 +1,12 @@
 """Thin async boundary over the official OpenAI Python SDK.
 
-Non-streaming responses and embeddings are asked again while they fail
-transiently, and an exhausted key or a provider that stays down raises
+Every request is asked again while it fails transiently, and an exhausted key
+or a provider that stays down raises
 :class:`~bomesh.provider_gate.ProviderUnavailableError`
-(:func:`~bomesh.provider_gate.call_with_retries`); streaming requests keep the
-SDK's own retries.
+(:func:`~bomesh.provider_gate.call_with_retries`); opening a stream has a
+smaller budget, because someone is waiting for it. The usage each response
+reports is counted here (:mod:`bomesh.services.ai_usage.metering`), except a
+stream's, which ends in :mod:`bomesh.agent.transports.responses_adapter`.
 """
 
 from __future__ import annotations
@@ -26,7 +28,13 @@ from openai.types.responses import (
 )
 
 from bomesh.document_index import EmbeddingRejectedError
-from bomesh.provider_gate import DEFAULT_RETRY_POLICY, RetryPolicy, call_with_retries
+from bomesh.provider_gate import (
+    DEFAULT_RETRY_POLICY,
+    STREAM_RETRY_POLICY,
+    RetryPolicy,
+    call_with_retries,
+)
+from bomesh.services.ai_usage.metering import record_usage
 
 TextFormat = TypeVar("TextFormat")
 
@@ -63,7 +71,7 @@ class OpenAITransport:
             timeout=timeout,
         )
         self._owns_client = client is None
-        # SDK retries off: call_with_retries owns them on the non-streaming path.
+        # SDK retries off: call_with_retries owns them.
         self._single_attempt = self._client.with_options(max_retries=0)
         self._retry_policy = retry_policy
 
@@ -86,6 +94,7 @@ class OpenAITransport:
             ),
             policy=self._retry_policy,
         )
+        record_usage(self.provider, response.usage, model=response.model or selected_model)
         return cast(Response, response)
 
     async def stream_response(
@@ -100,11 +109,12 @@ class OpenAITransport:
         selected_model = self._model(model)
         if "stream" in params:
             raise ValueError("stream_response controls the stream parameter")
-        stream = await self._client.responses.create(
-            model=selected_model,
-            input=input,
-            stream=True,
-            **params,
+        stream = await call_with_retries(
+            self.provider,
+            lambda: self._single_attempt.responses.create(
+                model=selected_model, input=input, stream=True, **params
+            ),
+            policy=STREAM_RETRY_POLICY,
         )
         return cast(AsyncStream[ResponseStreamEvent], stream)
 
@@ -121,12 +131,14 @@ class OpenAITransport:
         selected_model = self._model(model)
         if "stream" in params:
             raise ValueError("structured response parsing is non-streaming")
-        return await self._client.responses.parse(
+        response = await self._client.responses.parse(
             model=selected_model,
             input=input,
             text_format=text_format,
             **params,
         )
+        record_usage(self.provider, response.usage, model=response.model or selected_model)
+        return response
 
     async def embeddings(
         self,
@@ -140,13 +152,15 @@ class OpenAITransport:
         selected_model = model or self.embedding_model
         if not selected_model:
             raise ValueError("OpenAI embedding model is required")
-        return await call_with_retries(
+        response = await call_with_retries(
             self.provider,
             lambda: self._single_attempt.embeddings.create(
                 model=selected_model, input=input, **params
             ),
             policy=self._retry_policy,
         )
+        record_usage(self.provider, response.usage, model=response.model or selected_model)
+        return response
 
     async def embed_query(self, query: str) -> list[float]:
         """Embed one non-empty query for document retrieval."""

@@ -1,0 +1,154 @@
+/* Admin area: workspace administration and the platform console share one page frame, one header, one set of
+   figures, charts, meters and tables (features/admin.js; web components/admin). Prefix: adm- */
+
+/* Every admin page takes the same column, so moving between them never moves the title. Forms keep a readable measure
+   inside it, starting on the same left edge. */
+.main:has(.page--admin) { --page-max: calc(1240px + 2 * var(--page-px)); }
+.page--admin .adm-form { max-width: 880px; }
+
+/* Header: the page's name, one line on where things stand, its actions. The top row shows the name once this has left. */
+.adm-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-3) var(--space-6); flex-wrap: wrap; min-width: 0; padding: 0 0 var(--space-6); }
+.adm-head__text { min-width: 0; flex: 1 1 320px; }
+.adm-head__title { font-size: 24px; line-height: 32px; font-weight: var(--weight-semibold); letter-spacing: var(--tracking-tight); text-wrap: balance; }
+.adm-head__meta { margin-top: 4px; font-size: var(--text-md); line-height: var(--leading-md); color: var(--muted); }
+.adm-head__actions { display: flex; align-items: center; gap: 8px; flex: none; flex-wrap: wrap; }
+
+.adm-head + .section, .adm-head + .adm-block { margin-top: 0; }
+
+/* Panel: one surface for a chart, a list or a set of figures; panels in a row share their height. */
+.adm-panel { display: flex; flex-direction: column; min-width: 0; border-radius: var(--radius-2xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--card-border); }
+.adm-panel__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 18px 20px 0; min-width: 0; }
+.adm-panel__title { font-size: 15px; line-height: 22px; font-weight: var(--weight-semibold); letter-spacing: var(--tracking-snug); }
+.adm-panel__note { margin-top: 2px; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--muted); }
+.adm-panel__body { display: flex; flex-direction: column; flex: 1 1 auto; padding: 16px 20px 20px; min-width: 0; }
+.adm-panel__body--flush { padding: 8px 0 6px; }
+.adm-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 16px; align-items: stretch; }
+.adm-row--main { grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); }
+.adm-row--half { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.adm-row--third { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+.adm-block { margin-top: var(--space-8); }
+.adm-block__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; min-width: 0; min-height: 32px; }
+.adm-block__title { font-size: var(--text-lg); line-height: var(--leading-lg); font-weight: var(--weight-semibold); letter-spacing: var(--tracking-snug); }
+
+/* Figures: one panel, one row, no icon tiles — the numbers are the picture. */
+.adm-stats { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); border-radius: var(--radius-2xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--card-border); overflow: hidden; }
+.adm-stat { position: relative; display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 18px 20px; color: inherit; text-align: left; }
+.adm-stat + .adm-stat::before { content: ''; position: absolute; inset: 18px auto 18px 0; width: 1px; background: var(--separator); }
+.adm-stat__label { font-size: var(--text-sm); line-height: 20px; color: var(--muted); }
+.adm-stat__value { font-size: 28px; line-height: 38px; font-weight: var(--weight-semibold); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.adm-stat__unit { font-size: 16px; line-height: 1; font-weight: 500; letter-spacing: 0; color: var(--muted); }
+.adm-stat__note { font-size: var(--text-sm); line-height: 20px; color: var(--muted); }
+.adm-stat__note--good { color: var(--success-soft-foreground); }
+.adm-stat__note--warn { color: var(--warning-soft-foreground); }
+.adm-stat__note--bad { color: var(--danger-soft-foreground); }
+.adm-stat .adm-meter { margin: 8px 0 4px; }
+@media (hover: hover) { a.adm-stat:hover, button.adm-stat:hover { background: var(--surface-hover); } }
+.adm-stat:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--focus); border-radius: var(--radius-2xl); }
+
+/* Meter: how much of a limit is used. Quiet until it matters: amber from 80 %, red when reached. */
+.adm-meter { height: 6px; border-radius: var(--radius-full); background: var(--default); overflow: hidden; }
+.adm-meter__fill { display: block; height: 100%; min-width: 0; border-radius: inherit; background: var(--accent); transition: width var(--dur-slow) var(--ease-out); }
+.adm-meter--near .adm-meter__fill { background: var(--warning); }
+.adm-meter--full .adm-meter__fill { background: var(--danger); }
+.adm-meter-cell { display: grid; grid-template-columns: minmax(64px, 1fr) 84px; align-items: center; gap: 4px 12px; min-width: 180px; }
+.adm-meter-cell--bare { display: block; min-width: 0; }
+.adm-meter-cell__text { font-size: var(--text-sm); line-height: 20px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Columns by day: a real axis, whole numbers, the exact day on hover or focus. */
+.adm-chart { --h: 208px; position: relative; flex: 1 1 auto; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: minmax(var(--h), 1fr) auto; gap: 0 12px; padding-top: 8px; font-variant-numeric: tabular-nums; }
+.adm-chart__y { position: relative; min-width: 24px; font-size: var(--text-xs); line-height: 16px; color: var(--muted); text-align: right; }
+.adm-chart__y span { position: absolute; right: 0; transform: translateY(50%); white-space: nowrap; }
+.adm-chart__y i { display: block; height: 0; visibility: hidden; font-style: normal; white-space: nowrap; }
+.adm-chart__plot { position: relative; display: flex; align-items: flex-end; gap: clamp(2px, 0.6cqw, 8px); }
+.adm-chart__line { position: absolute; left: 0; right: 0; height: 1px; background: var(--separator); pointer-events: none; }
+.adm-chart__day { position: relative; flex: 1 1 0; height: 100%; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; border-radius: var(--radius-sm); outline: none; }
+.adm-chart__bar { position: relative; z-index: 1; width: 100%; max-width: 34px; display: flex; flex-direction: column; gap: 1px; border-radius: 4px 4px 2px 2px; overflow: hidden; transition: opacity var(--dur-fast); }
+.adm-chart__seg { width: 100%; background: var(--c, var(--accent)); }
+.adm-chart__day--future::after { content: ''; width: 100%; max-width: 34px; height: 2px; border-radius: 2px; background: var(--separator); }
+.adm-chart__plot:has(.adm-chart__day:is(:hover, :focus-visible)) .adm-chart__day:not(:hover, :focus-visible) .adm-chart__bar { opacity: 0.35; }
+.adm-chart__tip { position: absolute; z-index: 3; bottom: calc(100% - 8px); left: 50%; transform: translateX(-50%); display: none; min-width: 148px; padding: 10px 12px; border-radius: var(--radius-xl); background: var(--overlay); color: var(--overlay-foreground); box-shadow: var(--overlay-shadow); font-size: var(--text-xs); line-height: 18px; text-align: left; white-space: nowrap; pointer-events: none; }
+.adm-chart__day:is(:hover, :focus-visible) .adm-chart__tip { display: block; }
+.adm-chart__day:nth-child(-n+4 of .adm-chart__day) .adm-chart__tip { left: 0; transform: none; }
+.adm-chart__day:nth-last-child(-n+4 of .adm-chart__day) .adm-chart__tip { left: auto; right: 0; transform: none; }
+.adm-chart__tip b { display: block; font-weight: 600; }
+.adm-chart__tip span { display: flex; justify-content: space-between; gap: 16px; }
+.adm-chart__x { grid-column: 2; display: flex; justify-content: space-between; gap: 12px; margin-top: 8px; font-size: var(--text-xs); line-height: 16px; color: var(--muted); }
+.adm-key { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: var(--text-sm); line-height: 20px; color: var(--muted); }
+.adm-key > span { display: inline-flex; align-items: center; gap: 6px; }
+.adm-dot { width: 8px; height: 8px; border-radius: 3px; background: var(--c, var(--accent)); flex: none; }
+.adm-c1 { --c: var(--accent); }
+.adm-c2 { --c: var(--tone-blue); }
+.adm-c3 { --c: var(--tone-teal); }
+.adm-c4 { --c: color-mix(in oklab, var(--muted) 45%, var(--surface)); }
+.adm-chart__empty { position: absolute; inset: 0; display: grid; place-items: center; font-size: var(--text-sm); color: var(--muted); }
+
+/* Lines inside a panel: what needs doing, how a total splits. One line each, its figure or its action at the end. */
+.adm-lines { display: flex; flex-direction: column; }
+.adm-line { position: relative; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 20px; color: inherit; text-align: left; width: 100%; }
+.adm-line + .adm-line::before { content: ''; position: absolute; inset: 0 20px auto; height: 1px; background: var(--separator); }
+@media (hover: hover) { a.adm-line:hover, button.adm-line:hover { background: var(--surface-hover); } }
+.adm-line:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--focus); }
+.adm-line__mark { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--muted); }
+.adm-line__mark--bad { background: var(--danger); }
+.adm-line__mark--warn { background: var(--warning); }
+.adm-line__mark--good { background: var(--success); }
+.adm-line__text { flex: 1 1 auto; min-width: 0; }
+.adm-line__title { font-size: var(--text-md); line-height: 20px; font-weight: 500; overflow-wrap: anywhere; }
+.adm-line__note { font-size: var(--text-sm); line-height: 18px; color: var(--muted); overflow-wrap: anywhere; }
+.adm-line__end { flex: none; display: flex; align-items: center; gap: 8px; font-size: var(--text-md); font-variant-numeric: tabular-nums; }
+.adm-line__end > .i { color: var(--muted); }
+.adm-line--split { min-height: 44px; }
+.adm-line--split .adm-meter { width: 88px; }
+
+/* AI provider: its state first, then the figure that decides it. */
+.adm-prov { gap: 0; }
+.adm-prov__top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.adm-prov__name { font-size: 15px; line-height: 22px; font-weight: 600; }
+.adm-prov__figure { margin-top: 14px; font-size: 28px; line-height: 36px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.adm-prov__of { font-size: var(--text-md); font-weight: 400; letter-spacing: 0; color: var(--muted); }
+.adm-prov .adm-meter { margin: 10px 0 12px; }
+.adm-prov__facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 12px; margin-top: 4px; }
+.adm-prov__facts dt { font-size: var(--text-xs); line-height: 16px; color: var(--muted); }
+.adm-prov__facts dd { margin: 2px 0 0; font-size: var(--text-md); line-height: 20px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.adm-prov__msg { margin-top: 12px; font-size: var(--text-sm); line-height: 20px; color: var(--muted); }
+.adm-prov__msg--bad { color: var(--danger-soft-foreground); }
+.adm-prov__foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: auto; padding-top: 14px; font-size: var(--text-xs); line-height: 16px; color: var(--muted); }
+
+/* Tables of the admin area: white from edge to edge, the header is a line of labels, not a grey bar. */
+.page--admin .table-root { padding: 0; border-radius: var(--radius-2xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--card-border); }
+.page--admin .table__header { background: transparent; }
+.page--admin .table__column { padding-block: 12px; background: transparent; border-bottom: 1px solid var(--separator); }
+.page--admin .table__cell { background: transparent; }
+.page--admin .table__cell--primary, .page--admin .table__cell .cell-title { color: var(--foreground); }
+.page--admin .table__body, .page--admin .table__scroll { background: transparent; }
+.page--admin .toolbar { margin-bottom: 12px; }
+
+@container app (max-width: 1100px) {
+  .adm-row--main, .adm-row--half { grid-template-columns: minmax(0, 1fr); }
+}
+@container app (max-width: 860px) {
+  .adm-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .adm-stat { padding: 14px 16px; }
+  .adm-stat:nth-child(odd)::before { display: none; }
+  .adm-stat:nth-child(n+3) { box-shadow: inset 0 1px 0 var(--separator); }
+}
+@container app (max-width: 679px) {
+  .adm-head { padding-bottom: var(--space-5); }
+  .adm-head__title { font-size: 22px; line-height: 30px; }
+  .adm-head__actions { width: 100%; }
+  .adm-stat__value { font-size: 24px; line-height: 32px; white-space: normal; }
+  .adm-stat__unit { display: block; font-size: var(--text-sm); line-height: 18px; }
+  .adm-panel__head { padding: 16px 16px 0; }
+  .adm-panel__body { padding: 14px 16px 16px; }
+  .adm-panel__body--flush { padding: 6px 0 4px; }
+  .adm-line { padding-inline: 16px; }
+  .adm-chart { --h: 168px; }
+  .adm-chart__bar { border-radius: 2px 2px 1px 1px; }
+}
+@media (prefers-reduced-motion: reduce) { .adm-meter__fill, .adm-chart__bar { transition: none; } }
+.adm-c5 { --c: color-mix(in oklab, var(--tone-amber) 70%, var(--surface)); }
+.adm-share { min-width: 36px; text-align: right; }
+.adm-panel__none { padding: 8px 20px 20px; }
+.adm-row--first { margin-top: 0; }
+.adm-prov__figure--none { font-size: 18px; line-height: 36px; font-weight: 500; letter-spacing: 0; color: var(--muted); }
+.adm-c6 { --c: color-mix(in oklab, var(--tone-violet) 55%, var(--surface)); }

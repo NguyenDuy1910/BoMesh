@@ -373,6 +373,8 @@ class ModelConfig:
     openrouter_api_key: str | None = None
     openai_base_url: str = OPENAI_DEFAULT_BASE_URL
     openai_api_key: str | None = None
+    #: Reads the organization's costs and spend limit (``AiProvider``); never calls a model.
+    openai_admin_key: str | None = None
     opencode_base_url: str = OPENCODE_DEFAULT_BASE_URL
     opencode_api_key: str | None = None
     chat_model: str | None = None
@@ -396,6 +398,14 @@ class ModelConfig:
     model_concurrency: int = 16
     vision_concurrency: int = 4
     embedding_concurrency: int = 4
+
+    @property
+    def chat_model_setting(self) -> str:
+        """The variable that names ``chat_model``."""
+
+        return {"openrouter": "OPENROUTER_MODEL", "opencode": "OPENCODE_MODEL"}.get(
+            self.agent_provider, "OPENAI_MODEL"
+        )
 
     def gate_limits(self) -> dict[str, int]:
         """:func:`bomesh.provider_gate.configure_provider_gates` limits by gate name."""
@@ -452,6 +462,7 @@ class ModelConfig:
             openrouter_api_key=openrouter_api_key,
             openai_base_url=text("OPENAI_BASE_URL", OPENAI_DEFAULT_BASE_URL),
             openai_api_key=optional_text("OPENAI_API_KEY"),
+            openai_admin_key=optional_text("OPENAI_ADMIN_KEY"),
             opencode_base_url=text("OPENCODE_BASE_URL", OPENCODE_DEFAULT_BASE_URL),
             opencode_api_key=optional_text("OPENCODE_API_KEY"),
             chat_model=chat_model,

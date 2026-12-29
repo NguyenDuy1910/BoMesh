@@ -3,7 +3,6 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { useWorkspace } from "@/lib/workspace";
-import { countRequests } from "@/modules/requests/api";
 
 import { countItems, getOverview, listConnections, listRequestPage, listSources, listTopOpenGaps, type OverviewWindow } from "./api";
 
@@ -79,25 +78,6 @@ export function useServiceSla() {
   });
 }
 
-const RESOLVED = '(state = "APPROVED" OR state = "DENIED" OR state = "ANSWERED" OR state = "CLOSED")';
-
-/** Requests on time: service requests resolved, how many of them after their due date, and how many are open. */
-export function useServiceKpi() {
-  const { id, can, hasModule } = useWorkspace();
-  return useQuery({
-    queryKey: [...overviewKeys.service(id), "kpi"],
-    enabled: hasModule("requests") && can("requests.list"),
-    queryFn: async () => {
-      const [done, late, open] = await Promise.all([
-        countRequests(id, `kind = "SERVICE" AND ${RESOLVED}`),
-        countRequests(id, `kind = "SERVICE" AND ${RESOLVED} AND closedLate = true`),
-        countRequests(id, 'kind = "SERVICE" AND (state = "OPEN" OR state = "NEEDS_INFO")'),
-      ]);
-      return { done, onTime: done - late, open };
-    },
-    staleTime: 60_000,
-  });
-}
 
 const PUBLISHED = "itemKind = DOCUMENT AND document.publicationState = PUBLISHED";
 

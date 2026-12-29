@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, Plug } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
+import { AdminHeader } from "@/components/admin";
 import {
   AppIcon,
   appOf,
@@ -15,8 +16,6 @@ import {
   List,
   ListItem,
   Page,
-  PageHeader,
-  PreviewChip,
   Section,
   SkeletonCards,
   SkeletonRows,
@@ -282,8 +281,8 @@ export function ConnectorsPage() {
   const [demand, setDemand] = useState<Connector | null>(null);
 
   return (
-    <Page>
-      <PageHeader title={m.nav.connectors} chips={<PreviewChip tooltip={t.shared.previewTip} />} />
+    <Page width="admin">
+      <AdminHeader title={m.nav.connectors} />
       <Gate
         query={connectors}
         skeleton={<SkeletonCards cards={6} />}

@@ -167,8 +167,8 @@ const vi = {
   },
   /** My contributions. */
   contributions: {
-    emptyTitle: "Chưa có tài liệu đã gửi",
-    emptyCanContribute: "Chia sẻ tài liệu với nhóm. Bạn kiểm tra đề xuất của trợ lý, sau đó người duyệt sẽ công bố.",
+    emptyTitle: "Chia sẻ tài liệu với mọi người",
+    emptyCanContribute: "Gửi bài giảng, biểu mẫu hoặc hướng dẫn. Người duyệt kiểm tra, sau đó mọi người tìm và hỏi được. Bạn theo dõi từng bước ở đây.",
     empty: "Tài liệu bạn chia sẻ với nhóm sẽ hiển thị ở đây, kèm tình trạng hiện tại.",
     show: "Hiển thị",
     search: "Tìm tài liệu đã gửi",
@@ -188,8 +188,6 @@ const vi = {
     processing: ({ title }: Title) => `Đang xử lý “${title}”`,
     processFailed: "Không thể xử lý tệp này",
     upload: "Tải lên",
-    emptyTitle: "Chưa có tệp",
-    empty: "Tải lên ghi chú hoặc bản nháp để đặt câu hỏi. Chỉ bạn có thể xem.",
     search: "Tìm kiếm tệp của tôi",
     onlyYou: "Chỉ bạn có thể xem",
     process: "Xử lý",
@@ -200,8 +198,6 @@ const vi = {
   saved: {
     sorts: { saved: "Mới lưu", updated: "Mới cập nhật", title: "Tiêu đề A–Z" },
     removed: (n: number) => `Đã bỏ lưu ${plural(n, "resource")}`,
-    emptyTitle: "Chưa lưu mục nào",
-    empty: "Lưu những tài liệu bạn hay xem lại để mở nhanh từ đây.",
     browse: "Tra cứu tài liệu",
     search: "Tìm kiếm mục đã lưu",
     noMatches: "tài nguyên đã lưu",
@@ -367,8 +363,8 @@ export const libraryText = defineMessages(vi, {
     reviewersMayChange: "Reviewers can change these before publishing.",
   },
   contributions: {
-    emptyTitle: "No contributions yet",
-    emptyCanContribute: "Share a document with your team. You check what the assistant suggests, then a reviewer publishes it.",
+    emptyTitle: "Share a document with everyone here",
+    emptyCanContribute: "Send lecture notes, forms or guides. A reviewer checks them, then everyone can find and ask about them. You follow each step here.",
     empty: "Documents you share with your team show up here, with where they stand.",
     show: "Show",
     search: "Search contributions",
@@ -385,8 +381,6 @@ export const libraryText = defineMessages(vi, {
     processing: ({ title }) => `Processing “${title}”`,
     processFailed: "Couldn’t process this file",
     upload: "Upload",
-    emptyTitle: "No files yet",
-    empty: "Upload notes or drafts to ask about them. Only you can see them.",
     search: "Search my files",
     onlyYou: "Only you can see these",
     process: "Process",
@@ -396,8 +390,6 @@ export const libraryText = defineMessages(vi, {
   saved: {
     sorts: { saved: "Recently saved", updated: "Recently updated", title: "Title A–Z" },
     removed: (n) => `Removed ${plural(n, "resource")} from saved`,
-    emptyTitle: "Nothing saved yet",
-    empty: "Save documents you come back to and open them quickly from here.",
     browse: "Browse knowledge",
     search: "Search saved",
     noMatches: "saved resources",

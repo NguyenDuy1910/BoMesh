@@ -433,10 +433,10 @@
 
   /* ═══════════════ States ═══════════════ */
   const loadingBody = () => `<div class="atlas atlas--skel" aria-busy="true" aria-label="Loading"><div class="atlas__viewport">${[0, 1, 2].map(i => `<div class="atlas-skel" style="top:${40 + i * 150}px"><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span></div>`).join('')}</div></div>`;
-  const emptyBody = () => emptyState({
-    icon: 'book', title: 'Your workspace has no published knowledge yet', boxed: true,
-    desc: canContribute() ? 'Contribute documents for review. Once they’re published, the map shows where everything lives.' : 'The map fills in as documents are published.',
-    actions: (canContribute() ? X.res.uploadBtn('primary') : '') + btn('Browse knowledge', { href: '/knowledge' }),
+  const emptyBody = () => X.samples.empty({
+    icon: 'book', title: inLang('The map draws your organisation’s documents', 'Bản đồ vẽ các tài liệu của tổ chức'),
+    desc: inLang('Every published document by topic, so you see what there is and open it from there. Nothing is published yet.', 'Mọi tài liệu đã công bố, xếp theo chủ đề, để bạn thấy có những gì và mở ngay từ đó. Hiện chưa có tài liệu nào được công bố.'),
+    ids: ['academic-warning'], action: X.samples.ownFile(inLang('Use my file', 'Dùng tệp của tôi')),
   });
 
   /** Index of the drawn tree: id → visual node (with its ancestors), in drawing order. */

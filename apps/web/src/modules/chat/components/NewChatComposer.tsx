@@ -9,7 +9,8 @@ import { useProjectReferences } from "@/modules/projects";
 import type { ConversationScope } from "../api";
 import { sentFiles } from "../runtime";
 import { useStartConversation } from "../useStartConversation";
-import { Composer, setDraft } from "./Composer";
+import { setDraft } from "../drafts";
+import { Composer } from "./Composer";
 
 /** Project documents taken off the next chat, per project (preview composer `off`); cleared once it is sent. */
 const removed = new Map<string, readonly string[]>();

@@ -14,8 +14,8 @@ options: {questions: "5", difficulty: easy}
 examples:
   - vi: Kiểm tra nhanh các khái niệm trong chương 1 Mạng máy tính
     en: Quick check of the concepts in Computer Networks chapter 1
-  - vi: Năm câu về định nghĩa và ký hiệu trong bài giảng Xác suất thống kê tuần này
-    en: Five questions on the definitions and notation in this week's Probability and Statistics lecture
+  - vi: Năm câu về định nghĩa và ký hiệu cơ bản của Xác suất thống kê
+    en: Five questions on the basic definitions and notation of Probability and Statistics
   - vi: Ôn nhanh các mốc thời gian trong Lịch sử Đảng chương 2
     en: Quick revision of the dates in Party History chapter 2
 ---

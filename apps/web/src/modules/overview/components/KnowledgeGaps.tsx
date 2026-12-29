@@ -5,7 +5,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Check, MessageSquarePlus, Pencil, Upload, X } from "lucide-react";
 import { useRef, useState } from "react";
 
-import { IconButton, List, ListItem, Section, Tip, toast } from "@/components/ui";
+import { IconButton, List, ListItem, Tip, toast } from "@/components/ui";
+import { Block } from "@/components/admin";
 import { overviewText } from "@/i18n/messages/overview";
 import { errorMessage } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
@@ -58,14 +59,14 @@ export function KnowledgeGaps() {
   const top = gaps.data ?? [];
   if (!top.length) return null;
   return (
-    <Section title={t.title}>
-      <List className="ov-attn ov-gaps">
+    <Block title={t.title}>
+      <List className="ov-gaps">
         {top.map((g) => (
           <GapRow key={g.name} gap={g} base={baseName.get(g.suggestedCollection ?? "") ?? ""} onDismiss={() => void dismiss(g)} onAnswer={() => setAnswering(g)} />
         ))}
       </List>
       {answering ? <AnswerForm key={answering.name} gap={answering} base={baseName.get(answering.suggestedCollection ?? "") || t.someCollection} onClose={() => setAnswering(null)} /> : null}
-    </Section>
+    </Block>
   );
 }
 

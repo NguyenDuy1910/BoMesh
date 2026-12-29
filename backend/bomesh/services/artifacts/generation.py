@@ -37,7 +37,9 @@ from bomesh.document_structure import CitationTarget
 from bomesh.errors import FailedPrecondition, ServiceError, Unavailable
 from bomesh.iam.authorizer import ItemRef, Principal, WorkspaceAccess
 from bomesh.iam.visibility import is_visible
+from bomesh.provider_gate import refusal_reason
 from bomesh.services import ARTIFACT_MIME_TYPE
+from bomesh.services.ai_usage.metering import AI_USAGE, ai_usage_scope
 from bomesh.services.artifacts.artifact_store import (
     EVIDENCE_REVIEW_MIME_TYPE,
     add_revision,
@@ -182,12 +184,11 @@ class ArtifactGenerator:
                 # Where an unexpected failure happened; never its message, which may quote content.
                 "" if expected else "\n" + "".join(traceback.format_tb(exc.__traceback__)),
             )
-            error = (
-                exc
-                if isinstance(exc, ServiceError)
-                else Unavailable("The assistant could not generate the artifact; try again.")
+            await self._settle_failure(
+                operation_id, workspace_id, artifact_id, _failure(exc)
             )
-            await self._settle_failure(operation_id, workspace_id, artifact_id, error)
+        finally:
+            AI_USAGE.flush_soon()
 
     async def _generate(
         self,
@@ -235,32 +236,37 @@ class ArtifactGenerator:
             mime_type=mime_type,
         )
         try:
-            if kind == "evidence_review":
-                data = await self._review(
-                    operation_id, workspace_id, artifact_id, bench, instructions, cell_keys
-                )
-                stored = False
-            else:
-                previous = (
-                    (await self._deps.engine.read_revision(item, current)).decode(
-                        "utf-8", errors="replace"
+            with ai_usage_scope(
+                tenant_id=workspace_id,
+                user_id=owner,
+                purpose="quiz" if kind == "quiz" else "report",
+            ):
+                if kind == "evidence_review":
+                    data = await self._review(
+                        operation_id, workspace_id, artifact_id, bench, instructions, cell_keys
                     )
-                    if current is not None and kind in TEXT_KINDS | {"file"}
-                    else None
-                )
-                job = Job(
-                    kind=kind,
-                    title=title,
-                    instructions=instructions,
-                    previous=previous,
-                    source_count=len(sources),
-                    draft=draft,
-                )
-                text = await _writer(job)(bench, job)
-                data = text.encode()
-                # A writer that saves as it goes has stored its last text already.
-                stored = text == bench.saved
-                await bench.progress.report(_STORING, stage=True)
+                    stored = False
+                else:
+                    previous = (
+                        (await self._deps.engine.read_revision(item, current)).decode(
+                            "utf-8", errors="replace"
+                        )
+                        if current is not None and kind in TEXT_KINDS | {"file"}
+                        else None
+                    )
+                    job = Job(
+                        kind=kind,
+                        title=title,
+                        instructions=instructions,
+                        previous=previous,
+                        source_count=len(sources),
+                        draft=draft,
+                    )
+                    text = await _writer(job)(bench, job)
+                    data = text.encode()
+                    # A writer that saves as it goes has stored its last text already.
+                    stored = text == bench.saved
+                    await bench.progress.report(_STORING, stage=True)
         except BaseException:
             # A step left running by a writer that raised or was cancelled has failed.
             bench.progress.abort()
@@ -485,6 +491,18 @@ async def restore_unfinished(session: AsyncSession, workspace_id: UUID, artifact
         artifact.quiz_draft = draft.to_json() if draft is not None else None
     if unfinished or draft != before:
         await touch(session, item)
+
+
+def _failure(exc: Exception) -> ServiceError:
+    """What the operation says about ``exc``."""
+    if isinstance(exc, ServiceError):
+        return exc
+    if refusal_reason(exc) is not None:
+        return Unavailable(
+            "The AI service cannot write now: its own limit or key refuses requests.",
+            reason="AI_PROVIDER_LIMIT_REACHED",
+        )
+    return Unavailable("The assistant could not generate the artifact; try again.")
 
 
 def _interrupted() -> Unavailable:

@@ -7,18 +7,20 @@ import NextLink from "next/link";
 import { useMemo, useState } from "react";
 
 import { BulkBar } from "@/components/ui/BulkBar";
-import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { NoMatches } from "@/components/ui/NoMatches";
 import { SearchInput } from "@/components/ui/SearchInput";
 import { SkeletonRows } from "@/components/ui/SkeletonRows";
 import { toast } from "@/components/ui/Toast";
 import { libraryText } from "@/i18n/messages/library";
+import { samplesText } from "@/i18n/messages/samples";
 import { errorMessage } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
+import { SampleEmpty } from "@/modules/samples";
 
 import { createSavedItem, deleteSavedItem } from "../../api";
+import { useHasDocuments } from "../../browse/useCatalog";
 import { ResourceList, ResourceRow } from "../../components/ResourceRow";
 import { fold, tokens, type Resource } from "../../model";
 import { knowledgeKeys, useItemsByName, useKnowledgeModel, useSavedItems } from "../../queries";
@@ -44,6 +46,8 @@ export function SavedSection() {
   const qc = useQueryClient();
   const saved = useSavedItems();
   const items = useItemsByName((saved.data ?? []).map((s) => s.item));
+  const documents = useHasDocuments({ enabled: saved.isSuccess && !saved.data.length });
+  const empty = useMessages(samplesText).empty.saved;
   const { toResource } = useKnowledgeModel();
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<SavedSort>("saved");
@@ -100,16 +104,19 @@ export function SavedSection() {
   if (items.isError && !all.length) return <ErrorState error={items.error} onRetry={items.refetch} />;
   if (!all.length) {
     return (
-      <EmptyState
+      <SampleEmpty
         icon={Bookmark}
-        title={t.saved.emptyTitle}
-        description={t.saved.empty}
-        actions={
-          <NextLink href="/knowledge" className={buttonVariants({ variant: "primary" })}>
-            {t.saved.browse}
-          </NextLink>
+        title={empty.title}
+        description={empty.desc}
+        kinds={["ANSWER"]}
+        ownFirst={documents}
+        action={
+          documents ? (
+            <NextLink href="/knowledge" className={buttonVariants({ variant: "primary" })}>
+              {empty.find}
+            </NextLink>
+          ) : undefined
         }
-        boxed
       />
     );
   }

@@ -195,7 +195,8 @@ async def test_overview(
     assert "SOURCE_FAILING" not in attention
     kpis = {k["key"]: k for k in body["kpis"]}
     assert kpis["questions"]["value"] == 2
-    assert kpis["activeMembers"]["value"] == 1
+    # The member who asked, and the owner reading this: a request in the workspace is activity.
+    assert kpis["activeMembers"]["value"] == 2
     assert kpis["rootCollections"]["value"] == 1
     assert kpis["publishedDocuments"]["value"] == 1
     assert len(body["dailyUsage"]) == 7

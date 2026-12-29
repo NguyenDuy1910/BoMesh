@@ -39,9 +39,10 @@ function Named({ lead, name }: { lead: ReactNode; name: string }) {
 /**
  * A conversation behind a public or invited link (preview `conversationHtml`): the questions as bubbles, the answers as
  * written with the same Markdown as a thread, each with its sources by name. An answer that rests on restricted documents
- * comes back withheld and says so. Nothing here acts: no composer, copy, feedback or files.
+ * comes back withheld and says so. Nothing here acts: no composer, copy, feedback or files — except in a sample, whose
+ * document stands beside the answer: its markers and sources lead there (`onCite`, the source's number).
  */
-export function SharedConversation({ messages }: { messages: readonly SharedMessage[] }) {
+export function SharedConversation({ messages, onCite }: { messages: readonly SharedMessage[]; onCite?: (n: number) => void }) {
   const t = useMessages(sharesText).page;
   return (
     <div className="chat-thread">
@@ -66,14 +67,14 @@ export function SharedConversation({ messages }: { messages: readonly SharedMess
             <Callout icon={Lock} title={t.answerWithheld} />
           </div>
         ) : (
-          <SharedAnswer key={i} message={m} />
+          <SharedAnswer key={i} message={m} onCite={onCite} />
         ),
       )}
     </div>
   );
 }
 
-function SharedAnswer({ message: m }: { message: SharedMessage }) {
+function SharedAnswer({ message: m, onCite }: { message: SharedMessage; onCite?: (n: number) => void }) {
   const t = useMessages(sharesText).page;
   const sources = useMemo(
     () => (m.sources ?? []).flatMap(({ number: n, displayName: title }) => (n && title ? [{ n, title, item: "", references: [], available: true }] : [])),
@@ -81,20 +82,28 @@ function SharedAnswer({ message: m }: { message: SharedMessage }) {
   );
   return (
     <div className="chat-msg chat-msg--ai">
-      <AnswerMarkdown text={m.text ?? ""} sources={sources} renderCite={renderCite} />
+      <AnswerMarkdown text={m.text ?? ""} sources={sources} onCite={onCite} renderCite={onCite ? undefined : renderCite} />
       {sources.length ? (
         <ul className="chat-sources" aria-label={t.sources}>
-          {sources.map((s) => (
-            <Named
-              key={s.n}
-              lead={
-                <span className="chat-source__ns">
-                  <span className="chat-source__n">{s.n}</span>
-                </span>
-              }
-              name={s.title}
-            />
-          ))}
+          {sources.map((s) => {
+            const lead = (
+              <span className="chat-source__ns">
+                <span className="chat-source__n">{s.n}</span>
+              </span>
+            );
+            return onCite ? (
+              <li key={s.n} className="contents">
+                <button type="button" className="chat-source" onClick={() => onCite(s.n)}>
+                  {lead}
+                  <span className="truncate" translate="no">
+                    {s.title}
+                  </span>
+                </button>
+              </li>
+            ) : (
+              <Named key={s.n} lead={lead} name={s.title} />
+            );
+          })}
         </ul>
       ) : null}
     </div>

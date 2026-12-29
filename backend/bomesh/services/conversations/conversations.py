@@ -34,6 +34,7 @@ from bomesh.errors import (
     PermissionDenied,
 )
 from bomesh.iam.authorizer import WorkspaceRef
+from bomesh.services.ai_usage.limits import ensure_ai_allowed
 from bomesh.services.collaboration.membership import is_space_member, space_codes
 from bomesh.services.collaboration.records import space_name
 from bomesh.services.conversations.chat import ChatService, TurnRequest, offers_file_work
@@ -290,7 +291,8 @@ class ConversationResourceService:
         Errors are raised before the stream starts; once it runs, failures
         are reported in the stream (``response.failed``). ``client_message_id``
         becomes the stored user message's ID; an ID already used is
-        ``ALREADY_EXISTS``, so a resent request never starts a second turn.
+        ``ALREADY_EXISTS``, so a resent request never starts a second turn. At an
+        AI limit nothing is stored and the answer is ``AI_LIMIT_REACHED``.
         """
         workspace = await self._resolver.open(
             ctx, WorkspaceRef(workspace_id), "conversations.converse", write=True
@@ -318,6 +320,7 @@ class ConversationResourceService:
             roots, documents = await retrieval_roots(session, ctx, row)
             assistant = await assistant_settings(session, workspace_id)
             work_space = await _work_space(session, ctx, workspace_id, row)
+            await ensure_ai_allowed(session, workspace_id, ctx.user_id)
         mode = self._mode(workspace, row.mode, stored=True)
         if edit_artifact_id is not None and not assistant.file_work:
             raise FailedPrecondition("File work is turned off for this workspace, so files cannot be changed.")

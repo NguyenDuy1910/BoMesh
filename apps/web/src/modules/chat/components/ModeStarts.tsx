@@ -8,7 +8,7 @@ import { templateLook } from "@/modules/templates";
 import { kindMeta } from "@/modules/work/kinds";
 
 import { templateRequest, templateText } from "../newChat";
-import { setDraft } from "./Composer";
+import { setDraft } from "../drafts";
 import { focusComposer } from "./NewChatBox";
 import { TemplateStrip } from "./TemplateStrip";
 

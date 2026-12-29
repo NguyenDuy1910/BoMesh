@@ -184,6 +184,8 @@ const vi = {
       MODEL_STREAM_ERROR: ASSISTANT_FAILED,
       AGENT_EXECUTION_FAILED: ASSISTANT_FAILED,
       EMPTY_ANSWER: ASSISTANT_FAILED,
+      AI_LIMIT_REACHED: "Đã hết lượt AI của tháng này. Mẫu và những gì bạn đã làm vẫn mở được.",
+      AI_PROVIDER_LIMIT_REACHED: "Dịch vụ AI đang hết hạn mức, không phải do bạn. Hãy thử lại sau hoặc báo quản trị viên.",
     },
     /** By canonical status, when the reason is unknown or absent. */
     status: {
@@ -379,6 +381,8 @@ export const libText = defineMessages(vi, {
       MODEL_STREAM_ERROR: EN_ASSISTANT_FAILED,
       AGENT_EXECUTION_FAILED: EN_ASSISTANT_FAILED,
       EMPTY_ANSWER: EN_ASSISTANT_FAILED,
+      AI_LIMIT_REACHED: "This month’s AI allowance is used up. Samples and everything you made stay open.",
+      AI_PROVIDER_LIMIT_REACHED: "The AI service has reached its own limit; it isn’t something you did. Try again later or tell an administrator.",
     },
     status: {
       UNAVAILABLE: "We couldn’t reach BoMesh. Check your connection and try again.",

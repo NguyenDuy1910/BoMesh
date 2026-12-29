@@ -6,8 +6,6 @@ from typing import TYPE_CHECKING
 from time import perf_counter
 from uuid import uuid4
 
-from openai import PermissionDeniedError
-
 from bomesh.agent import (
     AgentStreamEvent,
     AgentExecutionError,
@@ -34,11 +32,15 @@ from bomesh.agent.hooks import TurnHook, default_finish_hooks
 from bomesh.agent.tools import ToolRegistry
 from bomesh.agent.turn import run_turn
 from bomesh.observability import NoopTracer, TraceSerializer, Tracer
+from bomesh.provider_gate import refusal_reason
 
 if TYPE_CHECKING:
     from bomesh.agent.skills import SkillRegistry
 
 _log = logging.getLogger(__name__)
+
+#: ``ResponseError.code`` of a turn the model provider refused for its own limit or key.
+PROVIDER_LIMIT_REACHED = "ai_provider_limit_reached"
 
 
 class Agent:
@@ -250,13 +252,9 @@ def _turn_resources(turn: UserTurn, context: AgentContext):
 def _failure_reason(exc: AgentExecutionError) -> tuple[str, str]:
     """Turn an internal failure into a safe, actionable client error."""
 
-    if isinstance(exc.__cause__, PermissionDeniedError):
-        return (
-            "model_access_denied",
-            "OpenAI denied the request. Verify that the configured model is "
-            "enabled for this API project.",
-        )
+    if refusal_reason(exc) is not None:
+        return PROVIDER_LIMIT_REACHED, "The AI service cannot answer now: its own limit or key refuses requests."
     return "agent_execution_failed", "model response failed"
 
 
-__all__ = ["Agent"]
+__all__ = ["PROVIDER_LIMIT_REACHED", "Agent"]

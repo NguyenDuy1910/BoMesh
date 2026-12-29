@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { EmptyState, ErrorState, ItemIcon, LinkButton, List, ListItem, Page, PageHeader, Pager, SearchInput, Section, SkeletonRows, StatusChip, UserAvatar } from "@/components/ui";
+import { samplesText } from "@/i18n/messages/samples";
 import { searchText } from "@/i18n/messages/search";
 import { resourceId } from "@/lib/api/client";
 import { fmtNum, plural, rel } from "@/lib/format";
@@ -13,6 +14,7 @@ import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import type { SearchItemsResult } from "@/modules/knowledge/api";
 import { BaseMark } from "@/modules/knowledge/bases/components/BaseMark";
+import { useHasDocuments } from "@/modules/knowledge/browse/useCatalog";
 import { HighlightText } from "@/modules/knowledge/components/HighlightText";
 import { ConceptTag } from "@/modules/knowledge/components/ConceptTag";
 import { ResourceList, ResourceRow } from "@/modules/knowledge/components/ResourceRow";
@@ -32,6 +34,7 @@ import {
 import { openDocumentPreview } from "@/modules/knowledge/preview/store";
 import { useKnowledgeBases, useKnowledgeModel, useSearchItems } from "@/modules/knowledge/queries";
 import { originParam } from "@/modules/knowledge/reader/links";
+import { SampleEmpty } from "@/modules/samples";
 
 import type { Conversation } from "../api";
 import { usePeople, useSearchedConversations } from "../queries";
@@ -147,10 +150,18 @@ export function SearchPage() {
           />
         </>
       ) : (
-        <EmptyState icon={Search} title={t.emptyTitle} description={t.emptyDesc} />
+        <SearchStart />
       )}
     </Page>
   );
+}
+
+/** Nothing typed yet: what is searched — or, with no document to search, what to do meanwhile. */
+function SearchStart() {
+  const t = useMessages(searchText);
+  const empty = useMessages(samplesText).empty.search;
+  if (useHasDocuments() === false) return <SampleEmpty icon={Search} title={empty.title} description={empty.desc} kinds={["ANSWER"]} />;
+  return <EmptyState icon={Search} title={t.emptyTitle} description={t.emptyDesc} />;
 }
 
 function Results({ q, tab, page, setPage, setTab, onClear }: { q: string; tab: string; page: number; setPage: (n: number) => void; setTab: (id: string) => void; onClear: () => void }) {

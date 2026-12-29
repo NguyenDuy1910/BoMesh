@@ -711,6 +711,34 @@ special-Collection discriminator (now `item_type`), `space_id`, `merged_into_ite
 (`deleted_at`); `artifacts.owner_user_id`, `created_at`, `updated_at` (the
 Item's).
 
+### AI usage and quotas
+
+`ai_usage_days` holds what AI costs: one counter per UTC day, workspace,
+person, provider, model and purpose, raised by the `usage` object the provider
+returns with every response (tokens always; `cost` where the provider sends it).
+
+| Addition | Limitation it removes | Alternatives rejected |
+| --- | --- | --- |
+| `ai_usage_days` | provider usage reached only the log: nothing could show or limit what a workspace or a person uses | a row per call (millions during ingestion, read only as sums); summing `messages` (no tokens, no quizzes, reports or documents, and deleting a conversation would refund it); the providers' own usage APIs alone (they know the API key, not our workspaces or people) |
+| `tenants.monthly_ai_token_limit`, `member_monthly_ai_token_limit`; `tenant_memberships.monthly_ai_token_limit` | no limit could be set | `tenants.settings` JSON (read on every request and compared in SQL); a limits table (one optional number per workspace and per member) |
+
+- **Unit.** Limits count tokens: the one figure every provider reports with
+  every response. Money is shown where a provider states it, never computed from
+  a price list of ours.
+- **Period.** The calendar month in UTC, the period OpenAI and OpenRouter use.
+- **What counts.** Chat, quizzes, reports and the search behind them. Document
+  processing is measured and shown but never counted: a bulk import by an
+  administrator must not stop students from asking.
+- **When it stops.** The limit is checked before a turn, a creation or a change
+  starts; what has started finishes. Like the providers' own limits, use can end
+  slightly above the limit.
+- **Writing.** Calls add to an in-process buffer that is written within seconds
+  as one upsert per counter, and at the end of the turn or operation; a check
+  adds what is still in the buffer. A failed write is retried and never fails the call.
+  Who a call is for is ambient (`services/ai_usage/metering.py`): the turn, the
+  generation, the search or the document's processing names it; a call made for
+  none of these is `other`, without a workspace.
+
 ### Column names
 
 A table's own name column is `<entity>_name`, never a generic `name`,

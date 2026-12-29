@@ -14,8 +14,8 @@ options: {questions: "15", difficulty: balanced, minutes: "30"}
 examples:
   - vi: Ôn thi cuối kỳ môn Cơ sở dữ liệu, chương 3 đến chương 5
     en: Database end-of-term revision, chapters 3 to 5
-  - vi: Kiểm tra giữa kỳ môn Kinh tế vi mô theo giáo trình đã tải lên
-    en: Microeconomics mid-term from the uploaded textbook
+  - vi: Kiểm tra giữa kỳ môn Kinh tế vi mô về cung, cầu và độ co giãn
+    en: Microeconomics mid-term on supply, demand and elasticity
   - vi: Thi thử Giải tích 1 phần giới hạn và đạo hàm
     en: Calculus 1 mock exam on limits and derivatives
 ---

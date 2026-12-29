@@ -113,7 +113,7 @@ The shell-wide catalog (`messages/vi.ts` + `en.ts`) holds what the shell and sev
 | `studio`, `knowledge` | View and facet labels shared by several screens |
 | `auth` | The sign-in gate and its landings |
 
-Each area has its own catalog file (`messages/<area>.ts`, split as `<area>-<screen>.ts` past ~700 lines per language): `shell`, `ui`, `lib`, `auth-pages`, `chat`, `projects`, `artifacts`, `browse`, `map`, `knowledge`, `knowledge-core`, `reader`, `library`, `collections`, `curation`, `curation-core`, `review`, `taxonomy`, `ingestion`, `work`, `spaces`, `requests`, `shares`, `inbox`, `onboarding`, `search`, `people`, `workspace-settings`, `assistant-settings`, `activity`, `overview`, `platform`, `platform-ops`.
+Each area has its own catalog file (`messages/<area>.ts`, split as `<area>-<screen>.ts` past ~700 lines per language): `shell`, `ui`, `lib`, `auth-pages`, `chat`, `projects`, `artifacts`, `browse`, `map`, `knowledge`, `knowledge-core`, `reader`, `library`, `collections`, `curation`, `curation-core`, `review`, `taxonomy`, `ingestion`, `work`, `spaces`, `requests`, `shares`, `inbox`, `samples`, `search`, `people`, `workspace-settings`, `assistant-settings`, `activity`, `overview`, `platform`, `platform-ops`.
 
 - A string used by several areas lives in the shell-wide catalog; areas never redefine it.
 - Glossary terms appear in the catalogs exactly as in PL §2, in both languages; a term change is a catalog change plus a retired-term entry.

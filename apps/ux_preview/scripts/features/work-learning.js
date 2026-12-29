@@ -94,7 +94,7 @@
   /** Quizzes opened from a public or invited link, by the link's token (`sharedQuiz`): kept in memory, never with the work. */
   const linked = new Map();
   const quizOf = id => linked.get(id) || X.work.byId(id);
-  const curWork = () => (S.cur?.r.page === 'share' ? linked.get(S.cur.params.token) : X.work.byId(S.cur?.params?.id));
+  const curWork = () => (S.cur?.r.page === 'share' ? linked.get(S.cur.params.token) : S.cur?.r.page === 'sample' ? linked.get('smp:' + S.cur.params.id) : X.work.byId(S.cur?.params?.id));
   const scrollTop = () => $('#work-scroll')?.scrollTo({ top: 0 });
   const focusOf = q => q.focus || '';
   const citeRef = q => q.cite?.item ? `<span class="quiz-src">${X.work.cite(q.cite, 1)}<span class="truncate"><span translate="no">${esc(stripExt(docById(q.cite.item)?.name || ''))}</span> · ${X.cite.whereHtml(q.cite)}</span></span>` : '';
@@ -331,7 +331,7 @@
   /** Where a question comes from: its passage, or — written without one — General knowledge (said in words). */
   const sourceOf = q => (q.cite?.item ? citeRef(q) : `<span class="quiz-src quiz-src--none">${ic('globe', 'i-xs')}<span>General knowledge</span></span>`);
   /** The source under an answered question: its passage to open, or — behind a link, where no document opens — its name. */
-  const answerSource = (w, q) => (!w.linked ? X.work.sourceBtn(q.cite) : q.cite?.item ? `<span class="quiz-src">${ic('quote', 'i-xs')}<span class="truncate" translate="no">${esc(docTitle(docById(q.cite.item)))}</span></span>` : sourceOf(q));
+  const answerSource = (w, q) => (w.sample ? `<button type="button" class="quiz-src" data-act="smp-cite" data-i="${w.data.questions.indexOf(q)}">${ic('quote', 'i-xs')}<span class="truncate" translate="no">${esc(q.cite.where)}</span></button>` : !w.linked ? X.work.sourceBtn(q.cite) : q.cite?.item ? `<span class="quiz-src">${ic('quote', 'i-xs')}<span class="truncate" translate="no">${esc(docTitle(docById(q.cite.item)))}</span></span>` : sourceOf(q));
   function qCard(w, q, i, ctx, rate) {
     const diff = DIFF[q.difficulty], data = { id: w.id, q: q.id };
     const acts = ctx.canEdit ? `<div class="quiz-q__acts" role="group" aria-label="${esc(`Question ${i + 1}`)}">${iconBtn('pencil', 'Edit', { size: 'sm', act: 'quiz-edit', data })}${iconBtn('refresh', 'New question in its place', { size: 'sm', act: 'quiz-regen', data })}${iconBtn('trash', 'Delete', { size: 'sm', act: 'quiz-remove', data })}</div>` : '';
@@ -744,6 +744,7 @@
     const score = qs.filter((q, i) => isRight(q, answers[i])).length;
     const att = { id: uid('at'), user: me().id, at: Date.now(), answers, qids: qs.map(q => q.id), score, total: qs.length, format: formatOf(w, t), ...(t.subset ? { retry: true } : {}), ...(timeUp ? { timeUp: true } : {}) };
     (d.attempts ??= []).push(att);
+    if (w.sample && !t.subset) w.sample.onScore(score, qs.length);
     if (!isPractice(w)) {
       const s = d.stats ??= { attempts: 0, avg: 0, byQuestion: [] }, n = s.attempts || 0;
       s.byQuestion = all.map((q, j) => { const k = att.qids.indexOf(q.id), prev = s.byQuestion?.[j] ?? 0; return k < 0 ? prev : (prev * n + (isRight(q, answers[k]) ? 1 : 0)) / (n + 1); });
@@ -1002,12 +1003,15 @@
   }
   /** A quiz behind a public or invited link (features/shares.js): taken as Practice right there, graded here. The same paper,
       question list and graded paper, without what belongs to a workspace: no cover, no source to open, no new quiz, no chat.
-      Nothing is stored: leaving the page forgets it. */
-  function sharedQuiz(token, questions) {
+      Nothing is stored: leaving the page forgets it. A sample (features/samples.js) passes `sample`: the question already
+      answered on its card, and who to tell about the question answered on screen and the score. */
+  function sharedQuiz(token, questions, sample = null) {
     if (!linked.has(token)) linked.set(token, { id: token, linked: true, kind: 'quiz', workflow: 'practice-quiz', owner: null, options: {}, sources: [], data: { attempts: [] } });
     const w = linked.get(token), t = take(w), a = X.work.myAttempt(w);
     w.data.questions = questions;
-    if (!a && t.mode !== 'taking') Object.assign(t, clone(FRESH), { mode: 'taking' });
+    w.sample = sample;
+    if (!a && t.mode !== 'taking') { Object.assign(t, clone(FRESH), { mode: 'taking' }); if (sample?.first != null) { t.answers[questions[0].id] = sample.first; t.at = questions[0].id; } }
+    if (sample && t.mode === 'taking') { const q = currentQ(w, t); sample.onAt(t.answers[q.id] == null ? null : questions.indexOf(q)); }
     return t.mode === 'taking' ? paperView(w, t) : gradedView(w, a, {});
   }
   X.quiz = { questionAt, pickReplace, pickAdd, apply, topicSet, shared: sharedQuiz };

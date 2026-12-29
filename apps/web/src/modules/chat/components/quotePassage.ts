@@ -2,7 +2,7 @@ import { chatText } from "@/i18n/messages/chat";
 import { clipPassage } from "@/lib/format";
 import { textOf } from "@/lib/i18n";
 
-import { getDraft, setDraft } from "./Composer";
+import { getDraft, setDraft } from "../drafts";
 import { focusComposer } from "./NewChatBox";
 
 /**

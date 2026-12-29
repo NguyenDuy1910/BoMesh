@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 
 import { useMessages } from "@/lib/i18n";
 import { useOpened } from "@/lib/lazy";
-import { LANDING_PATH, matchRoute, routeGate, studioSections, visitorAddress, type RouteInfo, type ShellMode } from "@/lib/navigation";
+import { matchRoute, routeGate, studioSections, visitorAddress, type RouteInfo, type ShellMode } from "@/lib/navigation";
 import { LATER_PHASE_MODULES } from "@/lib/modules";
 import { useOptionalWorkspace, useWorkspace } from "@/lib/workspace";
 import { forgetVisitorReturnUnlessAt, sendVisitorAway, SignInGateHost } from "@/modules/auth/gate";
@@ -30,8 +30,6 @@ const PreferencesDialog = dynamic(() => import("./PreferencesDialog").then((m) =
 const AppearanceDrawer = dynamic(() => import("./AppearanceDrawer").then((m) => m.AppearanceDrawer), { ssr: false });
 const ShortcutsDialog = dynamic(() => import("./ShortcutsDialog").then((m) => m.ShortcutsDialog), { ssr: false });
 const ProductTour = dynamic(() => import("./ProductTour").then((m) => m.ProductTour), { ssr: false });
-/* A new member's first visit to the landing: the welcome card loads only there. */
-const WelcomeCard = dynamic(() => import("@/modules/onboarding/components/WelcomeCard").then((m) => m.WelcomeCard), { ssr: false });
 
 const COLLAPSED_KEY = "bomesh.sidebarCollapsed";
 /** Below this width the sidebar is an off-canvas sheet (layout.css `@container app (max-width: 1023px)`). */
@@ -119,7 +117,7 @@ function Shell({ mode, children }: { mode: Exclude<ShellMode, "auth">; children:
   const [narrow, setNarrow] = useState(false);
   const toggled = useRef(false);
   const search = useSearchParams().toString();
-  // A visitor has no preferences of their own to sync, and no welcome card (it greets a new member).
+  // A visitor has no preferences of their own to sync.
   const visitor = useOptionalWorkspace()?.visitor ?? false;
   usePreferencesSync(!visitor);
 
@@ -220,7 +218,6 @@ function Shell({ mode, children }: { mode: Exclude<ShellMode, "auth">; children:
       {mode === "workspace" && (
         <>
           {overlays.tour && <ProductTour onStart={closeNav} />}
-          {pathname === LANDING_PATH && !visitor && <WelcomeCard />}
           <ContributeHost />
           <KnowledgeDialogsHost />
           <DocumentPreviewHost />

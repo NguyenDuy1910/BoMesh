@@ -10,7 +10,6 @@ const vi = {
   /** Words every console page shares (`components/shared.tsx`, column and field labels). */
   shared: {
     /** Every platform page is a proposal on top of the API; each header carries one Preview chip (SCREEN_INVENTORY). */
-    previewTip: "Bảng điều khiển nền tảng là bản đề xuất thiết kế; một số số liệu trong bản xem trước chưa có trong API.",
     /** Rows that belong to no workspace. */
     platform: "Nền tảng",
     close: "Đóng",
@@ -168,6 +167,7 @@ const vi = {
     authentication_failed: "Xác thực thất bại",
     resource_not_found: "Không tìm thấy tài nguyên",
     rate_limited: "Bị giới hạn tần suất",
+    limit_reached: "Đã hết hạn mức",
     upstream_error: "Lỗi từ dịch vụ bên ngoài",
   },
   unknownCause: "Không rõ nguyên nhân",
@@ -343,24 +343,11 @@ const vi = {
   usage: {
     /** `days` = the window ("7", "30"). */
     saved: (days: string) => `Đã lưu mức sử dụng của ${days} ngày qua`,
-    emptyTitle: "Chưa có mức sử dụng",
-    emptyDescription: "Mức sử dụng sẽ hiển thị khi mọi người bắt đầu đặt câu hỏi.",
-    /** Totals sentence: the noun after each (separately styled) number. */
-    questionsNoun: (_n: number) => "câu hỏi",
-    activeNoun: (_n: number) => "người hoạt động",
-    processedNoun: (_n: number) => "tài liệu đã xử lý",
-    tableLabel: "Mức sử dụng theo không gian làm việc",
-    /** `share` = the percentage, already formatted. */
-    shareOfQuestions: (share: string) => `${share}% tổng số câu hỏi`,
-    shareLabel: "Tỷ lệ trên tổng số câu hỏi",
-    activePeople: "Người dùng hoạt động",
-    processed: "Tài liệu đã xử lý",
   },
 };
 
 export const platformText = defineMessages(vi, {
   shared: {
-    previewTip: "The platform console is a design proposal; some numbers the preview shows aren’t in the API yet.",
     platform: "Platform",
     close: "Close",
     moreActions: "More actions",
@@ -503,6 +490,7 @@ export const platformText = defineMessages(vi, {
     authentication_failed: "Authentication failed",
     resource_not_found: "Resource not found",
     rate_limited: "Rate limited",
+    limit_reached: "Out of allowance",
     upstream_error: "Error from an external service",
   },
   unknownCause: "Unknown cause",
@@ -658,15 +646,5 @@ export const platformText = defineMessages(vi, {
 
   usage: {
     saved: (days) => `Saved usage for the last ${days} days`,
-    emptyTitle: "No usage yet",
-    emptyDescription: "Usage appears once people start asking questions.",
-    questionsNoun: (n) => (n === 1 ? "question" : "questions"),
-    activeNoun: (n) => (n === 1 ? "active person" : "active people"),
-    processedNoun: (n) => (n === 1 ? "document processed" : "documents processed"),
-    tableLabel: "Usage by workspace",
-    shareOfQuestions: (share) => `${share}% of all questions`,
-    shareLabel: "Share of all questions",
-    activePeople: "Active people",
-    processed: "Documents processed",
   },
 });

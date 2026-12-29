@@ -95,8 +95,8 @@ const vi = {
   /** New chat (`/chat`). */
   home: {
     welcome: ({ name }: { name: string }) => `Chào mừng ${name}`,
-    ask: "Tôi có thể giúp bạn tìm gì?",
-    lead: ({ name }: { name: string }) => `Đây là nơi ${name} lưu giữ tài liệu. Hãy đặt một câu hỏi bất kỳ để bắt đầu.`,
+    ask: "Bạn cần hỏi gì hôm nay?",
+    lead: "Hỏi, luyện tập và viết báo cáo từ tài liệu.",
     toReview: (n: number) =>
       n === 1 ? "1 cuộc trò chuyện dựa trên tài liệu đã thay đổi" : `${fmtNum(n)} cuộc trò chuyện dựa trên tài liệu đã thay đổi`,
     /** `when` is " · 3 giờ trước", or empty. */
@@ -109,6 +109,17 @@ const vi = {
     quickStarts: "Bắt đầu nhanh",
     /** The caption over the question cards of a mode without templates. */
     exampleQuestions: "Câu hỏi mẫu",
+  },
+
+  /** The month's AI allowance at the composer (`QuotaNotice`). */
+  quota: {
+    near: (percent: number) => `Bạn đã dùng ${percent}% lượt AI của tháng này.`,
+    nearShared: (percent: number) => `Trường đã dùng ${percent}% lượt AI của tháng này.`,
+    out: "Bạn đã dùng hết lượt AI của tháng này.",
+    outShared: "Trường đã dùng hết lượt AI chung của tháng này.",
+    resets: (date: string) => `Lượt mới bắt đầu ngày ${date}.`,
+    askAdmin: "Nếu cần sớm hơn, hãy hỏi quản trị viên.",
+    stays: "Mẫu và những gì bạn đã làm vẫn mở được.",
   },
 
   /** Asking about a passage: the panel beside a document or a piece of work, and the first words a quoted passage gets in a composer. */
@@ -303,8 +314,8 @@ export const chatText = defineMessages(vi, {
 
   home: {
     welcome: ({ name }) => `Welcome, ${name}`,
-    ask: "What can I help you find?",
-    lead: ({ name }) => `This is where ${name} keeps its documents. Ask anything to get started.`,
+    ask: "What would you like to ask today?",
+    lead: "Ask, practise and write reports from documents.",
     toReview: (n) =>
       n === 1 ? "1 conversation relies on a document that changed" : `${fmtNum(n)} conversations rely on documents that changed`,
     sourcesChanged: ({ count, when }) => `${fmtNum(count)} sources changed${when}`,
@@ -312,6 +323,16 @@ export const chatText = defineMessages(vi, {
     modes: "Mode",
     quickStarts: "Quick starts",
     exampleQuestions: "Example questions",
+  },
+
+  quota: {
+    near: (percent) => `You have used ${percent}% of your AI allowance this month.`,
+    nearShared: (percent) => `Your school has used ${percent}% of this month’s AI allowance.`,
+    out: "You have used up your AI allowance for this month.",
+    outShared: "Your school’s shared AI allowance for this month is used up.",
+    resets: (date) => `It starts again on ${date}.`,
+    askAdmin: "Ask an administrator if you need it sooner.",
+    stays: "Samples and everything you made stay open.",
   },
 
   ask: {

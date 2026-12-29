@@ -13,7 +13,8 @@ import { isDefaultMode, modeHref, modeKeyOf, setNewChatStart, shownMode, useNewC
 import { useModes } from "../queries";
 import { sentFiles } from "../runtime";
 import { useStartConversation } from "../useStartConversation";
-import { Composer, setDraft } from "./Composer";
+import { setDraft } from "../drafts";
+import { Composer } from "./Composer";
 
 /** The mode New chat shows (the address's while the server lists it, else the default), the list, and whether the list
  *  is still unknown. Null without a list: the conversation then takes the server's default. */

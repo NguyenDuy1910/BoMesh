@@ -35,6 +35,7 @@ function access(permissions: string[] = [], modules: string[] = []): NavAccess {
   return {
     can: (p) => permissions.includes(p),
     hasModule: (m) => modules.includes(m),
+    offers: { requests: true, spaces: true },
   };
 }
 

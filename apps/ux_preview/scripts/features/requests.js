@@ -223,7 +223,10 @@
     return `<div class="${cx('page', tab === 'queue' && 'page--wide', 'rq-page')}">${head}${tb}${tab === 'queue' ? queueView(q) : mineView(myRows)}</div>`;
   };
 
+  /** Nobody takes requests here: what the page is for, and what to do meanwhile. */
+  const NO_DESK = () => inLang('Requests go to an office that handles them, such as a transcript or a leave form. No office takes them here yet; ask in New chat how to do it.', 'Yêu cầu được gửi đến phòng ban phụ trách, ví dụ xin bảng điểm hoặc nghỉ học. Ở đây chưa có phòng ban nào nhận; bạn có thể hỏi cách làm trong Trò chuyện mới.');
   function mineView(rows) {
+    if (!rows.length && !(D.requestTypes || []).length) return emptyState({ icon: 'clipboard', boxed: true, title: 'No one takes requests here yet', desc: isAdmin() ? 'Space managers add request types in their space’s Settings, under Requests.' : NO_DESK(), actions: isAdmin() ? btn('Spaces', { v: 'primary', href: '/spaces' }) : btn('New chat', { v: 'primary', act: 'chat-new' }) });
     const empty = () => emptyState({ icon: 'clipboard', boxed: true, title: 'No requests yet', desc: 'Ask a team or office for something they handle. The assistant checks the rules before you send.', actions: btn('New request', { v: 'primary', icon: 'plus', act: 'rq-new' }) });
     return gate({
       loading: () => skelRows(4), empty,
@@ -331,7 +334,7 @@
     const head = pageHeader({ title: 'New request', actions: scoped && all.length > 1 ? btn('All request types', { v: 'ghost', href: '/requests/new' }) : '' });
     const total = groups.reduce((n, g) => n + g.list.length, 0);
     const toolbar = needsTools(total, 'rqCat') ? `<div class="toolbar">${searchField({ uiKey: 'rqCat', placeholder: 'Search requests and offices' })}</div>` : '';
-    const empty = () => emptyState({ icon: 'clipboard', boxed: true, title: 'No one takes requests here yet', desc: isAdmin() ? 'Space managers add request types in their space’s Settings, under Requests.' : 'When an office or team starts taking requests, you’ll find them here.', actions: btn('Back to requests', { href: '/requests' }) });
+    const empty = () => emptyState({ icon: 'clipboard', boxed: true, title: 'No one takes requests here yet', desc: isAdmin() ? 'Space managers add request types in their space’s Settings, under Requests.' : NO_DESK(), actions: isAdmin() ? btn('Spaces', { v: 'primary', href: '/spaces' }) : btn('New chat', { v: 'primary', act: 'chat-new' }) });
     const body = gate({
       loading: () => skelRows(6), empty,
       ok: () => {

@@ -455,7 +455,7 @@ def assistant_message(assistant: AssistantSettings) -> WorkspaceAssistantMessage
     if assistant.visitor:
         return WorkspaceAssistantMessage(
             name=assistant.name,
-            welcome_message=assistant.welcome_message,
+            welcome_message=assistant.welcome_message or None,
             starter_prompts=starters,
             modes=modes,
         )
@@ -468,7 +468,7 @@ def assistant_message(assistant: AssistantSettings) -> WorkspaceAssistantMessage
             file_work=assistant.file_work,
             charts=assistant.charts,
         ),
-        welcome_message=assistant.welcome_message,
+        welcome_message=assistant.welcome_message or None,
         starter_prompts=starters,
         modes=modes,
         etag=assistant.etag,

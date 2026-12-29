@@ -739,7 +739,8 @@ for the moment (HTTP 408, 409, 425, 429, 5xx, a refused or dropped
 connection, a timeout) is asked again up to five times with exponential
 backoff and jitter (1 s doubling to 30 s), waiting the provider's
 `Retry-After` instead when it gives one. A rejected key (401), spent credit
-or a usage limit (402; 403 or 429 naming a key limit, quota or credit), a
+or a usage limit (402; 403 or 429 naming a key limit, budget, quota or credit,
+or one of OpenAI's spend and usage limit codes), a
 wait longer than two minutes, or a provider still failing after the
 retries makes the provider **unavailable**: the call does not fail the
 document; the worker stops it untouched for its run to process again (see

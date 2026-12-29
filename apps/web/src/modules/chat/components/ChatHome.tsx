@@ -17,16 +17,16 @@ import { useSession } from "@/lib/session";
 import { useWorkspace } from "@/lib/workspace";
 import { templatesQuery, useComposerFiles } from "@/modules/artifacts";
 import { batchGetItems, itemName } from "@/modules/knowledge/api";
-import { GettingStarted } from "@/modules/onboarding/components/GettingStarted";
-import { useOnboarding, type StartSteps } from "@/modules/onboarding/model";
+import { useHasDocuments } from "@/modules/knowledge/browse/useCatalog";
 import { conversationTitle, usePinnedConversations, useRecentConversations, type Conversation } from "@/modules/projects";
 import { conversationTime } from "@/modules/projects/conversations";
+import { HomeSamples, SamplesEntry, takeHandoff, useHandoff, useOwnWork } from "@/modules/samples";
 
 import type { ConversationScope } from "../api";
-import { modeKeyOf, modeHref, setNewChatStart, templateRequest } from "../newChat";
+import { setDraft } from "../drafts";
+import { isNewMember, modeKeyOf, modeHref, ownStarters, setNewChatStart, templateRequest } from "../newChat";
 import { useAssistant } from "../queries";
 import { useStartConversation } from "../useStartConversation";
-import { setDraft } from "./Composer";
 import { ExampleQuestions } from "./ExampleQuestions";
 import { ModeStarts } from "./ModeStarts";
 import { focusComposer, NewChatBox, useChatMode } from "./NewChatBox";
@@ -35,17 +35,20 @@ import { focusComposer, NewChatBox, useChatMode } from "./NewChatBox";
 const PAYLOAD_KEYS = ["q", "send", "scope", "space", "doc", "project", "template"];
 
 /**
- * New chat (`/chat`, preview `P.chats`): the heading (the assistant's welcome line; a new member's name), one lead line
- * (the chosen mode's description; a new member in the default mode: what the workspace is for), the mode tabs and the
- * composer, then what fits the mode under it: a mode with templates shows them as quick starts; the others show example
- * questions (`ExampleQuestions`: text that came with the assistant, no document is read), Getting started for new
- * members (modules/onboarding), and — when some exist — the conversations whose answers rely on documents that changed
- * since. All your conversations are the sidebar's Recent list. The heading, the modes and the questions are final at
- * the first paint when the assistant was kept with the workspace context (only a context kept before it held the
- * assistant holds them, then fades them in). What lands under them only ever appends below and fades in
- * (`UnderExamples`). Until a new member's steps have loaded the canvas is busy (the product tour waits for it). A
- * visitor gets the same heading, modes, composer (sending asks them to sign in) and what waits under it; nothing of
- * their own.
+ * New chat (`/chat`, preview `P.chats`): the heading (the assistant's welcome line, else the interface's own; a new member's
+ * name), one lead line (the chosen mode's description; a new member in the default mode: what can be done here), the mode
+ * tabs and the composer. What waits under it follows what the person has here (`useOwnWork`):
+ *
+ * - nothing of their own, a visitor included: the samples (`HomeSamples`), the mode's quick starts after them. Example
+ *   questions show only when the workspace wrote its own and has documents to ask about.
+ * - their own work: the mode's quick starts, or example questions (the samples instead while the workspace has no document
+ *   to answer them from) and — when some exist — the conversations whose answers
+ *   rely on documents that changed since; the samples are one quiet line at the end.
+ *
+ * All your conversations are the sidebar's Recent list. The heading, the modes and the questions are final at the first
+ * paint when the assistant was kept with the workspace context; what lands under them only ever appends below and fades in.
+ * A file chosen on the way here (a sample's "Use my file", an empty screen) waits in the samples' store and is attached once
+ * New chat is the member's.
  *
  * The address: `mode` is the assistant mode's key (absent: the default) and stays, so a mode can be linked, reloaded and
  * left with Back. Everything else is taken once, then removed: `q` is the composer's text (`send=1` sends it at once),
@@ -59,7 +62,6 @@ export function ChatHome() {
   const { id: ws, hasModule, workspace, member, visitor } = useWorkspace();
   const session = useSession();
   const assistant = useAssistant();
-  const onboarding = useOnboarding();
   const router = useRouter();
   const client = useQueryClient();
   const params = useSearchParams();
@@ -133,15 +135,36 @@ export function ChatHome() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `params` is read as of `search`
   }, [search, router, client, ws, hasModule, start, files, visitor]);
 
+  /* A file of their own, chosen before New chat (or signing in) let it be attached. */
+  const handoff = useHandoff();
+  const canAttach = !visitor && !!member?.personalCollection;
+  const { addFiles } = files;
+  useEffect(() => {
+    if (!handoff || !canAttach) return;
+    const taken = takeHandoff();
+    if (!taken) return;
+    if (taken.text) setDraft("new", taken.text);
+    addFiles(taken.files);
+    focusComposer();
+  }, [handoff, canAttach, addFiles]);
+
   const name = session?.user.displayName || member?.displayName || session?.user.email || "";
-  const loading = assistant.isPending || onboarding.pending;
-  const isNew = onboarding.isNew;
-  const fresh = isNew && (!mode || mode.key === modes[0]?.key);
+  const isNew = !visitor && isNewMember(member?.joinTime);
+  const isDefault = !mode || mode.key === modes[0]?.key;
+  const fresh = isNew && isDefault;
   /* Only a workspace context kept before it held the assistant leaves the welcome line and the lead to arrive (held,
      then faded in). */
   const welcomeIn = useAppear(assistant.isPending);
   const title = isNew ? t.home.welcome({ name }) : assistant.isPending ? "\u00a0" : assistant.data?.welcomeMessage || t.home.ask;
-  const lead = fresh ? t.home.lead({ name: workspace.displayName ?? "" }) : mode?.description || (modesPending ? "\u00a0" : "");
+  const lead = fresh ? t.home.lead : mode?.description || (modesPending ? "\u00a0" : "");
+  /* Not known yet: someone who joined long ago has work here; someone new waits a moment for the answer. */
+  const known = useOwnWork();
+  const own = known ?? (isNew ? null : true);
+  const starters = own === false && !mode?.templateKind && ownStarters(assistant.data?.starterPrompts, member?.roles).length > 0;
+  /* A mode without quick starts offers questions about the workspace's documents: with none to answer from, its samples. */
+  const documents = useHasDocuments({ enabled: starters || (own === true && !visitor && !!mode && !mode.templateKind) });
+  const nothingToAsk = own === true && !visitor && !mode?.templateKind && documents === false;
+  const loading = assistant.isPending || own === null;
   return (
     <div className="chat-canvas" aria-busy={loading}>
       {/* The welcome is this page's heading: the top row stays empty. */}
@@ -151,36 +174,22 @@ export function ChatHome() {
         <h1 className={clsx("chat-canvas__title", !isNew && welcomeIn)}>{title}</h1>
         {lead ? <p className={clsx("chat-canvas__lead", !fresh && welcomeIn)}>{lead}</p> : null}
         <NewChatBox autoFocus />
-        {mode?.templateKind ? (
-          /* A mode with templates: nothing competes with the box; its templates wait under it as quick starts. */
-          <ModeStarts kind={mode.templateKind} />
+        {own === null ? null : own ? (
+          <>
+            {mode?.templateKind ? <ModeStarts kind={mode.templateKind} /> : nothingToAsk ? <HomeSamples key={mode?.key} mode={isDefault ? null : (mode?.key ?? null)} /> : <ExampleQuestions mode={mode} />}
+            {mode?.templateKind || visitor ? null : <ToReview settled={!loading} />}
+            {nothingToAsk ? null : <SamplesEntry />}
+          </>
         ) : (
           <>
-            <ExampleQuestions mode={mode} />
-            {visitor ? null : <UnderExamples settled={!loading} starting={onboarding.starting} steps={onboarding.steps} onHide={onboarding.setHidden} />}
+            {starters && documents ? <ExampleQuestions mode={mode} /> : null}
+            {/* Another mode's samples are its own; the row of a mode without any is only its quick starts. */}
+            <HomeSamples key={mode?.key} mode={isDefault ? null : (mode?.key ?? null)} />
+            {mode?.templateKind ? <ModeStarts kind={mode.templateKind} /> : null}
           </>
         )}
       </div>
     </div>
-  );
-}
-
-/**
- * What lands under Ask's example questions after the first paint, in a fixed order — Getting started (a new member who
- * hasn't hidden it), the conversations to review — each shown only once everything above it has settled (`settled`: the
- * assistant and Getting started's steps), so an arrival only ever appends below and nothing already painted moves. What
- * arrives fades in (`useAppear`).
- */
-function UnderExamples({ settled, starting, steps, onHide }: { settled: boolean; starting: boolean; steps: StartSteps; onHide: (hidden: boolean) => void }) {
-  const review = useToReview();
-  const startIn = useAppear(!settled);
-  const reviewIn = useAppear(!settled || review.pending);
-  if (!settled) return null;
-  return (
-    <>
-      {starting ? <GettingStarted className={startIn} steps={steps} onHide={onHide} /> : null}
-      {review.stale.length ? <ToReview className={reviewIn} stale={review.stale} /> : null}
-    </>
   );
 }
 
@@ -195,11 +204,15 @@ function useToReview(): { stale: Conversation[]; pending: boolean } {
   return { stale, pending: pinned.isPending || recent.isPending };
 }
 
-/** The conversations to review, the newest three. */
-function ToReview({ stale, className }: { stale: Conversation[]; className?: string }) {
+/** The conversations to review, the newest three: shown once everything above has settled, so an arrival only ever appends
+ *  below and nothing already painted moves. */
+function ToReview({ settled }: { settled: boolean }) {
   const t = useMessages(chatText);
+  const { stale, pending } = useToReview();
+  const appear = useAppear(!settled || pending);
+  if (!settled || !stale.length) return null;
   return (
-    <section className={clsx("chat-review", className)} aria-labelledby="chat-review-h">
+    <section className={clsx("chat-review", appear)} aria-labelledby="chat-review-h">
       <h2 className="chat-review__title" id="chat-review-h">
         <RotateCcw className="i i-sm" aria-hidden />
         <span>{t.home.toReview(stale.length)}</span>

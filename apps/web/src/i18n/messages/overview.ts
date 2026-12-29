@@ -11,26 +11,22 @@ const vi = {
   nothingNeedsYou: "Hiện không có việc nào cần bạn",
   loadFailed: "Không tải được tổng quan",
   addPeople: "Thêm người",
-  sections: {
-    attention: "Cần chú ý",
-    health: "Tình trạng tài liệu",
-    thisWeek: "Tuần này",
-  },
+  sections: { attention: "Cần chú ý" },
+  questionsByDay: "Câu hỏi theo ngày",
+  last30: "30 ngày qua",
+  questionsLabel: "Câu hỏi",
+  noQuestions: "Chưa có câu hỏi nào",
 
-  /** This week's cards. */
+  /** The week's figures. */
   kpi: {
-    vsLastWeek: "so với tuần trước",
-    requestsOnTime: "Yêu cầu đúng hạn",
-    onTime: ({ onTime, done, open }: { onTime: number; done: number; open: number }) =>
-      `${fmtNum(onTime)}/${fmtNum(done)} xử lý đúng hạn · ${fmtNum(open)} đang mở`,
-    noneResolved: (open: number) => `Chưa xử lý yêu cầu nào · ${fmtNum(open)} đang mở`,
-    sourcesHealthy: "Nguồn dữ liệu hoạt động tốt",
-    sourcesNeedAttention: (n: number) => `${plural(n, "source")} cần chú ý`,
-    allSyncing: "Tất cả đang đồng bộ",
     questions: "Câu hỏi tuần này",
+    lastWeek: (n: string) => `Tuần trước: ${n}`,
     activeMembers: "Thành viên hoạt động",
+    thisWeek: "trong 7 ngày qua",
     searchable: "Tài liệu tra cứu được",
     searchableMeta: ({ ready, published }: { ready: number; published: number }) => `${fmtNum(ready)}/${fmtNum(published)} tài liệu đã công bố`,
+    aiLimit: "Hạn mức AI đã dùng",
+    thisMonth: "tháng này",
   },
 
   /** Needs attention rows. */
@@ -45,27 +41,21 @@ const vi = {
     slaDesc: ({ requests, more }: { requests: string; more: number }) =>
       `${requests}${more ? ` · thêm ${more} yêu cầu đến hạn trong một ngày` : ""}`,
     request: "Yêu cầu",
-    openQueue: "Mở hàng đợi",
     app: "Ứng dụng",
     aSource: "Một nguồn dữ liệu",
     syncFailed: (name: string) => `${name} không đồng bộ được`,
     lastSyncFailed: "Lần đồng bộ gần nhất bị lỗi.",
-    openSource: "Mở bản gốc",
     stoppedSyncing: (names: string) => `${names} đã ngừng đồng bộ`,
     /** An expired account, and the collections its sources no longer update (`count` of them). */
     accessExpired: ({ app, collections, count }: { app: string; collections: string; count: number }) =>
       `Quyền truy cập ${app} đã hết hạn${count ? ` · ${collections} không còn được cập nhật` : ""}`,
-    reconnect: "Kết nối lại",
     sourcesStopped: (n: number) => `${plural(n, "source")} đã ngừng đồng bộ`,
     adminCanReconnect: "Quản trị viên nguồn dữ liệu có thể kết nối lại.",
-    openAccessRequests: "Mở các yêu cầu truy cập",
     askedFor: ({ who, role }: { who: string; role: string }) => `${who} đã yêu cầu quyền ${role}`,
     peopleWaiting: (n: number) => `${plural(n, "person")} đang chờ quyền truy cập`,
     requestsWaiting: (n: number) => `${plural(n, "access request")} đang chờ`,
     toCollections: (names: string) => `Đến ${names}`,
     allClear: "Mọi thứ đang hoạt động",
-    allClearRequests: "Hàng đợi đúng hạn, nguồn đang đồng bộ và không ai đang chờ quyền truy cập.",
-    allClearSources: "Nguồn dữ liệu đang đồng bộ và không ai đang chờ quyền truy cập.",
   },
 
   /** Knowledge health metrics and their tooltips. */
@@ -122,7 +112,6 @@ const vi = {
       /** The Needs attention row while concepts lack a definition. */
       bare: (n: number) => `${plural(n, "concept")} chưa có định nghĩa`,
       bareDesc: "Trợ lý phân biệt các khái niệm theo ý nghĩa của chúng. Hãy định nghĩa từng khái niệm, rồi công bố trục phân loại của nó.",
-      bareCta: "Thêm định nghĩa",
     },
     sources: {
       title: "Thêm nguồn dữ liệu",
@@ -141,24 +130,21 @@ export const overviewText = defineMessages(vi, {
   nothingNeedsYou: "Nothing needs you right now",
   loadFailed: "Couldn’t load the overview",
   addPeople: "Add people",
-  sections: {
-    attention: "Needs attention",
-    health: "Knowledge health",
-    thisWeek: "This week",
-  },
+  sections: { attention: "Needs attention" },
+  questionsByDay: "Questions by day",
+  last30: "Last 30 days",
+  questionsLabel: "Questions",
+  noQuestions: "No questions yet",
 
   kpi: {
-    vsLastWeek: "vs last week",
-    requestsOnTime: "Requests on time",
-    onTime: ({ onTime, done, open }) => `${fmtNum(onTime)} of ${fmtNum(done)} resolved by the due date · ${fmtNum(open)} open`,
-    noneResolved: (open) => `No requests resolved yet · ${fmtNum(open)} open`,
-    sourcesHealthy: "Sources healthy",
-    sourcesNeedAttention: (n) => `${plural(n, "source")} ${n === 1 ? "needs" : "need"} attention`,
-    allSyncing: "All syncing",
     questions: "Questions this week",
+    lastWeek: (n) => `${n} last week`,
     activeMembers: "Active members",
+    thisWeek: "in the last 7 days",
     searchable: "Documents searchable",
-    searchableMeta: ({ ready, published }) => `${fmtNum(ready)} of ${fmtNum(published)} published documents`,
+    searchableMeta: ({ ready, published }) => `${fmtNum(ready)} of ${fmtNum(published)} published`,
+    aiLimit: "AI limit used",
+    thisMonth: "this month",
   },
 
   attention: {
@@ -168,26 +154,20 @@ export const overviewText = defineMessages(vi, {
     dueSoon: (n) => `${plural(n, "office request")} due within a day`,
     slaDesc: ({ requests, more }) => `${requests}${more ? ` · ${more} more due within a day` : ""}`,
     request: "Request",
-    openQueue: "Open queue",
     app: "App",
     aSource: "A source",
     syncFailed: (name) => `${name} couldn’t sync`,
     lastSyncFailed: "The last sync failed.",
-    openSource: "Open the source",
     stoppedSyncing: (names) => `${names} stopped syncing`,
     accessExpired: ({ app, collections, count }) =>
       `${app} access expired${count ? ` · ${collections} ${count === 1 ? "isn’t" : "aren’t"} getting updates` : ""}`,
-    reconnect: "Reconnect",
     sourcesStopped: (n) => `${plural(n, "source")} stopped syncing`,
     adminCanReconnect: "A source administrator can reconnect them.",
-    openAccessRequests: "Open access requests",
     askedFor: ({ who, role }) => `${who} asked for ${role} access`,
     peopleWaiting: (n) => `${plural(n, "person")} waiting for access`,
     requestsWaiting: (n) => `${plural(n, "access request")} waiting`,
     toCollections: (names) => `To ${names}`,
     allClear: "Everything is running",
-    allClearRequests: "Queues are on time, sources are syncing and no one is waiting for access.",
-    allClearSources: "Sources are syncing and no one is waiting for access.",
   },
 
   health: {
@@ -237,7 +217,6 @@ export const overviewText = defineMessages(vi, {
       cta: "Open Classification",
       bare: (n) => `${plural(n, "concept")} without a definition`,
       bareDesc: "The assistant tells concepts apart by what they mean. Define each one, then publish its scheme.",
-      bareCta: "Add definitions",
     },
     sources: {
       title: "Add sources",

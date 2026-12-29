@@ -41,6 +41,7 @@ import { copyRich, copyText, downloadPdf, downloadWord } from "../download";
 import { useLiveTurn, type SentFile } from "../runtime";
 import { liveAnswer, type AnswerView } from "../thread";
 import type { AnswerMarker, AnswerSource, FoundSource } from "../turn";
+import { aiLimitText } from "../quota";
 import { AnswerMarkdown } from "./AnswerMarkdown";
 import { AnswerFlow } from "./AnswerFlow";
 
@@ -352,7 +353,7 @@ const Answer = memo(function Answer(props: AnswerProps) {
           <Callout
             tone="danger"
             title={fileWork ? t.message.fileStopped : t.message.answerStopped}
-            description={answer.refused && answer.error ? answer.error : fileWork ? t.message.fileStoppedHint : t.message.answerStoppedHint}
+            description={answer.refused && answer.error ? answer.error : (aiLimitText(answer.cause) ?? (fileWork ? t.message.fileStoppedHint : t.message.answerStoppedHint))}
             actions={
               <Button size="sm" variant="secondary" isDisabled={busy} onPress={() => onRetry(answer, "again")}>
                 <RotateCcw className="i" aria-hidden />

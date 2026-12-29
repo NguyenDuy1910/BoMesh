@@ -13,7 +13,7 @@ import { templateIcon, templateTone, toneClass } from "@/modules/templates";
 
 import { exampleQuestions, type AssistantMode } from "../newChat";
 import { useAssistant } from "../queries";
-import { setDraft } from "./Composer";
+import { setDraft } from "../drafts";
 import { focusComposer } from "./NewChatBox";
 
 const PLACEHOLDERS = 6;

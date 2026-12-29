@@ -5,7 +5,8 @@ import { Link, Plus, UserPlus } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { Page, PageHeader, toast } from "@/components/ui";
+import { AdminHeader } from "@/components/admin";
+import { Page, toast } from "@/components/ui";
 import { peopleText } from "@/i18n/messages/people";
 import { resourceId } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
@@ -104,8 +105,8 @@ export function PeoplePage() {
     ) : null;
 
   return (
-    <Page width="wide">
-      <PageHeader title={sectionTitle(peopleSections, tab, m)} actions={actions} />
+    <Page width="admin">
+      <AdminHeader title={sectionTitle(peopleSections, tab, m)} actions={actions} />
       {tab === "members" ? (
         <MembersTab query={dir} filters={filters} onFiltersChange={setFilters} fresh={freshMembers} canAdd={can("members.create")} onOpen={(p) => go({ open: p.id })} />
       ) : tab === "groups" ? (

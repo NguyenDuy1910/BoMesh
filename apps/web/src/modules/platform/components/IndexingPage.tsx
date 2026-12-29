@@ -4,6 +4,7 @@ import { Button, Checkbox, Description, FieldError, Input, Label, ListBox, Selec
 import { AlertCircle, CheckCircle2, Database, FileText, List as ListIcon, Pause, Play, RotateCw } from "lucide-react";
 import { useState } from "react";
 
+import { AdminHeader } from "@/components/admin";
 import {
   Callout,
   ClearFilters,
@@ -18,9 +19,7 @@ import {
   ListItem,
   NoMatches,
   Page,
-  PageHeader,
   Pager,
-  PreviewChip,
   SaveBar,
   SearchInput,
   Section,
@@ -734,8 +733,8 @@ export function IndexingPage() {
 
   const open = url.get("open");
   return (
-    <Page width="wide">
-      <PageHeader title={sectionTitle(indexingSections, tab, m)} chips={<PreviewChip tooltip={p.shared.previewTip} />} meta={tab === "workspaces" ? summary() : undefined} />
+    <Page width="admin">
+      <AdminHeader title={sectionTitle(indexingSections, tab, m)} meta={tab === "workspaces" ? summary() : undefined} />
       <div className="pix">{body()}</div>
       {open && rows ? <WorkspaceIndexDrawer workspace={byId.get(open)} row={rows.find((r) => r.workspaceId === open)} url={url} /> : null}
       {job && !jobTask.isPending ? <JobDrawer task={jobTask.data} workspace={byId.get(workspaceIdOf(job))} url={url} /> : null}

@@ -134,8 +134,9 @@ const vi = {
   create: {
     emptyTitle: "Chưa có ai nhận yêu cầu tại đây",
     emptyAdminDesc: "Người quản lý cộng đồng thêm loại yêu cầu trong Cài đặt của cộng đồng, mục Yêu cầu.",
-    emptyDesc: "Khi văn phòng hoặc nhóm bắt đầu nhận yêu cầu, bạn sẽ thấy họ tại đây.",
-    back: "Quay lại yêu cầu",
+    emptyDesc: "Yêu cầu được gửi đến phòng ban phụ trách, ví dụ xin bảng điểm hoặc nghỉ học. Ở đây chưa có phòng ban nào nhận; bạn có thể hỏi cách làm trong Trò chuyện mới.",
+    newChat: "Trò chuyện mới",
+    openSpaces: "Mở cộng đồng",
     allTypes: "Tất cả loại yêu cầu",
     search: "Tìm kiếm yêu cầu và văn phòng",
     /** `NoMatches` noun, as shown. */
@@ -394,8 +395,9 @@ export const requestsText = defineMessages(vi, {
   create: {
     emptyTitle: "No one takes requests here yet",
     emptyAdminDesc: "Space managers add request types in their space’s Settings, under Requests.",
-    emptyDesc: "When an office or team starts taking requests, you’ll find them here.",
-    back: "Back to requests",
+    emptyDesc: "Requests go to the office that handles them, such as a transcript or a leave of absence. No office takes them here yet; ask in New chat how to do it.",
+    newChat: "New chat",
+    openSpaces: "Open spaces",
     allTypes: "All request types",
     search: "Search requests and offices",
     noMatches: "request types",

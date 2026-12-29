@@ -594,15 +594,17 @@ async def add_revision(
     restored_from: int | None = None,
     reuses: ItemRevision | None = None,
     outline: Mapping[str, Any] | None = None,
+    external_version: str | None = None,
 ) -> ItemRevision:
     """Append a revision and make it current; the artifact becomes ACTIVE.
 
     ``file_name`` defaults to the current revision's (:func:`stored_file_name`);
     ``reuses`` is the revision whose bytes (``content_id``) and derived exports
     a revert shows again; ``outline`` is what lists say about new text
-    (:func:`~bomesh.services.artifacts.outline.work_outline`). Content of
-    another file class than the artifact's is INVALID_ARGUMENT (reason
-    ``ITEM_TYPE_MISMATCH``); nothing is written then.
+    (:func:`~bomesh.services.artifacts.outline.work_outline`);
+    ``external_version`` the sample it was copied from. Content of another file
+    class than the artifact's is INVALID_ARGUMENT (reason ``ITEM_TYPE_MISMATCH``);
+    nothing is written then.
     """
     try:
         revision = await ItemService(session).append_revision(
@@ -616,6 +618,7 @@ async def add_revision(
             summary=summary,
             author=author,
             reuses=reuses,
+            external_version=external_version,
         )
     except ItemTypeMismatchError as exc:
         raise InvalidArgument(

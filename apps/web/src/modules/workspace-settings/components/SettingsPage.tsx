@@ -6,7 +6,8 @@ import { Archive, Building2, Copy, Globe, GraduationCap, Lock, Settings, type Lu
 import { useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
-import { Callout, ChoiceGroup, Disclosure, ErrorState, FormSection, IconButton, Page, PageHeader, SaveBar, SwitchRow, Tip, confirm, dismissConfirm, toast } from "@/components/ui";
+import { AdminHeader } from "@/components/admin";
+import { Callout, ChoiceGroup, Disclosure, ErrorState, FormSection, IconButton, Page, SaveBar, SwitchRow, Tip, confirm, dismissConfirm, toast } from "@/components/ui";
 import { LOCALES } from "@/i18n/messages";
 import { workspaceSettingsText } from "@/i18n/messages/workspace-settings";
 import { errorMessage } from "@/lib/api/client";
@@ -73,8 +74,8 @@ export function SettingsPage() {
   const tab = useSection(settingsSections, "general");
   const m = useMessages();
   return (
-    <Page width="narrow">
-      <PageHeader title={sectionTitle(settingsSections, tab, m)} />
+    <Page width="admin">
+      <AdminHeader title={sectionTitle(settingsSections, tab, m)} />
       {tab === "setup" ? <SetupTab /> : <GeneralTab key={workspace.etag} advancedOpen={legacyDanger} />}
     </Page>
   );

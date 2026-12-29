@@ -24,6 +24,7 @@ const DATE_SHAPES = {
   dateYear: { month: "short", day: "numeric", year: "numeric" },
   dateTime: { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" },
   time: { hour: "numeric", minute: "2-digit" },
+  dayMonth: { day: "numeric", month: "numeric" },
 } satisfies Record<string, Intl.DateTimeFormatOptions>;
 
 /**
@@ -48,6 +49,19 @@ function toMs(value: DateInput): number | null {
 /** Locale-grouped number: `1.234`. */
 export function fmtNum(n: number | null | undefined): string {
   return Number(n ?? 0).toLocaleString(locale());
+}
+
+/** A large count people compare rather than read: `26,4 triệu` / `26.4M`; whole below ten thousand. */
+export function fmtCompact(n: number | null | undefined): string {
+  const value = Number(n ?? 0);
+  if (Math.abs(value) < 10_000) return fmtNum(value);
+  const compactDisplay = activeLang() === "vi" ? "long" : "short";
+  return kept("compact", (l) => new Intl.NumberFormat(l, { notation: "compact", compactDisplay, maximumFractionDigits: 1 })).format(value);
+}
+
+/** An amount an AI provider reports: `0,27 US$` / `$0.27`. */
+export function fmtUsd(n: number | null | undefined): string {
+  return kept("usd", (l) => new Intl.NumberFormat(l, { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 })).format(Number(n ?? 0));
 }
 
 /**
@@ -140,6 +154,13 @@ export function fmtTime(value: DateInput): string {
   const ts = toMs(value);
   if (ts === null) return "—";
   return dateFormat("time").format(ts);
+}
+
+/** A day of the year inside a sentence: `1/1` / `Jan 1`. */
+export function fmtDayMonth(value: DateInput): string {
+  const ts = toMs(value);
+  if (ts === null) return "—";
+  return dateFormat(activeLang() === "vi" ? "dayMonth" : "date").format(ts);
 }
 
 /** Duration from milliseconds: `42 giây` / `42 s`, `3 phút 12 giây` / `3 min 12 s`, `2 giờ 5 phút` / `2 h 5 min`. */

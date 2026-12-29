@@ -23,7 +23,8 @@ import { dismissTurn, sendTurn, sentFiles, stopTurn, useLiveShape, useStreamingC
 import { buildThread, RETRY_MODIFIER, type AnswerView, type ThreadRow } from "../thread";
 import type { AnswerMarker, FoundSource } from "../turn";
 import { useStartConversation } from "../useStartConversation";
-import { Composer, setDraft } from "./Composer";
+import { setDraft } from "../drafts";
+import { Composer } from "./Composer";
 import { focusComposer } from "./NewChatBox";
 import { quotePassage } from "./quotePassage";
 import { ThreadAnswer, UserMessage, type RetryMode } from "./ThreadMessages";

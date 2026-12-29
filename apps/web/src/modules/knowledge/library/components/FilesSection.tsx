@@ -5,7 +5,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Lock, Play, Share, Upload } from "lucide-react";
 import { useState } from "react";
 
-import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { IconButton } from "@/components/ui/IconButton";
 import { NoMatches } from "@/components/ui/NoMatches";
@@ -14,12 +13,14 @@ import { SearchInput } from "@/components/ui/SearchInput";
 import { SkeletonRows } from "@/components/ui/SkeletonRows";
 import { toast } from "@/components/ui/Toast";
 import { libraryText } from "@/i18n/messages/library";
+import { samplesText } from "@/i18n/messages/samples";
 import { SEARCH_PAUSE_MS, useDebounced } from "@/lib/debounce";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { useRequireMember } from "@/modules/auth/gate";
 import { createIngestionRun } from "@/modules/curation/api";
 import { nameSearch } from "@/modules/curation/docFilter";
+import { SampleEmpty } from "@/modules/samples";
 
 import { itemName } from "../../api";
 import { openContribute } from "../../components/contribute-store";
@@ -43,6 +44,7 @@ const PROCESSABLE: Readonly<Record<string, true>> = { PENDING: true, FAILED: tru
 export function FilesSection() {
   const { id: ws, can, visitor } = useWorkspace();
   const t = useMessages(libraryText);
+  const first = useMessages(samplesText).empty.files;
   const requireMember = useRequireMember();
   const qc = useQueryClient();
   const [q, setQ] = useState("");
@@ -75,12 +77,12 @@ export function FilesSection() {
   }
 
   const upload = (size?: "sm") => (
-    <Button variant="primary" size={size} onPress={() => requireMember(null, () => openContribute({ mode: "private" }))}>
+    <Button variant={size ? "primary" : "secondary"} size={size} onPress={() => requireMember(null, () => openContribute({ mode: "private" }))}>
       <Upload className="i" aria-hidden />
       {t.files.upload}
     </Button>
   );
-  const empty = <EmptyState icon={Upload} title={t.files.emptyTitle} description={t.files.empty} actions={upload()} boxed />;
+  const empty = <SampleEmpty icon={Upload} title={first.title} description={first.desc} kinds={["ANSWER", "QUIZ"]} action={upload()} />;
 
   if (visitor) return empty;
   if (files.data === undefined) return files.isError ? <ErrorState error={files.error} onRetry={() => void files.refetch()} /> : <SkeletonRows rows={4} />;

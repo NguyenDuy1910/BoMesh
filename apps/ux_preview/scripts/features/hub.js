@@ -29,11 +29,12 @@
 
   /** Empty Browse (nothing readable yet, or the forced Empty state). */
   function emptyKnowledge() {
-    const up = X.res.uploadBtn('primary');
-    return emptyState({
-      icon: 'book', title: 'No knowledge yet', boxed: true,
-      desc: up ? 'Documents appear here once they’re approved and processed. Contribute a file for review, or connect a source.' : 'Nothing has been shared with you yet.',
-      actions: up + (can('knowledge.manage') ? btn('Create collection', { icon: 'plus', act: 'kb-create' }) : ''),
+    const send = X.res.uploadBtn('secondary');
+    return X.samples.empty({
+      icon: 'book', title: inLang('No documents here yet', 'Chưa có tài liệu nào ở đây'),
+      desc: inLang('Documents your organisation publishes are listed here, to search, read and ask about. Until then, see an answer with its source, or use your own file.', 'Tài liệu tổ chức công bố sẽ nằm ở đây để tìm, đọc và hỏi. Trong lúc chờ, bạn xem một câu trả lời có nguồn hoặc dùng tệp của mình.'),
+      ids: ['academic-warning', 'graduation-conditions'],
+      action: X.samples.ownFile(inLang('Use my file', 'Dùng tệp của tôi')) + send + (can('knowledge.manage') ? btn('Create collection', { icon: 'plus', act: 'kb-create' }) : ''),
     });
   }
 

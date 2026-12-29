@@ -58,10 +58,14 @@ from bomesh.agent.protocol import (
     SummaryText,
     Tool,
 )
+from bomesh.provider_gate import raise_event_refusal
+from bomesh.services.ai_usage.metering import record_usage
 
 _RESPONSE_STATUSES = frozenset(
     {"queued", "in_progress", "completed", "incomplete", "failed", "cancelled"}
 )
+#: Native events that end a response and carry its usage.
+_TERMINAL_KINDS = frozenset({"response.completed", "response.incomplete", "response.failed"})
 
 
 class ResponsesStream:
@@ -81,7 +85,14 @@ class ResponsesStream:
     async def stream(
         self, prompt: Prompt
     ) -> AsyncIterator[ResponseStreamEvent]:
-        """Yield one canonical event per native event, without buffering."""
+        """Yield one canonical event per native event, without buffering.
+
+        The usage a terminal event reports is counted before it is passed on
+        (a stream cut before one counts nothing), and an error event saying
+        the provider's own limit or key refuses the call is raised as
+        :class:`~bomesh.provider_gate.ProviderUnavailableError`, as it is when
+        the request itself is refused.
+        """
 
         request = render_request(prompt)
         stream = await self._transport.stream_response(
@@ -90,6 +101,14 @@ class ResponsesStream:
             **request,
         )
         async for native in stream:
+            kind = getattr(native, "type", None)
+            if kind in _TERMINAL_KINDS:
+                response = native.response
+                record_usage(self.provider, response.usage, model=response.model or prompt.model)
+                if response.error is not None:
+                    raise_event_refusal(self.provider, response.error.code, response.error.message)
+            elif kind == "error":
+                raise_event_refusal(self.provider, native.code, native.message)
             for event in _project(native, prompt):
                 yield event
 

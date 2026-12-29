@@ -56,6 +56,7 @@ from bomesh.db.models.knowledge import (
     ItemUpload,
 )
 from bomesh.db.models.operations import (
+    AiUsageDay,
     Operation,
     PlatformHealthCheck,
     RequestIdempotency,
@@ -99,6 +100,7 @@ triggers.install(Base.metadata)
 lifecycle.install()
 
 __all__ = [
+    "AiUsageDay",
     "AccessSession",
     "Artifact",
     "ArtifactSourceItem",

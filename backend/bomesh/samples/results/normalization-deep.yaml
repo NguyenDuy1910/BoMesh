@@ -1,0 +1,89 @@
+kind: QUIZ
+order: 6
+featured: false
+mode: practice
+template: deep
+difficulty: HARD
+displayName: "Đào sâu: Chuẩn hóa cơ sở dữ liệu"
+description: "Mười câu khó: tìm khóa, xác định dạng chuẩn, kiểm tra phân rã."
+prompt: "Tạo 10 câu khó từ tài liệu này về chuẩn hóa cơ sở dữ liệu: tìm khóa, xác định dạng chuẩn và kiểm tra phân rã, có giải thích."
+source: chuan-hoa-co-so-du-lieu
+questions:
+  - topic: "Phụ thuộc hàm và khóa"
+    question: "Cho R(A, B, C, D) với F = {A → B, C → D}. Tập nào là khóa của R?"
+    options: ["{A, C}", "{A, B}", "{A, D}", "{B, D}"]
+    explanation: "A và C không xuất hiện ở vế phải nào nên phải nằm trong mọi khóa, và bao đóng của {A, C} đã đủ bốn thuộc tính. Chọn {A, D} thì bao đóng chỉ có A, B, D, vẫn thiếu C."
+    quote: "thuộc tính không xuất hiện ở vế phải của phụ thuộc hàm nào thì phải nằm trong mọi khóa."
+  - topic: "Phụ thuộc hàm và khóa"
+    question: "Trong một bảng 50 dòng, các dòng cùng MaGV luôn cùng Phong. Kết luận nào đúng về MaGV → Phong?"
+    options:
+      - "Dữ liệu hiện có chưa bác bỏ nó, nhưng cũng chưa chứng minh nó"
+      - "Nó chắc chắn đúng, vì cả 50 dòng của bảng đều thỏa mãn"
+      - "Nó chắc chắn sai, vì bảng còn có thể nhận thêm dòng mới"
+      - "Nó là phụ thuộc hàm tầm thường, vì giá trị bị lặp lại"
+    explanation: "Phụ thuộc hàm là quy tắc nghiệp vụ, đúng với mọi dữ liệu có thể có, nên một bảng cụ thể chỉ bác bỏ được chứ không chứng minh được. Dù 50 dòng đều thỏa mãn, dòng thứ 51 vẫn có thể vi phạm nếu nghiệp vụ không có quy tắc đó."
+    quote: "Nhìn vào một bảng cụ thể, ta chỉ có thể bác bỏ một phụ thuộc hàm chứ không thể chứng minh nó."
+  - topic: "Phụ thuộc hàm và khóa"
+    question: "Cho F = {A → B, B → C, D → E}. Phụ thuộc hàm nào suy ra được từ F?"
+    options: ["A → C", "C → A", "A → E", "D → C"]
+    explanation: "Bao đóng của {A} là {A, B, C}, có chứa C, nên suy ra được A → C. Bao đóng này không có E, còn bao đóng của {C} chỉ gồm C và bao đóng của {D} chỉ gồm D, E."
+    quote: "X → Y suy ra được từ F khi và chỉ khi Y nằm trong X+."
+  - topic: "Phụ thuộc hàm và khóa"
+    question: "Trong DANGKY, {MaSV, MaHP} đã xác định mọi thuộc tính. Vậy {MaSV, MaHP, TenSV} là gì?"
+    options:
+      - "Siêu khóa nhưng không phải khóa"
+      - "Khóa vì xác định mọi thuộc tính"
+      - "Khóa thứ hai của quan hệ này"
+      - "Không phải siêu khóa lẫn khóa"
+    explanation: "Tập này xác định mọi thuộc tính nên là siêu khóa, nhưng bỏ TenSV đi vẫn còn là siêu khóa, tức chưa tối tiểu. Xác định được mọi thuộc tính mới chỉ là điều kiện của siêu khóa, chưa đủ để là khóa."
+    quote: "Khóa là siêu khóa tối tiểu: bỏ đi bất kỳ thuộc tính nào thì nó không còn là siêu khóa."
+  - topic: "Xác định dạng chuẩn"
+    question: "NHANVIEN(MaNV, TenNV, MaPhong, TenPhong) có mọi ô nguyên tố, MaNV → TenNV, MaPhong và MaPhong → TenPhong. Dạng chuẩn cao nhất của quan hệ là gì?"
+    options: ["2NF", "1NF", "3NF", "BCNF"]
+    explanation: "Khóa duy nhất MaNV chỉ có một thuộc tính nên quan hệ đương nhiên đạt 2NF. TenPhong phụ thuộc bắc cầu vào MaNV qua MaPhong, nên quan hệ không đạt 3NF."
+    quote: "quan hệ ở 1NF mà mọi khóa chỉ có một thuộc tính thì đương nhiên ở 2NF"
+  - topic: "Xác định dạng chuẩn"
+    question: "S(A, B, C) với F = {AB → C, C → B} đạt 3NF nhưng không đạt BCNF. Lý do là gì?"
+    options:
+      - "C không là siêu khóa, còn B là thuộc tính khóa"
+      - "C là siêu khóa, còn B không là thuộc tính khóa"
+      - "A phụ thuộc bắc cầu vào khóa AB thông qua C"
+      - "C phụ thuộc một phần vào khóa AB của quan hệ"
+    explanation: "Các khóa là AB và AC, nên B là thuộc tính khóa và C → B được 3NF chấp nhận. BCNF bỏ ngoại lệ này: vế trái C phải là siêu khóa, nhưng bao đóng của {C} chỉ gồm B và C."
+    quote: "với mọi phụ thuộc hàm không tầm thường X → A, hoặc X là siêu khóa, hoặc A là thuộc tính khóa."
+  - topic: "Xác định dạng chuẩn"
+    question: "DONHANG(MaDon, MaHang, TenHang, SoLuong) có khóa {MaDon, MaHang} và MaHang → TenHang. Vì sao quan hệ chưa đạt 2NF?"
+    options:
+      - "TenHang chỉ phụ thuộc vào một phần của khóa"
+      - "SoLuong chỉ phụ thuộc vào một phần của khóa"
+      - "MaHang không phải là một thuộc tính khóa"
+      - "Khóa của quan hệ có nhiều hơn một thuộc tính"
+    explanation: "Bỏ MaDon khỏi khóa, MaHang vẫn xác định TenHang, nên TenHang phụ thuộc một phần vào khóa. Khóa có hai thuộc tính không phải là lỗi; lỗi chỉ xuất hiện khi có thuộc tính không khóa phụ thuộc vào một phần của nó."
+    quote: "Một quan hệ ở dạng chuẩn 2 khi nó ở 1NF và mọi thuộc tính không khóa đều phụ thuộc đầy đủ vào mọi khóa."
+  - topic: "Phân rã quan hệ"
+    question: "SACH(MaSach, TenSach, MaNXB, TenNXB) có MaSach → TenSach, MaNXB và MaNXB → TenNXB; hai nhà xuất bản có thể trùng tên. Cách tách nào bảo toàn thông tin?"
+    options:
+      - "(MaSach, TenSach, MaNXB) và (MaNXB, TenNXB)"
+      - "(MaSach, TenSach, TenNXB) và (MaNXB, TenNXB)"
+      - "(MaSach, MaNXB) và (TenSach, MaNXB, TenNXB)"
+      - "(MaSach, TenSach) và (MaNXB, TenNXB)"
+    explanation: "Phần chung MaNXB xác định toàn bộ quan hệ (MaNXB, TenNXB), nên phân rã bảo toàn thông tin. Nếu phần chung là TenNXB thì hai nhà xuất bản trùng tên sẽ sinh ra dòng giả khi kết nối."
+    quote: "phân rã bảo toàn thông tin khi phần thuộc tính chung của R1 và R2 xác định toàn bộ R1 hoặc toàn bộ R2."
+  - topic: "Phân rã quan hệ"
+    question: "Tách U(A, B, C) với F = {B → C} thành (A, B) và (B, C). Phân rã này có tính chất gì?"
+    options:
+      - "Bảo toàn cả thông tin lẫn phụ thuộc hàm"
+      - "Bảo toàn thông tin, mất phụ thuộc hàm"
+      - "Mất thông tin, bảo toàn phụ thuộc hàm"
+      - "Mất cả thông tin lẫn phụ thuộc hàm"
+    explanation: "Phần chung B xác định C nên là khóa của (B, C), do đó thông tin được bảo toàn. Phụ thuộc hàm duy nhất B → C nằm trọn trong (B, C), nên kiểm tra được mà không cần kết nối."
+    quote: "Một phân rã bảo toàn phụ thuộc hàm khi mọi phụ thuộc hàm của F có thể kiểm tra được từ các phụ thuộc hàm trên từng quan hệ con, không cần kết nối."
+  - topic: "Phân rã quan hệ"
+    question: "Sau khi tách HUONGDAN thành (GiangVien, MonHoc) và (SinhVien, GiangVien), khó khăn nào xuất hiện khi ghi dữ liệu?"
+    options:
+      - "Phải kết nối hai quan hệ để kiểm tra một phụ thuộc hàm"
+      - "Phải ghi lặp lại môn học ở mỗi sinh viên của giảng viên"
+      - "Không khôi phục được dữ liệu ban đầu bằng phép kết nối"
+      - "Không còn biết được mỗi giảng viên đang dạy môn học nào"
+    explanation: "Quy tắc mỗi sinh viên học một môn với đúng một giảng viên không còn nằm trọn trong quan hệ nào, nên phải kết nối mới kiểm tra được. Dữ liệu vẫn khôi phục đúng, vì phần chung GiangVien xác định MonHoc."
+    quote: "Song phụ thuộc hàm SinhVien, MonHoc → GiangVien không còn nằm trong quan hệ nào, nên mỗi lần ghi dữ liệu phải kết nối hai quan hệ để kiểm tra."

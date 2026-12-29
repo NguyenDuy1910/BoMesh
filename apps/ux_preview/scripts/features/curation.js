@@ -219,7 +219,7 @@
     if (tab === 'sources') return X.src?.addBtn?.() || '';
     return '';
   }
-  const page = (head, body) => `<div class="page page--wide page--studio cur">${head}${body ?? skelRows(6)}</div>`;
+  const page = (head, body) => `<div class="page page--admin page--studio cur">${head}${body ?? skelRows(6)}</div>`;
   P.studio = ({ query }) => {
     const allowed = tabsAllowed();
     if (!allowed.length) return noAccessPage();
@@ -229,11 +229,11 @@
     if (tab === 'documents') {
       const c = counts(), view = viewOf(query, c);
       const body = view === 'review' ? reviewView(query, c) : view === 'processing' ? processingView(query, c) : documentsTab(query, c);
-      return page(pageHeader({ title, extra, actions: headerAction(tab, view) }), docTabs(view, c) + (view !== 'review' ? processStrip(view) : '') + body);
+      return page(X.adm.header({ title, extra, actions: headerAction(tab, view) }), docTabs(view, c) + (view !== 'review' ? processStrip(view) : '') + body);
     }
-    if (tab === 'taxonomy') return page(pageHeader({ title: 'Classification', actions: X.md?.headerActions?.(query) || '' }), X.md?.tab?.({ query }) || '');
+    if (tab === 'taxonomy') return page(X.adm.header({ title: 'Classification', actions: X.md?.headerActions?.(query) || '' }), X.md?.tab?.({ query }) || '');
     // The section's name is the title; the sidebar lists the sections under Knowledge Studio (X.studioNav).
-    return page(pageHeader({ title, extra, actions: headerAction(tab) }), tab === 'collections' ? X.kb?.tab?.({ query }) : X.src?.tab?.({ query }));
+    return page(X.adm.header({ title, extra, actions: headerAction(tab) }), tab === 'collections' ? X.kb?.tab?.({ query }) : X.src?.tab?.({ query }));
   };
   /** legacyOf without the empty values, or null. */
   function legacyAddress(query) {

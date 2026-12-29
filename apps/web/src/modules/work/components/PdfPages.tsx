@@ -21,17 +21,24 @@ export function PdfWait({ text }: { text: string }) {
   );
 }
 
-/**
- * A PDF the page holds, in the product's PDF viewer (page in view, zoom, download): a report's print view, a document
- * behind a shared link. The pages scroll with the page's own scroller (`#work-scroll`).
- */
-export function PdfPages({ blob, fileKey, name, label, preparing }: { blob: Blob; fileKey: string; name: string; label: string; preparing: string }) {
+/** An address for a file the page holds, for as long as it is shown. */
+export function useBlobUrl(blob: Blob | undefined): string | null {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
+    if (!blob) return;
     const next = URL.createObjectURL(blob);
     setUrl(next);
     return () => URL.revokeObjectURL(next);
   }, [blob]);
+  return url;
+}
+
+/**
+ * A PDF the page holds, in the product's PDF viewer (page in view, zoom, download): a report's print view, a document
+ * behind a shared link, a sample's report. The pages scroll with the page's own scroller (`#work-scroll`).
+ */
+export function PdfPages({ blob, fileKey, name, label, preparing }: { blob: Blob; fileKey: string; name: string; label: string; preparing: string }) {
+  const url = useBlobUrl(blob);
   const [scroller, setScroller] = useState<HTMLElement | null>(null);
   const scrollRef = useRef<HTMLElement | null>(null);
   useEffect(() => {

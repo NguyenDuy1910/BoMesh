@@ -439,7 +439,7 @@
   P.work = () => {
     const u = ui('workList'), vis = worksVisible();
     const search = vis.length || u.q ? searchField({ uiKey: 'workList', placeholder: 'Search work', cls: 'wl-search' }) : '';
-    const head = pageHeader({ title: 'Work', actions: search + btn('Create new', { v: 'primary', icon: 'plus', act: 'chat-new' }) });
+    const head = pageHeader({ title: 'Work', actions: search + btn('Create new', { v: vis.length && S.pageState !== 'empty' ? 'primary' : 'secondary', icon: 'plus', act: 'chat-new' }) });
     // worksVisible() is newest first, the order people come back to work in.
     const rows = vis.filter(w => matchesQ('workList', shownTitle(w)));
     const groups = list => {
@@ -463,7 +463,11 @@
       const alone = sets.length === 1 && !going.length;
       return `<div class="${cx('wl-sections', arrival())}">${going.length ? goOn(going, more) : ''}${sets.map(([id, title, cards, o]) => (alone ? workGrid(cards, { more }) : `<section class="section" aria-labelledby="wl-${id}-h"><div class="section__header"><h2 class="section__title" id="wl-${id}-h">${esc(title)}</h2></div>${workGrid(cards, { ...o, more })}</section>`)).join('')}${failed.length ? failedLine(failed) : ''}</div>`;
     };
-    const firstRun = () => `<p class="${cx('wl-first', arrival())}">Nothing here yet. What you make in New chat shows up here.</p>`;
+    const firstRun = () => `<div class="${arrival()}">${X.samples.empty({
+      icon: 'work', title: inLang('Your quizzes and reports are kept here', 'Đề luyện tập và báo cáo của bạn nằm ở đây'),
+      desc: inLang('Practice quizzes, mock exams and reports you make in New chat. Open them again to redo, edit or download.', 'Đề luyện tập, đề thi thử và báo cáo bạn tạo trong Trò chuyện mới. Mở lại bất cứ lúc nào để làm lại, chỉnh sửa hoặc tải xuống.'),
+      ids: ['normalization-quick', 'web-internship-report'], action: X.samples.ownFile(inLang('Make one from my file', 'Tạo từ tệp của tôi')),
+    })}</div>`;
     const body = gate({
       loading: () => gridSkeleton(),
       empty: firstRun,

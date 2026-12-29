@@ -64,7 +64,7 @@ D.templates = [
     options: { questions: '15', difficulty: 'balanced', minutes: '30' },
     examples: [
       { vi: 'Ôn thi cuối kỳ môn Cơ sở dữ liệu, chương 3 đến chương 5', en: 'Database end-of-term revision, chapters 3 to 5' },
-      { vi: 'Kiểm tra giữa kỳ môn Kinh tế vi mô theo giáo trình đã tải lên', en: 'Microeconomics mid-term from the uploaded textbook' },
+      { vi: 'Kiểm tra giữa kỳ môn Kinh tế vi mô về cung, cầu và độ co giãn', en: 'Microeconomics mid-term on supply, demand and elasticity' },
       { vi: 'Thi thử Giải tích 1 phần giới hạn và đạo hàm', en: 'Calculus 1 mock exam on limits and derivatives' },
     ],
   },
@@ -76,7 +76,7 @@ D.templates = [
     options: { questions: '5', difficulty: 'easy' },
     examples: [
       { vi: 'Kiểm tra nhanh các khái niệm trong chương 1 Mạng máy tính', en: 'Quick check of the concepts in Computer Networks chapter 1' },
-      { vi: 'Năm câu về định nghĩa và ký hiệu trong bài giảng Xác suất thống kê tuần này', en: 'Five questions on the definitions and notation in this week’s Probability and Statistics lecture' },
+      { vi: 'Năm câu về định nghĩa và ký hiệu cơ bản của Xác suất thống kê', en: 'Five questions on the basic definitions and notation of Probability and Statistics' },
       { vi: 'Ôn nhanh các mốc thời gian trong Lịch sử Đảng chương 2', en: 'Quick revision of the dates in Party History chapter 2' },
     ],
   },

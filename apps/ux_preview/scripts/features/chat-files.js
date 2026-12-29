@@ -707,5 +707,5 @@ A['wk-pick-add'] = () => {
   closeModal(); refresh(); C().focusComposer();
 };
 
-X.chatFiles = { plan, afterStream, migrate, cards, panel, chip: chipHtml, fileCard, after, leaveEdit, openFile, editTarget, ctxChip, quickAsks, openPicker };
+X.chatFiles = { addFiles, plan, afterStream, migrate, cards, panel, chip: chipHtml, fileCard, after, leaveEdit, openFile, editTarget, ctxChip, quickAsks, openPicker };
 })();

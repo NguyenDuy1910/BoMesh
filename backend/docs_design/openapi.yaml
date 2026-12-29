@@ -12,7 +12,7 @@ tags:
   - name: Identity
     description: Accounts, their preferences and sign-in sessions.
   - name: Workspaces
-    description: Workspaces, people, groups, roles, audit and knowledge gaps.
+    description: Workspaces, people, groups, roles, AI quotas, audit and knowledge gaps.
   - name: Library
     description: "A member's personal library: saved and recent items, saved searches, notifications and Home."
   - name: Knowledge
@@ -20,11 +20,11 @@ tags:
   - name: Ingestion
     description: Connectors, connections, sources, syncs, ingestion runs and policy.
   - name: Assistant
-    description: Conversations (shared by link through Shares) and assistant-made artifacts.
+    description: Conversations (shared by link through Shares), assistant-made artifacts and the samples shipped with BoMesh.
   - name: Collaboration
     description: Spaces (members, materials, announcements, events, request types) and requests with messages; gated by workspace modules.
   - name: Operations
-    description: Long-running operations, platform health (components, incidents) and platform audit events.
+    description: Long-running operations, platform health (components, incidents), AI providers and platform audit events.
 paths:
   /api/v1/sessions:
     post:
@@ -2508,6 +2508,349 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/PermissionDenied'
+  /api/v1/workspaces/{workspace}/aiQuota:
+    get:
+      tags:
+        - Workspaces
+      operationId: GetWorkspaceAiQuota
+      summary: Get the AI quota of a workspace.
+      description: 'AI use of the workspace in the current quota month (calendar month, UTC) and its limits, from the usage AI providers report with every answer. Deleted conversations keep counting.'
+      x-permission: workspaces.getAiQuota
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceAiQuota'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags:
+        - Workspaces
+      operationId: UpdateWorkspaceAiQuota
+      summary: Set the AI limits of a workspace.
+      description: 'Sets `monthlyTokenLimit` and `memberMonthlyTokenLimit`; naming a field in `updateMask` without a value removes that limit. A negative limit → 400 INVALID_ARGUMENT. Limits apply to the next request.'
+      x-permission: workspaces.updateAiQuota
+      x-authorization: '`monthlyTokenLimit` is the platform''s to set: the permission must be held on the platform, else 403 PERMISSION_DENIED. `memberMonthlyTokenLimit` may be set by either.'
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+        - $ref: '#/components/parameters/UpdateMask'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkspaceAiQuota'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceAiQuota'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/workspaces/{workspace}/members/{member}/aiQuota:
+    get:
+      tags:
+        - Workspaces
+      operationId: GetMemberAiQuota
+      summary: Get the AI quota of a member.
+      description: 'How much of their AI quota the member has used this month and whether they can still ask. `members/me` is the caller. When the limit reached is the workspace''s own, `limitScope` says so; its token counts are shown only to callers holding workspaces.getAiQuota.'
+      x-permission: members.getAiQuota
+      x-authorization: 'self, or workspaces.getAiQuota for any other member; else 403 PERMISSION_DENIED.'
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+        - $ref: '#/components/parameters/LibraryPathMember'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberAiQuota'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags:
+        - Workspaces
+      operationId: UpdateMemberAiQuota
+      summary: Set one member's AI limit.
+      description: 'Sets `monthlyTokenLimit` for this member instead of the workspace''s `memberMonthlyTokenLimit`; naming it in `updateMask` without a value returns them to the workspace''s. 0 stops their AI use.'
+      x-permission: members.updateAiQuota
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+        - $ref: '#/components/parameters/LibraryPathMember'
+        - $ref: '#/components/parameters/UpdateMask'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MemberAiQuota'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberAiQuota'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/workspaces/{workspace}/members:listAiQuotas:
+    get:
+      tags:
+        - Workspaces
+      operationId: BrowseMemberAiQuotas
+      summary: List the AI quotas of members.
+      description: 'Active members with their AI use this month, most used first (`orderBy` `usedTokenCount`, `displayName`, `lastUseTime`, each with `desc`). `filter`: `displayName`, `state`.'
+      x-permission: workspaces.getAiQuota
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/PageToken'
+        - $ref: '#/components/parameters/Filter'
+        - $ref: '#/components/parameters/OrderBy'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListMemberAiQuotasResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/workspaces/{workspace}:copySample:
+    post:
+      tags:
+        - Assistant
+      operationId: CopySample
+      summary: Copy a sample into my files.
+      description: 'Makes the caller''s own copy of a sample to work on: its source document in their My files (`purpose` CONVERSATION_ATTACHMENT) and, with `includeResult`, its finished quiz or report as an artifact they own. Copies are ordinary private items from then on. Asking again returns the copies the caller still has instead of making others. An ANSWER sample has no result to copy.'
+      x-permission: artifacts.create
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CopySampleRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CopySampleResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /api/v1/workspaces:summarizeAiUsage:
+    get:
+      tags:
+        - Workspaces
+      operationId: SummarizeAiUsage
+      summary: Summarize AI use per workspace.
+      description: 'AI use of every workspace in the current quota month (UTC), by day, model and purpose (platform).'
+      x-permission: workspaces.summarizeAiUsage
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SummarizeAiUsageResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+  /api/v1/samples:
+    get:
+      tags:
+        - Assistant
+      operationId: ListSamples
+      summary: List samples.
+      description: 'Finished examples of what the assistant makes, each from a document written for it and shipped with BoMesh: read-only, the same for everyone and part of no workspace. Lists carry `preview`, not the contents.'
+      x-permission: none
+      x-authorization: 'public'
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/PageToken'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListSamplesResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /api/v1/samples/{sample}:
+    get:
+      tags:
+        - Assistant
+      operationId: GetSample
+      summary: Get a sample.
+      description: 'The sample with its contents: exactly one of `answer`, `quiz` and `report`.'
+      x-permission: none
+      x-authorization: 'public'
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Sample'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sample'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/samples/{sample}:readFile:
+    get:
+      tags:
+        - Assistant
+      operationId: ReadSampleFile
+      summary: Read a sample's files.
+      description: 'The bytes of `file`: its source document, or the finished report as PDF or Word (a sample without a report → 400 INVALID_ARGUMENT).'
+      x-permission: none
+      x-authorization: 'public'
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Sample'
+        - $ref: '#/components/parameters/SampleFile'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/aiProviders:
+    get:
+      tags:
+        - Operations
+      operationId: ListAiProviders
+      summary: List AI providers.
+      description: 'The AI providers this deployment is configured with, their spend and limits as each provider''s own API reports them (OpenAI organization costs, OpenRouter key and credits), and the state that follows. Values are at most 5 minutes old; RefreshAiProvider asks again now.'
+      x-permission: aiProviders.list
+      parameters:
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/PageToken'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListAiProvidersResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+  /api/v1/aiProviders/{aiProvider}:
+    get:
+      tags:
+        - Operations
+      operationId: GetAiProvider
+      summary: Get an AI provider.
+      description: 'As in ListAiProviders.'
+      x-permission: aiProviders.get
+      parameters:
+        - $ref: '#/components/parameters/AiProvider'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiProvider'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/aiProviders/{aiProvider}:refresh:
+    post:
+      tags:
+        - Operations
+      operationId: RefreshAiProvider
+      summary: Ask a provider again now.
+      description: 'Reads the provider''s API now (at most once every 10 seconds) and returns the new values.'
+      x-permission: aiProviders.refresh
+      parameters:
+        - $ref: '#/components/parameters/AiProvider'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshAiProviderRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiProvider'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/v1/workspaces/{workspace}/members/{member}/home:
     get:
       tags:
@@ -7917,6 +8260,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /api/v1/workspaces/{workspace}/conversations/{conversation}:undelete:
     post:
       tags:
@@ -9942,6 +10287,31 @@ components:
       description: Workspace ID, or `-` to read across all workspaces (platform only, AIP-159).
       schema:
         type: string
+    Sample:
+      name: sample
+      in: path
+      required: true
+      description: Sample ID.
+      schema:
+        type: string
+    SampleFile:
+      name: file
+      in: query
+      required: true
+      description: Which file.
+      schema:
+        type: string
+        enum:
+          - SOURCE
+          - REPORT_PDF
+          - REPORT_DOCX
+    AiProvider:
+      name: aiProvider
+      in: path
+      required: true
+      description: AI provider ID.
+      schema:
+        type: string
     WorkspaceUsageWindow:
       name: window
       in: query
@@ -11544,6 +11914,738 @@ components:
           format: int64
           description: DOCUMENT items processed by ingestion in the window.
       additionalProperties: false
+    AiUsageCount:
+      type: object
+      additionalProperties: false
+      description: 'AI use, summed from the usage the provider returned with each response.'
+      properties:
+        requestCount:
+          type: string
+          format: int64
+          readOnly: true
+          description: 'Requests answered.'
+        inputTokenCount:
+          type: string
+          format: int64
+          readOnly: true
+          description: 'Input tokens, cached ones included.'
+        cachedInputTokenCount:
+          type: string
+          format: int64
+          readOnly: true
+          description: 'Input tokens the provider read from its cache.'
+        outputTokenCount:
+          type: string
+          format: int64
+          readOnly: true
+          description: 'Output tokens, reasoning included.'
+        totalTokenCount:
+          type: string
+          format: int64
+          readOnly: true
+          description: 'Input and output tokens: what limits count.'
+        costUsd:
+          type: number
+          format: double
+          readOnly: true
+          description: 'What the provider charged, where it says so in its response (OpenRouter); omitted otherwise. OpenAI reports cost only for the whole organization (AiProvider.spend).'
+    AiDailyUsage:
+      type: object
+      additionalProperties: false
+      description: 'AI use on one day (UTC).'
+      properties:
+        date:
+          type: string
+          format: date
+          readOnly: true
+          description: 'Day.'
+        usage:
+          $ref: '#/components/schemas/AiUsageCount'
+        purposeUsages:
+          type: array
+          readOnly: true
+          items:
+            $ref: '#/components/schemas/AiPurposeUsage'
+          description: 'The same day split by purpose, in the order CHAT, QUIZ, REPORT, SEARCH, DOCUMENT_PROCESSING, OTHER; purposes without use are left out.'
+    AiPurposeUsage:
+      type: object
+      additionalProperties: false
+      description: 'AI use for one purpose.'
+      properties:
+        purpose:
+          type: string
+          enum:
+            - CHAT
+            - QUIZ
+            - REPORT
+            - SEARCH
+            - DOCUMENT_PROCESSING
+            - OTHER
+          readOnly: true
+          description: 'What the calls were for. SEARCH: reading the question for retrieval and ranking; DOCUMENT_PROCESSING: reading, classifying and embedding documents.'
+        countsTowardLimit:
+          type: boolean
+          readOnly: true
+          description: 'Counted against limits: CHAT, QUIZ, REPORT and SEARCH are; DOCUMENT_PROCESSING and OTHER are shown only.'
+        usage:
+          $ref: '#/components/schemas/AiUsageCount'
+    AiModelUsage:
+      type: object
+      additionalProperties: false
+      description: 'AI use of one model.'
+      properties:
+        aiProvider:
+          type: string
+          readOnly: true
+          description: '`aiProviders/{aiProvider}`.'
+        model:
+          type: string
+          readOnly: true
+          description: 'Model as the provider names it.'
+        usage:
+          $ref: '#/components/schemas/AiUsageCount'
+    WorkspaceAiQuota:
+      type: object
+      additionalProperties: false
+      description: 'AI use and limits of a workspace this month (singleton).'
+      properties:
+        name:
+          type: string
+          readOnly: true
+          description: '`workspaces/{workspace}/aiQuota`.'
+        monthlyTokenLimit:
+          type: string
+          format: int64
+          description: 'Tokens the workspace may use a month; unset = no limit. Set by the platform.'
+        memberMonthlyTokenLimit:
+          type: string
+          format: int64
+          description: 'Tokens each member may use a month unless they have their own limit; unset = no limit.'
+        usedTokenCount:
+          type: string
+          format: int64
+          readOnly: true
+          description: 'Tokens counted against the limit this month.'
+        state:
+          type: string
+          enum:
+            - OK
+            - NEAR_LIMIT
+            - LIMIT_REACHED
+          readOnly: true
+          description: 'OK, NEAR_LIMIT from 80 % of `monthlyTokenLimit`, LIMIT_REACHED at it (the assistant stops for everyone until `resetTime` or a higher limit).'
+        startTime:
+          type: string
+          format: date-time
+          readOnly: true
+          description: 'Start of the quota month.'
+        resetTime:
+          type: string
+          format: date-time
+          readOnly: true
+          description: 'When counting starts again.'
+        limitedMemberCount:
+          type: integer
+          format: int32
+          readOnly: true
+          description: 'Active members who reached their own limit.'
+        dailyUsages:
+          type: array
+          readOnly: true
+          items:
+            $ref: '#/components/schemas/AiDailyUsage'
+          description: 'Every day of the month so far, oldest first; only use that counts toward the limit.'
+        purposeUsages:
+          type: array
+          readOnly: true
+          items:
+            $ref: '#/components/schemas/AiPurposeUsage'
+          description: 'Most used first.'
+        modelUsages:
+          type: array
+          readOnly: true
+          items:
+            $ref: '#/components/schemas/AiModelUsage'
+          description: 'Most used first.'
+    MemberAiQuota:
+      type: object
+      additionalProperties: false
+      description: 'A member''s AI use and limit this month (singleton).'
+      properties:
+        name:
+          type: string
+          readOnly: true
+          description: '`workspaces/{workspace}/members/{member}/aiQuota`.'
+        member:
+          type: string
+          readOnly: true
+          description: '`workspaces/{workspace}/members/{member}`.'
+        displayName:
+          type: string
+          readOnly: true
+          description: 'From the member.'
+        email:
+          type: string
+          readOnly: true
+          description: 'From the member; only in BrowseMemberAiQuotas.'
+        monthlyTokenLimit:
+          type: string
+          format: int64
+          description: 'Their own limit; unset = the workspace''s `memberMonthlyTokenLimit`.'
+        effectiveMonthlyTokenLimit:
+          type: string
+          format: int64
+          readOnly: true
+          description: 'The limit that applies to them; unset = none.'
+        usedTokenCount:
+          type: string
+          format: int64
+          readOnly: true
+          description: 'Tokens they used this month.'
+        usedPercent:
+          type: integer
+          format: int32
+          readOnly: true
+          description: 'Used share of the limit nearest to being reached (their own or the workspace''s), 0-100; unset without any limit.'
+        state:
+          type: string
+          enum:
+            - OK
+            - NEAR_LIMIT
+            - LIMIT_REACHED
+          readOnly: true
+          description: 'Whether they can still use the assistant. LIMIT_REACHED: requests answer RESOURCE_EXHAUSTED (429) reason AI_LIMIT_REACHED.'
+        limitScope:
+          type: string
+          enum:
+            - MEMBER
+            - WORKSPACE
+          readOnly: true
+          description: 'Whose limit `state` and `usedPercent` speak of; unset without any limit.'
+        resetTime:
+          type: string
+          format: date-time
+          readOnly: true
+          description: 'When counting starts again.'
+        lastUseTime:
+          type: string
+          format: date-time
+          readOnly: true
+          description: 'Last counted use this month; day precision.'
+    ListMemberAiQuotasResponse:
+      type: object
+      additionalProperties: false
+      description: 'Members with their AI use.'
+      properties:
+        memberAiQuotas:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemberAiQuota'
+        nextPageToken:
+          type: string
+          description: 'Token for the next page; empty when there are no more results.'
+        totalSize:
+          type: integer
+          format: int32
+          description: 'Members matching.'
+    WorkspaceAiUsage:
+      type: object
+      additionalProperties: false
+      description: 'AI use of one workspace.'
+      properties:
+        workspace:
+          type: string
+          readOnly: true
+          description: 'Workspace name `workspaces/{workspace}`.'
+        displayName:
+          type: string
+          readOnly: true
+          description: 'From the workspace.'
+        usedTokenCount:
+          type: string
+          format: int64
+          readOnly: true
+          description: 'Tokens counted against its limit.'
+        monthlyTokenLimit:
+          type: string
+          format: int64
+          readOnly: true
+          description: 'Unset = no limit.'
+        state:
+          type: string
+          enum:
+            - OK
+            - NEAR_LIMIT
+            - LIMIT_REACHED
+          readOnly: true
+          description: 'As WorkspaceAiQuota.state.'
+        usage:
+          $ref: '#/components/schemas/AiUsageCount'
+    SummarizeAiUsageResponse:
+      type: object
+      additionalProperties: false
+      description: 'AI use of the platform this month.'
+      properties:
+        startTime:
+          type: string
+          format: date-time
+          readOnly: true
+          description: 'Start of the quota month (UTC).'
+        resetTime:
+          type: string
+          format: date-time
+          readOnly: true
+          description: 'When counting starts again.'
+        total:
+          $ref: '#/components/schemas/AiUsageCount'
+        dailyUsages:
+          type: array
+          readOnly: true
+          items:
+            $ref: '#/components/schemas/AiDailyUsage'
+          description: 'Every day of the month so far, oldest first; all use.'
+        workspaceUsages:
+          type: array
+          readOnly: true
+          items:
+            $ref: '#/components/schemas/WorkspaceAiUsage'
+          description: 'Every active workspace, most used first.'
+        purposeUsages:
+          type: array
+          readOnly: true
+          items:
+            $ref: '#/components/schemas/AiPurposeUsage'
+          description: 'Most used first.'
+        modelUsages:
+          type: array
+          readOnly: true
+          items:
+            $ref: '#/components/schemas/AiModelUsage'
+          description: 'Most used first.'
+    AiProvider:
+      type: object
+      additionalProperties: false
+      description: 'An AI provider this deployment calls (`aiProviders/{aiProvider}`), as its own API reports it.'
+      properties:
+        name:
+          type: string
+          readOnly: true
+          description: '`aiProviders/openai`, `aiProviders/openrouter`, `aiProviders/opencode`.'
+        displayName:
+          type: string
+          readOnly: true
+          description: 'Provider name.'
+        models:
+          type: array
+          readOnly: true
+          items:
+            $ref: '#/components/schemas/AiProviderModel'
+          description: 'What this deployment uses it for.'
+        state:
+          type: string
+          enum:
+            - ACTIVE
+            - NEAR_LIMIT
+            - LIMIT_REACHED
+            - KEY_REJECTED
+            - UNREACHABLE
+          readOnly: true
+          description: 'ACTIVE; NEAR_LIMIT: under 20 % of its limit or credit left; LIMIT_REACHED: calls are refused until the limit or credit is raised; KEY_REJECTED: the key is invalid; UNREACHABLE: the provider did not answer.'
+        spend:
+          $ref: '#/components/schemas/AiProviderSpend'
+        limit:
+          $ref: '#/components/schemas/AiProviderLimit'
+        credit:
+          $ref: '#/components/schemas/AiProviderCredit'
+        reportingState:
+          type: string
+          enum:
+            - AVAILABLE
+            - ACCESS_MISSING
+            - UNSUPPORTED
+          readOnly: true
+          description: 'Whether the provider''s API tells its numbers: AVAILABLE; ACCESS_MISSING: the key may not read them (`accessSetting` names the deployment variable to set); UNSUPPORTED: the provider publishes none.'
+        accessSetting:
+          type: string
+          readOnly: true
+          description: 'Deployment variable that takes a key allowed to read usage; set while ACCESS_MISSING.'
+        consoleUri:
+          type: string
+          format: uri
+          readOnly: true
+          description: 'The provider''s own billing page.'
+        checkTime:
+          type: string
+          format: date-time
+          readOnly: true
+          description: 'When the provider was asked.'
+    AiProviderModel:
+      type: object
+      additionalProperties: false
+      description: 'A model used from a provider.'
+      properties:
+        purpose:
+          type: string
+          enum:
+            - CHAT
+            - DOCUMENT_CONTEXT
+            - DOCUMENT_VISION
+            - EMBEDDING
+            - RERANKING
+          readOnly: true
+          description: 'What for.'
+        model:
+          type: string
+          readOnly: true
+          description: 'Configured model.'
+        setting:
+          type: string
+          readOnly: true
+          description: 'Deployment variable that names it.'
+    AiProviderSpend:
+      type: object
+      additionalProperties: false
+      description: 'Money spent with the provider, in USD (UTC periods). Omitted fields are not reported.'
+      properties:
+        dayUsd:
+          type: number
+          format: double
+          readOnly: true
+          description: 'Today.'
+        weekUsd:
+          type: number
+          format: double
+          readOnly: true
+          description: 'This week, from Monday.'
+        monthUsd:
+          type: number
+          format: double
+          readOnly: true
+          description: 'This calendar month.'
+        scope:
+          type: string
+          enum:
+            - KEY
+            - ORGANIZATION
+          readOnly: true
+          description: 'What the numbers cover: the API KEY, or the provider''s whole ORGANIZATION.'
+    AiProviderLimit:
+      type: object
+      additionalProperties: false
+      description: 'The spending limit the provider enforces first.'
+      properties:
+        amountUsd:
+          type: number
+          format: double
+          readOnly: true
+          description: 'Limit.'
+        remainingUsd:
+          type: number
+          format: double
+          readOnly: true
+          description: 'Left before calls are refused; never below 0.'
+        period:
+          type: string
+          enum:
+            - DAY
+            - WEEK
+            - MONTH
+            - TOTAL
+          readOnly: true
+          description: 'How often it starts again; TOTAL never does.'
+        resetTime:
+          type: string
+          format: date-time
+          readOnly: true
+          description: 'When it starts again.'
+    AiProviderCredit:
+      type: object
+      additionalProperties: false
+      description: 'Prepaid credit.'
+      properties:
+        purchasedUsd:
+          type: number
+          format: double
+          readOnly: true
+          description: 'Bought in total.'
+        remainingUsd:
+          type: number
+          format: double
+          readOnly: true
+          description: 'Left.'
+    ListAiProvidersResponse:
+      type: object
+      additionalProperties: false
+      description: 'AI providers.'
+      properties:
+        aiProviders:
+          type: array
+          items:
+            $ref: '#/components/schemas/AiProvider'
+        nextPageToken:
+          type: string
+          description: 'Always empty: one page.'
+    RefreshAiProviderRequest:
+      type: object
+      additionalProperties: false
+      description: 'Empty.'
+      properties: {}
+    Sample:
+      type: object
+      additionalProperties: false
+      description: 'A finished example shipped with BoMesh (`samples/{sample}`): fictional content, read-only.'
+      properties:
+        name:
+          type: string
+          readOnly: true
+          description: '`samples/{sample}`.'
+        displayName:
+          type: string
+          readOnly: true
+          description: 'Title.'
+        description:
+          type: string
+          readOnly: true
+          description: 'What it shows, one line.'
+        kind:
+          type: string
+          enum:
+            - ANSWER
+            - QUIZ
+            - REPORT
+          readOnly: true
+          description: 'What was made.'
+        mode:
+          type: string
+          readOnly: true
+          description: 'Assistant mode it is made in (WorkspaceAssistant.modes[].key).'
+        template:
+          type: string
+          readOnly: true
+          description: 'Artifact template it follows (`{key}` of ArtifactTemplate), where one does.'
+        prompt:
+          type: string
+          readOnly: true
+          description: 'The request that makes it, ready to send with the source attached.'
+        featured:
+          type: boolean
+          readOnly: true
+          description: 'Shown on New chat before anything else.'
+        source:
+          $ref: '#/components/schemas/SampleDocument'
+        outline:
+          $ref: '#/components/schemas/SampleOutline'
+        preview:
+          $ref: '#/components/schemas/SamplePreview'
+        answer:
+          $ref: '#/components/schemas/SampleAnswer'
+        quiz:
+          $ref: '#/components/schemas/SampleQuiz'
+        report:
+          $ref: '#/components/schemas/SampleReport'
+    SampleDocument:
+      type: object
+      additionalProperties: false
+      description: 'The document a sample is made from; ReadSampleFile returns it (PDF).'
+      properties:
+        displayName:
+          type: string
+          readOnly: true
+          description: 'Title.'
+        fileName:
+          type: string
+          readOnly: true
+          description: 'File name.'
+        pageCount:
+          type: integer
+          format: int32
+          readOnly: true
+          description: 'Pages.'
+    SampleOutline:
+      type: object
+      additionalProperties: false
+      description: 'What a card says of the result.'
+      properties:
+        questionCount:
+          type: integer
+          format: int32
+          readOnly: true
+          description: 'QUIZ.'
+        difficulty:
+          type: string
+          enum:
+            - EASY
+            - BALANCED
+            - HARD
+          readOnly: true
+          description: 'QUIZ.'
+        timeLimitMinutes:
+          type: integer
+          format: int32
+          readOnly: true
+          description: 'QUIZ taken as a mock exam.'
+        chapterCount:
+          type: integer
+          format: int32
+          readOnly: true
+          description: 'REPORT.'
+        pageCount:
+          type: integer
+          format: int32
+          readOnly: true
+          description: 'REPORT.'
+    SamplePreview:
+      type: object
+      additionalProperties: false
+      description: 'Enough of the result to show it before it is opened: the first question of a quiz, or a question and the opening of its answer.'
+      properties:
+        question:
+          $ref: '#/components/schemas/SampleQuestion'
+        prompt:
+          type: string
+          readOnly: true
+          description: 'ANSWER: the question asked.'
+        text:
+          type: string
+          readOnly: true
+          description: 'ANSWER: the opening of the answer, plain text. REPORT: chapter titles, one per line.'
+        location:
+          type: string
+          readOnly: true
+          description: 'Where in the source it comes from.'
+    SampleAnswer:
+      type: object
+      additionalProperties: false
+      description: 'A grounded answer.'
+      properties:
+        text:
+          type: string
+          readOnly: true
+          description: 'Markdown; `[n]` markers name `citations[].number`.'
+        citations:
+          type: array
+          readOnly: true
+          items:
+            $ref: '#/components/schemas/SampleCitation'
+          description: 'In order of number.'
+    SampleQuiz:
+      type: object
+      additionalProperties: false
+      description: 'A quiz with its key.'
+      properties:
+        questions:
+          type: array
+          readOnly: true
+          items:
+            $ref: '#/components/schemas/SampleQuestion'
+          description: 'In order.'
+    SampleQuestion:
+      type: object
+      additionalProperties: false
+      description: 'A multiple-choice question with its answer.'
+      properties:
+        topic:
+          type: string
+          readOnly: true
+          description: 'Topic.'
+        question:
+          type: string
+          readOnly: true
+          description: 'Question.'
+        options:
+          type: array
+          readOnly: true
+          items:
+            type: string
+          description: 'Four options.'
+        correctOption:
+          type: integer
+          format: int32
+          readOnly: true
+          description: 'Index in `options`.'
+        explanation:
+          type: string
+          readOnly: true
+          description: 'Why.'
+        citation:
+          $ref: '#/components/schemas/SampleCitation'
+    SampleReport:
+      type: object
+      additionalProperties: false
+      description: 'A finished report; ReadSampleFile returns its pages.'
+      properties:
+        text:
+          type: string
+          readOnly: true
+          description: 'The report as Markdown (the text of a DRAFT artifact).'
+        citations:
+          type: array
+          readOnly: true
+          items:
+            $ref: '#/components/schemas/SampleCitation'
+          description: 'Passages it rests on.'
+    SampleCitation:
+      type: object
+      additionalProperties: false
+      description: 'A passage of the source document.'
+      properties:
+        number:
+          type: integer
+          format: int32
+          readOnly: true
+          description: 'Marker number.'
+        quote:
+          type: string
+          readOnly: true
+          description: 'Words of the source.'
+        location:
+          type: string
+          readOnly: true
+          description: 'Page and section.'
+        highlights:
+          type: array
+          readOnly: true
+          items:
+            $ref: '#/components/schemas/Highlight'
+          description: 'Where it is on the source''s pages.'
+    ListSamplesResponse:
+      type: object
+      additionalProperties: false
+      description: 'Samples, featured ones first.'
+      properties:
+        samples:
+          type: array
+          items:
+            $ref: '#/components/schemas/Sample'
+        nextPageToken:
+          type: string
+          description: 'Token for the next page; empty when there are no more results.'
+    CopySampleRequest:
+      type: object
+      additionalProperties: false
+      description: 'Which sample to copy.'
+      required:
+        - sample
+      properties:
+        sample:
+          type: string
+          description: '`samples/{sample}`.'
+        includeResult:
+          type: boolean
+          description: 'Copy the finished quiz or report too.'
+    CopySampleResponse:
+      type: object
+      additionalProperties: false
+      description: 'The caller''s copies.'
+      properties:
+        sourceItem:
+          type: string
+          readOnly: true
+          description: 'The source document (`workspaces/{workspace}/items/{item}`).'
+        artifact:
+          type: string
+          readOnly: true
+          description: 'The result (`workspaces/{workspace}/artifacts/{artifact}`); with `includeResult` only.'
     WorkspaceExportMetadata:
       type: object
       description: Operation metadata for export operations.
@@ -11752,6 +12854,7 @@ components:
           additionalProperties: false
         welcomeMessage:
           type: string
+          description: Unset until the workspace writes one; the client then greets in the reader's language.
         starterPrompts:
           type: array
           description: At most 3 per role.

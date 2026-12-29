@@ -54,16 +54,19 @@ export interface ExampleQuestion {
 
 const MAX_EXAMPLES = 6;
 
-/**
- * The questions offered in a mode without templates: the workspace's starter prompts for one of the caller's roles, else
- * those for every role (GetMemberHome picks them the same way); when it set none, the mode's own examples.
- */
-export function exampleQuestions(starters: Assistant["starterPrompts"], roles: readonly string[] | undefined, mode: AssistantMode | null): ExampleQuestion[] {
+/** The workspace's starter prompts for one of the caller's roles, else those for every role (GetMemberHome picks them the
+ *  same way); empty when it set none. */
+export function ownStarters(starters: Assistant["starterPrompts"], roles: readonly string[] | undefined): ExampleQuestion[] {
   const written = (starters ?? []).flatMap((s) => (s.prompt?.trim() ? [{ title: s.title, prompt: s.prompt.trim(), roles: s.roles ?? [] }] : []));
   const mine = written.filter((s) => s.roles.some((r) => roles?.includes(r)));
-  const own = mine.length ? mine : written.filter((s) => !s.roles.length);
+  return (mine.length ? mine : written.filter((s) => !s.roles.length)).map(({ title, prompt }) => ({ title, prompt }));
+}
+
+/** The questions under the composer: the workspace's own starters, else the mode's examples. */
+export function exampleQuestions(starters: Assistant["starterPrompts"], roles: readonly string[] | undefined, mode: AssistantMode | null): ExampleQuestion[] {
+  const own = ownStarters(starters, roles);
   const list: ExampleQuestion[] = own.length
-    ? own.map(({ title, prompt }) => ({ title, prompt }))
+    ? own
     : (mode?.examples ?? []).flatMap((e) => (e.prompt ? [{ title: e.title, prompt: e.prompt, icon: e.icon, tone: e.tone }] : []));
   return list.filter((q, i) => list.findIndex((x) => x.prompt === q.prompt) === i).slice(0, MAX_EXAMPLES);
 }
@@ -94,6 +97,16 @@ export function modeHref(key: string | null | undefined, { docs = [], space, q, 
   if (q?.trim()) p.set("q", q.trim());
   const s = p.toString().replace(/%2C/g, ",");
   return s ? `/chat?${s}` : "/chat";
+}
+
+/* ═══════════════ New members ═══════════════ */
+
+const NEW_FOR = 30 * 86_400_000;
+
+/** In their first 30 days since `joinTime` (an unknown join time is not new): New chat greets them by name. */
+export function isNewMember(joinTime: string | undefined, now = Date.now()): boolean {
+  const joined = Date.parse(joinTime ?? "");
+  return Number.isFinite(joined) && now - joined < NEW_FOR;
 }
 
 /* ═══════════════ Templates ═══════════════ */

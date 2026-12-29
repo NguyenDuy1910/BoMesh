@@ -8,6 +8,10 @@
     New chat comes first: it is where everyone lands; Knowledge is second. Conversations are the sidebar's last group, Recent (as
     ChatGPT lists chats); projects have their own page, never listed inline. Knowledge opens its personal sections (Saved · My
     files) as sub-rows while you're in it. */
+/** Requests shows once someone takes requests here (or the caller sent one), Spaces once there is a space they could see;
+    until then only the people who can set them up get the row. Their addresses keep working and say what they are for. */
+const takesRequests = () => hasModule('requests') && (isAdmin() || (D.requestTypes || []).length > 0 || (D.svcRequests || []).some(r => r.requester === me().id));
+const showsSpaces = () => hasModule('spaces') && (isAdmin() || visibleSpaces().length > 0);
 function memberNav() {
   return [
     // Starting a conversation is a place of its own; the conversations themselves are listed under Recent, at the sidebar's end.
@@ -15,7 +19,7 @@ function memberNav() {
     { id: 'knowledge', label: 'Knowledge', icon: 'book', to: '/knowledge', home: 'Browse', children: () => X.res?.libraryNav?.() || [] },
     // Work is held back for a later phase: its row stays as "Coming soon" so people know it's on the way.
     (hasModule('work') || LATER_PHASE_MODULES.has('work')) && { id: 'work', label: 'Work', icon: 'work', to: '/work', soon: LATER_PHASE_MODULES.has('work') },
-    hasModule('requests') && { id: 'requests', label: 'Requests', icon: 'clipboard', to: '/requests', count: () => X.requestsBadge?.() || 0 },
+    takesRequests() && { id: 'requests', label: 'Requests', icon: 'clipboard', to: '/requests', count: () => X.requestsBadge?.() || 0 },
   ].filter(Boolean);
 }
 /** YOUR WORK: your project folders, your spaces, your submissions. My contributions counts only what waits on you (changes
@@ -23,7 +27,7 @@ function memberNav() {
 function yourWorkNav() {
   return [
     { id: 'projects', label: 'Projects', icon: 'folder', to: '/projects' },
-    hasModule('spaces') && { id: 'spaces', label: 'Spaces', icon: 'spaces', to: '/spaces' },
+    showsSpaces() && { id: 'spaces', label: 'Spaces', icon: 'spaces', to: '/spaces' },
     (canContribute() || myContributions().length > 0) && { id: 'contributions', label: 'My contributions', icon: 'contributions', to: '/contributions', count: () => myContributions().filter(d => stageOf(d) === 'changes').length, tone: 'accent' },
   ].filter(Boolean);
 }
@@ -38,17 +42,19 @@ const MANAGE_NAV = [
   { id: 'studio', label: 'Knowledge Studio', icon: 'library', to: '/studio', show: () => X.studioTabs?.().length > 0, count: () => X.studioBadge?.().n || 0, tone: () => X.studioBadge?.().tone || 'accent', children: () => X.studioNav?.() || [] },
   { id: 'people', label: 'People', icon: 'users', to: '/people', perm: 'user.manage', count: () => pendingRequests().length, tone: 'accent', children: () => X.sections?.people?.() || [] },
   { id: 'assistant', label: 'Assistant', icon: 'bot', to: '/assistant', perm: 'tenant.manage' },
+  { id: 'ai-usage', label: 'AI usage', icon: 'chart', to: '/ai-usage', perm: 'tenant.manage' },
   { id: 'activity', label: 'Activity', icon: 'activity', to: '/activity', perm: 'audit.read', children: () => X.sections?.activity?.() || [] },
   { id: 'settings', label: 'Settings', icon: 'settings', to: '/settings', perm: 'tenant.manage', children: () => X.sections?.settings?.() || [] },
 ];
 /** MANAGE rows the caller may use (an editor who owns a base sees Knowledge Studio only). */
 const manageNav = () => MANAGE_NAV.filter(n => (n.show ? n.show() : can(n.perm)));
 const PLATFORM_NAV = [
+  { id: 'p-overview', label: 'Overview', icon: 'dashboard', to: '/p/overview' },
   { id: 'p-workspaces', label: 'Workspaces', icon: 'building', to: '/p/workspaces', count: () => X.pWsAttention?.() || 0, tone: 'accent' },
   { id: 'p-users', label: 'Users', icon: 'users', to: '/p/users' },
   { id: 'p-connectors', label: 'Connectors', icon: 'plug', to: '/p/connectors' },
   { id: 'p-indexing', label: 'Indexing', icon: 'database', to: '/p/indexing', count: () => X.pIndexAlerts?.() || 0, tone: 'danger', children: () => X.sections?.indexing?.() || [] },
-  { id: 'p-usage', label: 'Usage', icon: 'chart', to: '/p/usage' },
+  { id: 'p-usage', label: 'AI usage', icon: 'chart', to: '/p/usage' },
   { id: 'p-audit', label: 'Audit log', icon: 'activity', to: '/p/audit' },
   { id: 'p-health', label: 'System health', icon: 'server', to: '/p/health', count: () => D.pServices.filter(s => s.status !== 'operational').length, tone: 'danger' },
 ];
@@ -226,10 +232,11 @@ function confirmLeave() {
     },
   });
 }
-/** Help: shortcuts only where there is a keyboard; the product tour inside a workspace. */
+/** Help: shortcuts only where there is a keyboard; the samples and the product tour inside a workspace. */
 MENUS.help = () => [
   { section: 'Help' },
   !matchMedia('(hover: none), (pointer: coarse)').matches && { label: 'Keyboard shortcuts', icon: 'command', run: () => openModal('shortcuts') },
+  X.samples && S.cur.r.mode !== 'platform' && { label: inLang('See samples', 'Xem mẫu'), icon: 'file-text', run: () => X.samples.show() },
   X.startTour && S.cur.r.mode !== 'platform' && { label: 'Product tour', icon: 'route', run: () => X.startTour() },
 ].filter(Boolean);
 

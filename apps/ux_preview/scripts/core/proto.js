@@ -62,7 +62,13 @@ const JOURNEYS = [
   { ws: 'ws-finx', who: 'wsadmin', title: 'Close a knowledge gap people hit', run: () => go('/overview') },
   { ws: 'ws-finx', who: 'wsadmin', title: 'Configure the workspace', run: () => go('/settings?tab=setup') },
   { ws: 'ws-finx', who: 'wsadmin', title: 'Manage the workspace’s invite links', run: () => goThen('/people', () => A['sh-invite']?.({ dataset: { type: 'workspace' } })) },
-  { ws: 'ws-campus', who: 'newstudent', title: 'First week: what to ask, read and save', run: () => go('/chat') },
+  { ws: 'ws-campus', who: 'newstudent', title: 'First use: see it work with samples', run: () => go('/chat') },
+  { ws: 'ws-campus', who: 'newstudent', title: 'First use: answer a sample quiz, then use your own file', run: () => go('/samples/normalization-quick') },
+  { ws: 'ws-campus', who: 'applicant', title: 'First use: look at samples without signing in', run: () => { visitUte(); go('/chat'); } },
+  { ws: 'ws-campus', who: 'newstudent', title: 'Empty screens: Work before anything is made', run: () => goThen('/work', () => { S.pageState = 'empty'; S.navLoading = false; refresh(); }) },
+  { ws: 'ws-campus', who: 'student', title: 'AI allowance: 82 % used', run: () => { D.aiQuota = { percent: 82, scope: 'member' }; go('/chat'); } },
+  { ws: 'ws-campus', who: 'student', title: 'AI allowance: used up', run: () => { D.aiQuota = { percent: 100, scope: 'member' }; go('/chat'); } },
+  { ws: 'ws-campus', who: 'student', title: 'AI allowance: the school’s is used up', run: () => { D.aiQuota = { percent: 100, scope: 'workspace' }; go('/chat'); } },
   { ws: 'ws-campus', who: 'student', title: 'Practise from an exam paper', run: () => go('/chat?mode=practice') },
   { ws: 'ws-campus', who: 'student', title: 'Share a quiz with a link', run: () => goThen('/work/w-ute-pr-c5', () => A['sh-share']?.({ dataset: { type: 'work', id: 'w-ute-pr-c5' } })) },
   { ws: 'ws-campus', who: 'student', title: 'Find a form on the university map (faculty › department › major)', run: () => go('/knowledge/map') },
@@ -194,7 +200,7 @@ MENUS.journeys = () => {
     [...new Set(JOURNEYS.filter(j => j.ws === ws).map(j => j.who))].forEach(who => {
       out.push({ section: `${wl} · ${personaLabel(who)}` });
       JOURNEYS.filter(j => j.ws === ws && j.who === who).forEach(j => out.push({ label: j.title, run: () => {
-        S.persona = who; S.ui = {}; S.signedIn = true; S.expired = false; S.modal = null;
+        S.persona = who; S.ui = {}; delete D.aiQuota; S.signedIn = true; S.expired = false; S.modal = null;
         if (S.ws !== ws && !(ws === 'ws-northwind' && S.ws === 'ws-nwfin')) { S.ws = ws; applyTheme(); }
         persist(); j.run();
       } }));

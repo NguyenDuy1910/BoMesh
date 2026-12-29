@@ -422,8 +422,6 @@
     inp.addEventListener('change', () => { uploadToMyFiles(fromFiles(inp.files || [])); inp.remove(); });
     document.body.appendChild(inp); inp.click();
   });
-  /** Prototype only: a sample file, for reviewers without one at hand. */
-  A['lib-sample'] = el => uploadToMyFiles([samples().find(s => s.name === el.dataset.name) || { name: el.dataset.name, size: +el.dataset.size }]);
   /** Files dragged over My files: the whole page takes them (its veil says so); folders add the files inside them. */
   const dropZone = e => e.target.closest?.('[data-drop="my-files"]');
   const carriesFiles = e => [...(e.dataTransfer?.types || [])].includes('Files');
@@ -435,8 +433,6 @@
     if (entries.some(x => x.isDirectory)) walkEntries(entries).then(uploadToMyFiles);
     else uploadToMyFiles(fromFiles(e.dataTransfer?.files || []));
   });
-  /** Sample files the empty My files offers (prototype only). */
-  X.uploadSamples = () => samples().filter(s => !isZip(s.name) || s.members).slice(0, 3);
 
   /* ═══════════════ How a contribution reads ═══════════════ */
   const who = (by, d) => (by === me().id ? 'You' : by ? actorName(by) : contributorName(d));

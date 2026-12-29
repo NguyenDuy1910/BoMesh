@@ -38,9 +38,6 @@ const vi = {
 
   /** Empty Browse: nothing readable yet. */
   empty: {
-    title: "Chưa có tài liệu",
-    canUpload: "Tài liệu sẽ hiện ở đây sau khi được duyệt và xử lý. Hãy gửi tệp để duyệt hoặc kết nối một nguồn dữ liệu.",
-    nothingShared: "Chưa có gì được chia sẻ với bạn.",
     newCollection: "Tạo kho tài liệu",
   },
 
@@ -170,9 +167,6 @@ export const browseText = defineMessages(vi, {
   },
 
   empty: {
-    title: "No documents yet",
-    canUpload: "Documents appear here once they’re approved and processed. Contribute a file for review, or connect a source.",
-    nothingShared: "Nothing has been shared with you yet.",
     newCollection: "New collection",
   },
 

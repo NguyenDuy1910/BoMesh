@@ -50,6 +50,7 @@ from sqlalchemy.pool import NullPool
 from bomesh.db.engine import SessionFactory, get_engine, transaction_scope
 from bomesh.db.models import IngestionRun, IngestionSource, IngestionSync
 from bomesh.runtime import AppRuntime
+from bomesh.services.ai_usage.ledger import AiUsageLedger
 from bomesh.services.ingestion.executor import (
     STATUS_POLL_SECONDS,
     BatchRetry,
@@ -223,15 +224,18 @@ class IngestionWorker:
         previews: PreviewEngine | None = None,
         lane: RunLane | None = None,
         stop_when_idle: bool = False,
+        ai_usage: AiUsageLedger | None = None,
     ) -> None:
         """``lane`` (default ``config.run_lane``) picks the runs this worker claims;
         a ``bulk`` worker takes no syncs, schedules, ``maintenance`` or ``previews``.
         ``stop_when_idle``: stop once a claim pass finds no run to take and none runs.
+        ``ai_usage`` writes what the documents' model calls use while the worker runs.
         """
         self._lane: RunLane = lane or config.run_lane
         if self._lane == "bulk" and (maintenance or previews is not None):
             raise ValueError("a bulk lane worker runs no maintenance and no previews")
         self._stop_when_idle = stop_when_idle
+        self._ai_usage = ai_usage
         self._sessions = sessions
         self._runs = runs
         self._ingestion = ingestion
@@ -273,6 +277,7 @@ class IngestionWorker:
                 config=runtime.config.ingestion_worker,
                 lane=lane,
                 stop_when_idle=stop_when_idle,
+                ai_usage=runtime.ai_usage_ledger(),
             )
         index, storage = runtime.item_index(), runtime.object_storage()
         payloads, payload_seconds, payload_limit = PAYLOAD_RECONCILIATION
@@ -325,6 +330,7 @@ class IngestionWorker:
             previews=runtime.preview_engine(),
             lane=lane,
             stop_when_idle=stop_when_idle,
+            ai_usage=runtime.ai_usage_ledger(),
         )
 
     # -- Lifecycle -------------------------------------------------------------------
@@ -344,6 +350,11 @@ class IngestionWorker:
             log.warning("orphaned documents could not be released", exc_info=True)
         loops = [
             asyncio.create_task(self._every(self._config.poll_seconds, self.claim)),
+            *(
+                (asyncio.create_task(self._ai_usage.run()),)
+                if self._ai_usage is not None
+                else ()
+            ),
             *(
                 (asyncio.create_task(self._every(SCHEDULE_SECONDS, self.fire_schedules)),)
                 if self._lane == "default"

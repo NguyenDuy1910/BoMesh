@@ -5,6 +5,7 @@ import { Activity, ArrowRight, Copy, Download, Info, Search, Zap } from "lucide-
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { AdminHeader } from "@/components/admin";
 import {
   ClearFilters,
   DataTable,
@@ -15,9 +16,7 @@ import {
   IconButton,
   KeyValue,
   Page,
-  PageHeader,
   Pager,
-  PreviewChip,
   SearchInput,
   Segmented,
   SkeletonRows,
@@ -86,9 +85,12 @@ function targetLabel(target: string | undefined, l: Lookups): string {
   return (t.kinds as Record<string, string>)[kind] ?? t.resource;
 }
 
+/** An account's own name; a target below one (`users/{id}/preferences`) names no account, and asking for it fails the whole read. */
+const ACCOUNT = /^users\/[^/]+$/;
+
 /** Names everyone an event mentions (actor, and a user target) so one batch read can resolve them. */
 function peopleOf(platform: readonly PlatformAuditEvent[], workspace: readonly WorkspaceAuditEvent[]): string[] {
-  return [...platform, ...workspace].flatMap((e) => [e.actor ?? "", e.target ?? ""]).filter((n) => n.startsWith("users/"));
+  return [...platform, ...workspace].flatMap((e) => [e.actor ?? "", e.target ?? ""]).filter((n) => ACCOUNT.test(n));
 }
 
 /** Rows for events already merged newest first by the server read (platform events plus workspace lifecycle events). */
@@ -208,10 +210,9 @@ export function AuditPage() {
   const to = selected ? related(selected) : null;
 
   return (
-    <Page width="wide">
-      <PageHeader
+    <Page width="admin">
+      <AdminHeader
         title={m.nav.auditLog}
-        chips={<PreviewChip tooltip={p.shared.previewTip} />}
         actions={
           <Button variant="tertiary" isDisabled={!events.data || exporting} onPress={() => void exportCsv()}>
             <Download className="i" aria-hidden />

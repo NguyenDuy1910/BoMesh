@@ -483,7 +483,7 @@ function composerHtml({ key, holder, placeholder, streaming, making, lg }) {
   const files = composerFiles(key);
   const send = streaming
     ? btn('', { v: 'tertiary', icon: 'stop', tip: 'Stop answering', act: 'chat-stop', cls: 'chat-composer__send' })
-    : (making ? btn('', { v: 'tertiary', icon: 'stop', tip: 'Stop writing the quiz', act: 'work-stop', data: { id: making.id }, cls: 'chat-composer__send chat-composer__stop' }) : '') + btn('', { v: 'primary', icon: 'arrow-up', tip: 'Send', act: 'chat-send', id: 'chat-send', cls: 'chat-composer__send' });
+    : (making ? btn('', { v: 'tertiary', icon: 'stop', tip: 'Stop writing the quiz', act: 'work-stop', data: { id: making.id }, cls: 'chat-composer__send chat-composer__stop' }) : '') + btn('', { v: 'primary', icon: 'arrow-up', tip: 'Send', act: 'chat-send', id: 'chat-send', cls: 'chat-composer__send', disabled: quotaOut() });
   const ph = target ? `Ask for changes to ${target.title}` : placeholder || scopePlaceholder(holder);
   return `<div class="${cx('chat-composer', lg && 'chat-composer--lg', making && 'is-making')}" id="chat-composer">
     <div class="chat-composer__files" id="chat-files" ${files ? '' : 'hidden'}>${files}</div>
@@ -883,8 +883,7 @@ X.selectAsk.on({
 A['chat-new'] = () => { if (S.navOpen) S.navOpen = false; if (S.cur?.r.page !== 'chats' || S.cur?.query?.mode) go('/chat'); else refresh(); setTimeout(focusComposer, 0); };
 /** New chat (/chat): the heading, the mode tabs (features/chat-modes.js) and the one composer. The chosen mode sets the
     lead line (its description; a new member's lead in the default mode), the composer's hint and what is under it: a mode
-    with templates shows them as starters; one without shows example questions, then Getting started for new members
-    (onboarding.js) and — when some exist — the conversations whose answers rely on documents that changed since. All
+    with templates shows them as starters; one without shows example questions and — when some exist — the conversations whose answers rely on documents that changed since. All
     your conversations are the sidebar's Recent list.
     Loading (DESIGN_SYSTEM.md › Loading and arrival): the heading, tabs, composer and example questions are final at
     first paint (the member's join time and the assistant are kept with the workspace); what follows them appends
@@ -893,12 +892,16 @@ P.chats = ({ query = {} } = {}) => {
   const c = composer('new');
   pageHeader({ title: 'New chat' });
   const M = X.chatModes, key = M ? M.sync(query) : '', mode = M?.byKey(key) || null;
-  const welcome = X.onboarding.title();
+  const isNew = X.chat.isNew();
   // One heading for every mode; the lead line is the mode's, so the composer sits at the same height in each.
-  const head = { title: welcome?.title || D.assistant?.welcome || 'What can I help you find?', lead: (M?.isDefault(key) && welcome?.lead) || (mode ? M.txt(mode.description) : 'Answers come from the documents you can read, each with its source.') };
+  const head = { title: isNew ? `Welcome, ${me().name}` : D.assistant?.welcome || inLang('What would you like to ask today?', 'Bạn cần hỏi gì hôm nay?'), lead: (isNew && M?.isDefault(key) && inLang('Ask, practise and write reports from documents.', 'Hỏi, luyện tập và viết báo cáo từ tài liệu.')) || (mode ? M.txt(mode.description) : 'Answers come from the documents you can read, each with its source.') };
   const hasTemplates = !!mode && M.templatesOf(mode).length > 0;
-  const starters = (hasTemplates ? X.chatExamples?.templates(mode) : X.chatExamples?.questions(mode)) || '';
   const loading = pageLoading(), fresh = arrival();
+  // First use (features/samples.js): samples come before the mode's quick starts; Ask's example questions only show with the
+  // workspace's own starters over documents to ask about. With work of one's own, New chat is as it always was.
+  const samples = X.samples.home(mode, M?.isDefault(key) ?? true);
+  const first = samples.stage !== 'own';
+  const starters = (hasTemplates ? X.chatExamples?.templates(mode) : !first || (X.assistantStarters?.().length && X.samples.hasKnowledge()) ? X.chatExamples?.questions(mode) : '') || '';
   let rest = '';
   if (!hasTemplates && !loading) {
     const stale = myConvs().filter(cv => outdatedAnswers(cv).length).sort((a, b) => b.at - a.at);
@@ -906,13 +909,13 @@ P.chats = ({ query = {} } = {}) => {
       <h2 class="chat-review__title" id="chat-review-h">${ic('retry', 'i-sm')}<span>${esc(stale.length === 1 ? '1 conversation relies on a document that changed' : `${stale.length} conversations rely on documents that changed`)}</span></h2>
       ${stale.slice(0, 3).map(cv => `<a class="chat-review__item" href="#/chat/${esc(cv.id)}"><span class="chat-review__name truncate" translate="no">${esc(cv.title)}</span>${X.conversations.staleLine(cv)}</a>`).join('')}
     </section>` : '';
-    rest = `${X.onboarding.gettingStarted(fresh)}${review}`;
+    rest = review;
   }
   return `<div class="chat-canvas chat-drop" data-drop="new"${loading ? ' aria-busy="true"' : ''}><div class="chat-canvas__inner">
     <h1 class="chat-canvas__title">${esc(head.title)}</h1>
     ${head.lead ? `<p class="chat-canvas__lead">${esc(head.lead)}</p>` : ''}
-    <div class="chat-ask" id="chat-ask">${M ? M.selector(key) : ''}${composerHtml({ key: 'new', holder: c, lg: true, placeholder: mode ? M.txt(mode.placeholder) : '' })}${starters}</div>
-    ${rest}
+    <div class="chat-ask" id="chat-ask">${M ? M.selector(key) : ''}${composerHtml({ key: 'new', holder: c, lg: true, placeholder: mode ? M.txt(mode.placeholder) : '' })}${quotaNote()}${first && hasTemplates && !samples.hidden ? '' : starters}</div>
+    ${first ? samples.html : ''}${first && hasTemplates && !samples.hidden ? starters : ''}${rest}${first ? '' : samples.html}
   </div></div>`;
 };
 AFTER.chats = ({ changed }) => { if (changed) { cui().panel = null; cui().edit = null; } afterComposer(changed); X.chatModes?.after(); };
@@ -944,7 +947,7 @@ P.chatThread = ({ params }) => {
   return `<div class="split chat-split">
     <div class="split__main chat-main chat-drop" data-drop="${conv.id}">
       <div class="chat-scroll" id="chat-scroll" data-keep-scroll>${gate({ ok, loading: threadSkel, error: ok, empty: ok })}</div>
-      <div class="chat-dock"><div class="chat-dock__inner">${streaming ? '' : X.chatFiles?.quickAsks?.(conv.id) || ''}${composerHtml({ key: conv.id, holder: conv, placeholder: 'Ask a follow-up', streaming, making: X.work.makingIn(conv.id) })}</div></div>
+      <div class="chat-dock"><div class="chat-dock__inner">${streaming ? '' : X.chatFiles?.quickAsks?.(conv.id) || ''}${quotaNote()}${composerHtml({ key: conv.id, holder: conv, placeholder: 'Ask a follow-up', streaming, making: X.work.makingIn(conv.id) })}</div></div>
     </div>${side}</div>`;
 };
 AFTER.chatThread = ({ params, changed }) => {
@@ -1091,7 +1094,7 @@ X.recordAsk = (holder, docs, q, text, citations = []) => {
 /** Send the composer's message — in every mode the same: it starts (or continues) the conversation. A visitor can write
     it; sending asks them to sign in first, then it's sent as written. */
 A['chat-send'] = () => {
-  if (!composer(composerKey()).draft.trim()) { $('#chat-input')?.focus(); return; }
+  if (!composer(composerKey()).draft.trim() || quotaOut()) { $('#chat-input')?.focus(); return; }
   requireMember('ask', sendComposer);
 };
 function sendComposer() {
@@ -1293,8 +1296,7 @@ A['esc-page'] = () => {
 };
 
 /* ═══════════════ Product tour: New chat and the sidebar ═══════════════
-   A short, modal walk through New chat and the sidebar, by choice only: Getting started's "Take the tour" and the account menu
-   (Help › Product tour); it opens New chat and waits until it has finished loading. The page is dimmed
+   A short, modal walk through New chat and the sidebar, by choice only: the account menu's Help › Product tour; it opens New chat and waits until it has finished loading. The page is dimmed
    around a spotlight on the step's target and is inert while the tour runs: no clicks, no shortcuts (⌘K), no menus.
    Escape and Skip tour end it; Back / Next / Done move. Steps are resolved whenever the card is painted, so one whose
    target isn't on screen is skipped, and the ring and card follow their target when the page scrolls, resizes or changes.
@@ -1304,7 +1306,7 @@ A['esc-page'] = () => {
 const touch = () => matchMedia('(hover: none)').matches;
 const TOUR = [
   { id: 'ask', sel: '#chat-ask', title: 'Ask anything', body: () => `Answers come only from documents you can read in ${curWs().name}, with their sources. Attach files or choose what to search; the suggestions are questions people in your role ask.` },
-  { id: 'start', sel: '.onb-start:not(.onb-start--done)', title: 'What to do first', body: () => 'Three first steps, each with its button. They tick themselves off as you do them.' },
+  { id: 'start', sel: '#home-samples', title: inLang('Try a sample', 'Thử với tài liệu mẫu'), body: () => inLang('Finished results from a sample document: answer a question, read an answer with its source, open a report.', 'Kết quả đã làm xong từ tài liệu mẫu: trả lời một câu hỏi, đọc câu trả lời có nguồn, mở một báo cáo.') },
   { id: 'knowledge', sel: '#nav-knowledge', title: 'Knowledge', body: () => 'Everything the workspace holds, by domain, work, document type and audience. A topic opens its documents.' },
   { id: 'chat', sel: '#nav-chat', title: 'New chat', body: () => 'Come back here any time to start a conversation. Your conversations are listed under Recent, lower in the sidebar.' },
   { id: 'search', sel: '#side-search, #topbar-search', title: 'Find anything', body: () => touch() ? 'Search conversations, documents and pages.' : 'Search conversations, documents and pages, or press ⌘K.' },
@@ -1436,7 +1438,7 @@ function tourEnd(done) {
   if (tourAt == null) return;
   tourAt = null; tourUnmount();
   const back = tourBack; tourBack = null;
-  if (done) { A['onb-ask']?.(); toast('You’re all set. Ask your first question or open a document.'); }
+  if (done) { focusComposer(); toast('You’re all set. Ask your first question or open a document.'); }
   else ((back?.isConnected && back !== document.body) ? back : $('#chat-input'))?.focus({ preventScroll: true });
 }
 /** Opens New chat (closing whatever is open), waits until it has finished loading, then shows the first step on screen. */
@@ -1485,7 +1487,24 @@ window.addEventListener('keydown', e => {
 }, true);
 
 /* Internal API shared with chat-files.js and conversations.js */
-X.chat = { findMsg, answer, flowOf, plain, makeTitle, cui, composer, composerKey, composerHtml, composerFiles, afterComposer, changedSources, outdatedAnswers, canDoc, visCites, normFile, mineKb, isMine, paint, focusComposer, ensureSeed, lastLine, ask, CLAIMS, holderSpace, setSpace,
+/** In their first 30 days: greeted by name. */
+const isNewMember = () => { const m = memberById(me().id); return !!m?.joined && NOW - m.joined < 30 * DAY; };
+/* ── The month's AI allowance (GetMemberAiQuota) ──
+   Quiet from 80 percent; at the limit the composer says so, names the day it starts again and doesn't send. Samples and
+   everything already made stay open. D.aiQuota = { percent, scope: 'member' | 'workspace' } stands for the server's answer. */
+DATA_KEYS.push('aiQuota');
+const quota = () => (isVisitor() ? null : D.aiQuota || null);
+const quotaOut = () => (quota()?.percent || 0) >= 100;
+const quotaReset = () => { const d = new Date(); return fmtDate(+new Date(d.getFullYear(), d.getMonth() + 1, 1)); };
+function quotaNote() {
+  const q = quota(); if (!q || q.percent < 80) return '';
+  if (q.percent < 100) return `<p class="quota">${esc(q.scope === 'workspace' ? inLang(`Your school has used ${q.percent}% of this month’s AI allowance.`, `Trường đã dùng ${q.percent}% lượt AI của tháng này.`) : inLang(`You have used ${q.percent}% of your AI allowance this month.`, `Bạn đã dùng ${q.percent}% lượt AI của tháng này.`))}</p>`;
+  const words = q.scope === 'workspace'
+    ? inLang(`Your school’s shared AI allowance for this month is used up. It starts again on ${quotaReset()}; ask an administrator if you need it sooner. Samples and everything you made stay open.`, `Trường đã dùng hết lượt AI chung của tháng này. Lượt mới bắt đầu ngày ${quotaReset()}; nếu cần sớm hơn, hãy hỏi quản trị viên. Mẫu và những gì bạn đã làm vẫn mở được.`)
+    : inLang(`You have used up your AI allowance for this month. It starts again on ${quotaReset()}. Samples and everything you made stay open.`, `Bạn đã dùng hết lượt AI của tháng này. Lượt mới bắt đầu ngày ${quotaReset()}. Mẫu và những gì bạn đã làm vẫn mở được.`);
+  return `<p class="quota quota--stop" role="status">${ic('clock', 'i-sm')}<span>${esc(words)}</span></p>`;
+}
+X.chat = { isNew: isNewMember, quotaNote, start, findMsg, answer, flowOf, plain, makeTitle, cui, composer, composerKey, composerHtml, composerFiles, afterComposer, changedSources, outdatedAnswers, canDoc, visCites, normFile, mineKb, isMine, paint, focusComposer, ensureSeed, lastLine, ask, CLAIMS, holderSpace, setSpace,
   /** A stored answer's text as a thread shows it, with its own markers (a link's page, features/shares.js). */
   textHtml: (text, ctx) => X.reveal.html(text, inlineOf(ctx)),
   busy: () => !!run, streamingIn: id => run?.conv === id, stopIfIn: id => { if (run?.conv === id) run.stop = true; } };

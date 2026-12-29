@@ -32,6 +32,9 @@ route('/requests/:id', { page: 'requestItem', mode: 'workspace', nav: 'requests'
 // New chat (/chat) starts a conversation; an open one (/chat/:id) is marked in the sidebar's Recent list, not on New chat.
 route('/chat', { page: 'chats', mode: 'workspace', nav: 'chat', title: 'New chat', bare: true, simLoad: true });
 route('/chat/:id', { page: 'chatThread', mode: 'workspace', nav: 'conversation', title: 'Conversation', bare: true });
+// Samples: finished examples shipped with BoMesh (features/samples.js); anyone may open them, signed in or not.
+route('/samples', { page: 'samples', mode: 'workspace', nav: 'chat', title: 'Samples', simLoad: true });
+route('/samples/:id', { page: 'sample', mode: 'workspace', nav: 'chat', title: 'Sample', bare: true, simLoad: true });
 // A link someone was sent: a share (/s/{share id}, or its token when it shows the content by itself) or an invite (/s/{token}). Works signed out (features/shares.js).
 route('/s/:token', { page: 'share', mode: 'auth', title: 'Shared link' });
 // Your work: your project folders, your submissions (your conversations are the sidebar's Recent list).
@@ -45,6 +48,7 @@ route('/knowledge/map', { page: 'atlas', mode: 'workspace', nav: 'knowledge', ti
 route('/knowledge/library', { page: 'library', mode: 'workspace', nav: 'knowledge', title: 'My library', simLoad: true });
 route('/doc/:id', { page: 'docViewer', mode: 'workspace', nav: 'knowledge', title: 'Document', bare: true });
 // Workspace admin
+route('/ai-usage', { page: 'aiUsage', mode: 'workspace', nav: 'ai-usage', title: 'AI usage', perm: 'tenant.manage', simLoad: true });
 route('/overview', { page: 'overview', mode: 'workspace', nav: 'overview', title: 'Overview', perm: 'tenant.manage', simLoad: true });
 // Knowledge Studio: the one place knowledge is run, its sections listed under it in the sidebar —
 //   Documents (every document: All · Processing · Review; publication and processing are separate states, nothing is
@@ -59,11 +63,12 @@ route('/assistant', { page: 'assistant', mode: 'workspace', nav: 'assistant', ti
 route('/activity', { page: 'activity', mode: 'workspace', nav: 'activity', title: 'Activity', perm: 'audit.read', simLoad: true });
 route('/settings', { page: 'settings', mode: 'workspace', nav: 'settings', title: 'Settings', perm: 'tenant.manage' });
 // Platform operator
+route('/p/overview', { page: 'pOverview', mode: 'platform', nav: 'p-overview', title: 'Overview', perm: 'platform.tenant.read', simLoad: true });
 route('/p/workspaces', { page: 'pWorkspaces', mode: 'platform', nav: 'p-workspaces', title: 'Workspaces', perm: 'platform.tenant.read', simLoad: true });
 route('/p/users', { page: 'pUsers', mode: 'platform', nav: 'p-users', title: 'Users', perm: 'platform.user.read', simLoad: true });
 route('/p/connectors', { page: 'pConnectors', mode: 'platform', nav: 'p-connectors', title: 'Connectors', perm: 'platform.tenant.read' });
 route('/p/indexing', { page: 'pIndexing', mode: 'platform', nav: 'p-indexing', title: 'Indexing', perm: 'platform.health.read', simLoad: true });
-route('/p/usage', { page: 'pUsage', mode: 'platform', nav: 'p-usage', title: 'Usage', perm: 'platform.tenant.read', simLoad: true });
+route('/p/usage', { page: 'pUsage', mode: 'platform', nav: 'p-usage', title: 'AI usage', perm: 'platform.tenant.read', simLoad: true });
 route('/p/audit', { page: 'pAudit', mode: 'platform', nav: 'p-audit', title: 'Audit log', perm: 'platform.audit.read', simLoad: true });
 route('/p/health', { page: 'pHealth', mode: 'platform', nav: 'p-health', title: 'System health', perm: 'platform.health.read' });
 // Prototype-only

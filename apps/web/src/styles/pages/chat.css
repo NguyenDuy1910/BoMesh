@@ -9,6 +9,8 @@
 .chat-canvas { position: relative; flex: 1 1 auto; min-width: 0; min-height: 0; overflow-y: auto; display: flex; justify-content: center; padding: clamp(32px, 12vh, 120px) var(--space-6) var(--space-14); }
 .chat-canvas__inner { display: flex; flex-direction: column; gap: 16px; width: 100%; max-width: var(--layout-conversation); }
 .chat-canvas__title { margin: 0 0 8px; text-align: center; font-size: var(--text-2xl); line-height: var(--leading-2xl); font-weight: var(--weight-semibold); letter-spacing: -0.015em; text-wrap: balance; }
+.chat-canvas__lead { margin: -16px 0 8px; text-align: center; font-size: 15px; line-height: 1.55; color: var(--muted); text-wrap: pretty; }
+@container app (max-width: 679px) { .chat-canvas__lead { font-size: 14px; } }
 /* The new-chat box (#chat-ask, the product tour's first target): the mode tabs and the composer; the whole box takes dropped files. */
 .chat-start { position: relative; display: flex; flex-direction: column; gap: 16px; }
 .chat-review { display: flex; flex-direction: column; gap: 2px; margin-top: 16px; padding: 10px 6px 6px; border-radius: var(--radius-xl); background: color-mix(in oklab, var(--warning-soft) 45%, var(--surface)); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--warning) 22%, transparent); }

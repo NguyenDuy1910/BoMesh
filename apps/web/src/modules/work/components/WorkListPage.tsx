@@ -2,17 +2,19 @@
 
 import { Button } from "@heroui/react";
 import clsx from "clsx";
-import { Plus } from "lucide-react";
+import { Plus, Sparkles } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { startNewChat } from "@/components/shell/newChat";
 import { ErrorState, NoMatches, Page, PageHeader, Pager, SearchInput, Section } from "@/components/ui";
+import { samplesText } from "@/i18n/messages/samples";
 import { workText } from "@/i18n/messages/work";
 import { useAppear } from "@/lib/appear";
 import { SEARCH_PAUSE_MS, useDebounced } from "@/lib/debounce";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
+import { MyFileButton, SampleEmpty } from "@/modules/samples";
 
 import { groupWork } from "../list";
 import { useWorkCount, useWorkList, WORK_PAGE } from "../queries";
@@ -27,11 +29,12 @@ import { FailedWork, GoOn } from "./WorkSections";
  * progress (being generated: the live step and Stop), Practice and mock exams, Reports, Other, Shared with me; one group
  * alone has no heading. My quizzes of one title are one card, the others in its menu. What couldn't be made is one folded
  * line at the end. Search shows once there is work and matches titles. With no work yet (a visitor has none: nothing of
- * theirs is read) one line says what is made in New chat shows up here.
+ * theirs is read) a finished quiz and report stand in for them (`SampleEmpty`).
  */
 export function WorkListPage() {
   const m = useMessages();
   const t = useMessages(workText).list;
+  const empty = useMessages(samplesText).empty;
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -88,7 +91,7 @@ export function WorkListPage() {
   const actions = (
     <>
       {hasWork ? <SearchInput value={q} onChange={search} placeholder={t.search} label={t.search} className="work-search" /> : null}
-      <Button variant="primary" onPress={() => startNewChat((href) => router.push(href))}>
+      <Button variant={hasWork ? "primary" : "secondary"} onPress={() => startNewChat((href) => router.push(href))}>
         <Plus className="i" aria-hidden />
         {t.create}
       </Button>
@@ -98,10 +101,11 @@ export function WorkListPage() {
   /** The cards read after the first paint fade in where their skeletons were. */
   const appear = useAppear(!visitor && (list.isPending || total.isPending));
   let body: React.ReactNode;
-  if (visitor) body = <p className="work-first">{t.firstRun}</p>;
+  const first = visitor || (!list.isPending && !total.isPending && !list.isError && !total.data && !rows.length);
+  if (first)
+    body = <SampleEmpty className={appear} icon={Sparkles} title={empty.work.title} description={empty.work.desc} kinds={["QUIZ", "REPORT"]} action={<MyFileButton label={empty.work.action} />} />;
   else if (list.isPending || total.isPending) body = <WorkGridSkeleton />;
   else if (list.isError) body = <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
-  else if (!total.data && !rows.length) body = <p className={clsx("work-first", appear)}>{t.firstRun}</p>;
   else if (!rows.length) body = <NoMatches what={t.noMatchesWhat} onClear={() => search("")} />;
   else
     body = (

@@ -220,20 +220,28 @@ export function SourceButton({ source }: { source?: QuizSource }) {
 /**
  * Where a question comes from, where its source goes: the cited passage — only its name behind a shared link, where no
  * document opens — or, for a question written without a document (its answer-key line ends with no link), the tag saying it
- * is general knowledge.
+ * is general knowledge. `onOpen`: the document stands beside the paper (a sample), so the name leads to its passage there.
  */
-export function QuestionSource({ source }: { source?: QuizSource }) {
+export function QuestionSource({ source, onOpen }: { source?: QuizSource; onOpen?: () => void }) {
   const t = useMessages(workText).quiz;
   if (source?.href) return <SourceButton source={source} />;
-  if (source)
-    return (
-      <span className="quiz-src">
+  if (source) {
+    const name = (
+      <>
         <Quote className="i i-xs" aria-hidden />
         <span className="truncate" translate="no">
           {source.label}
         </span>
-      </span>
+      </>
     );
+    return onOpen ? (
+      <button type="button" className="quiz-src" aria-label={t.openSource(source.label)} onClick={onOpen}>
+        {name}
+      </button>
+    ) : (
+      <span className="quiz-src">{name}</span>
+    );
+  }
   return (
     <span className="quiz-general" title={t.generalKnowledgeTip} translate="yes">
       <Globe className="i i-sm" aria-hidden />

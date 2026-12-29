@@ -39,6 +39,7 @@ from bomesh.agent import (
     UserTurn,
     WorkCreator,
 )
+from bomesh.agent.agent import PROVIDER_LIMIT_REACHED
 from bomesh.agent.models import AgentContext
 from bomesh.agent.modes import AssistantMode
 from bomesh.agent.protocol import (
@@ -67,6 +68,7 @@ from bomesh.errors import (
     rpc_status,
 )
 from bomesh.iam import WorkspaceAccess
+from bomesh.services.ai_usage.metering import AI_USAGE, ai_usage_scope
 from bomesh.services.conversations.records import AnswerCitation
 from bomesh.services.conversations.turn_store import (
     ConversationService,
@@ -260,12 +262,16 @@ class ChatService:
         reply = _Reply(turn.request)
         yield reply.created()
         try:
-            async for event in events:
-                forwarded = reply.accept(event)
-                if forwarded is not None:
-                    yield forwarded
-            else:
-                reply.finish()
+            # The turn's model calls, its tools' included, count for the person who asked.
+            with ai_usage_scope(
+                tenant_id=turn.access.workspace_id, user_id=turn.access.user_id, purpose="chat"
+            ):
+                async for event in events:
+                    forwarded = reply.accept(event)
+                    if forwarded is not None:
+                        yield forwarded
+                else:
+                    reply.finish()
         except Exception:  # noqa: BLE001 - a broken turn is stored and reported as failed
             _log.exception("chat turn failed: conversation=%s", turn.request.conversation_id)
             reply.fail(Internal("The assistant failed.", reason="AGENT_EXECUTION_FAILED"))
@@ -280,6 +286,7 @@ class ChatService:
                     artifact_ids=_artifact_ids(sandbox, work),
                     read_ids=_read_ids(resolver, sandbox, work),
                 )
+            AI_USAGE.flush_soon()
         yield reply.terminal()
 
     async def _store(
@@ -477,6 +484,9 @@ def _failure(error: ResponseError | None) -> ServiceError:
     reason = error.code.upper()
     if error.code == "invalid_request":
         return InvalidArgument(error.message, reason="INVALID_REQUEST")
+    if error.code == PROVIDER_LIMIT_REACHED:
+        # The provider's own limit or key, not the reader's quota: the web says so.
+        return Unavailable(error.message, reason=reason)
     return Internal(error.message, reason=reason)
 
 

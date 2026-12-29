@@ -6,7 +6,8 @@ import { useEffect } from "react";
 
 import { useStudioAccess } from "@/components/shell/badges";
 import { NoAccess } from "@/components/shell/NoAccess";
-import { Page, PageHeader, SkeletonRows } from "@/components/ui";
+import { AdminHeader } from "@/components/admin";
+import { Page, SkeletonRows } from "@/components/ui";
 import { useMessages } from "@/lib/i18n";
 import { studioAddress, studioLanding, studioSections } from "@/lib/navigation";
 import { useSourcesNeedAttention } from "@/modules/ingestion";
@@ -20,7 +21,7 @@ function SectionPending() {
   const m = useMessages();
   return (
     <>
-      <PageHeader title={m.nav.studio} />
+      <AdminHeader title={m.nav.studio} />
       <SkeletonRows rows={6} />
     </>
   );
@@ -80,7 +81,7 @@ export function StudioPage() {
   // Still pending: the same page frame (width, header) as the loaded page, so the top row never moves when it lands.
   if (!sections.length)
     return access.pending ? (
-      <Page width="wide" className="page--studio cur">
+      <Page width="admin" className="page--studio cur">
         <SectionPending />
       </Page>
     ) : (
@@ -88,7 +89,7 @@ export function StudioPage() {
     );
 
   return (
-    <Page width="wide" className="page--studio cur">
+    <Page width="admin" className="page--studio cur">
       {next || (!explicit && landingPending) ? (
         <SectionPending />
       ) : tab === "documents" ? (

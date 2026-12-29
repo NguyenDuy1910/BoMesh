@@ -6,7 +6,9 @@ import { ArrowDown, ArrowUp, Eye, FileText, Paperclip, Plus, SlidersHorizontal, 
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 
-import { ChoiceGroup, Disclosure, ErrorState, IconButton, Page, PageHeader, SaveBar, SkeletonCards, StatusChip, SwitchRow, toast } from "@/components/ui";
+import { AdminHeader } from "@/components/admin";
+import { ChoiceGroup, Disclosure, ErrorState, IconButton, Page, SaveBar, SkeletonCards, StatusChip, SwitchRow, toast } from "@/components/ui";
+import { chatText } from "@/i18n/messages/chat";
 import { assistantSettingsText } from "@/i18n/messages/assistant-settings";
 import { errorMessage } from "@/lib/api/client";
 import { fmtNum, plural } from "@/lib/format";
@@ -65,8 +67,8 @@ export function AssistantPage() {
   const query = useQuery({ queryKey: chatKeys.assistant(ws), queryFn: () => getAssistant(ws) });
   const [previewing, setPreviewing] = useState(false);
   return (
-    <Page>
-      <PageHeader
+    <Page width="admin">
+      <AdminHeader
         title={m.nav.assistant}
         actions={
           query.data ? (
@@ -99,6 +101,7 @@ function AssistantEditor({ published, previewing, onPreviewClose }: { published:
   const router = useRouter();
   const qc = useQueryClient();
   const { id: ws } = useWorkspace();
+  const greeting = useMessages(chatText).home.ask;
   const t = useMessages(assistantSettingsText);
   const workspaceRoles = useRolesQuery();
   const [draft, setDraft] = useState<AssistantDraft>(() => toDraft(published));
@@ -257,9 +260,9 @@ function AssistantEditor({ published, previewing, onPreviewClose }: { published:
             </div>
           </Card>
           <Card title={t.form.chatHome} description={t.form.chatHomeDescription}>
-            <TextField value={draft.welcome} onChange={(v) => (setDraft((d) => ({ ...d, welcome: v })), touch("welcome"))} isRequired isInvalid={Boolean(show("welcome"))}>
+            <TextField value={draft.welcome} onChange={(v) => (setDraft((d) => ({ ...d, welcome: v })), touch("welcome"))} isInvalid={Boolean(show("welcome"))}>
               <Label>{t.form.welcome}</Label>
-              <Input placeholder={t.form.welcomePlaceholder} translate="no" />
+              <Input placeholder={greeting} translate="no" />
               {show("welcome") ? (
                 <FieldError>{show("welcome")}</FieldError>
               ) : (
@@ -376,6 +379,7 @@ function PreviewBody({ draft, list, as }: { draft: AssistantDraft; list: readonl
   const text = useMessages(assistantSettingsText);
   // A sample answer for the style preview: content in the interface language, so the admin judges the style in it.
   const t = text.sample;
+  const greeting = useMessages(chatText).home.ask;
   const welcome = draft.welcome.trim();
   const tiles = list.filter((s) => s.title.trim() || s.prompt.trim());
   const cite = (n: number) => <sup className="asst-cite">{n}</sup>;
@@ -389,8 +393,8 @@ function PreviewBody({ draft, list, as }: { draft: AssistantDraft; list: readonl
         <span className="t-xs muted truncate">{as}</span>
       </div>
       <div className="asst-prev__home">
-        <div className={welcome ? "asst-prev__welcome" : "asst-prev__welcome is-empty"} translate={welcome ? "no" : undefined}>
-          {welcome || text.preview.welcomeEmpty}
+        <div className="asst-prev__welcome" translate={welcome ? "no" : undefined}>
+          {welcome || greeting}
         </div>
         <div className="asst-prev__composer">
           <span className="truncate">{text.preview.askAnything}</span>

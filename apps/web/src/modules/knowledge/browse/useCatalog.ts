@@ -50,6 +50,18 @@ export interface CatalogView {
   refetch: () => unknown;
 }
 
+/** Whether there is any document here the caller can browse: what decides if an empty page points to documents or to a
+ *  sample. Undefined until known. */
+export function useHasDocuments({ enabled = true }: { enabled?: boolean } = {}): boolean | undefined {
+  const { id: ws } = useWorkspace();
+  return useQuery({
+    queryKey: [...knowledgeKeys.items(ws), "has-documents"],
+    queryFn: async () => ((await searchItems(ws, { filter: BROWSE_SCOPE, pageSize: 1 })).totalSize ?? 0) > 0,
+    enabled,
+    staleTime: 5 * 60_000,
+  }).data;
+}
+
 /** One long-lived probe: the Browse pool's size, and its owners with their names. */
 const POOL_PROBE: SearchItemsRequest = { filter: BROWSE_SCOPE, pageSize: 1, facetSpecs: [{ field: "document.owner", limit: 100, excludedFromFilter: true }] };
 

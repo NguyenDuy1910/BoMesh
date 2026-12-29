@@ -191,6 +191,7 @@
   /** Documents the caller can open in a space (what the card promises before anyone joins). */
   const docCount = sp => (X.spaceDocs ? X.spaceDocs(sp).length : 0);
   function listEmpty(tab, canCreate, useTabs) {
+    if (!isAdmin() && !visibleSpaces().length) return emptyState({ icon: 'spaces', title: inLang('No community to join yet', 'Chưa có cộng đồng nào để tham gia'), desc: inLang('A community is where a class or a group shares documents and works together. When one opens to you, it shows up here.', 'Cộng đồng là nơi một lớp hoặc một nhóm dùng chung tài liệu và làm việc cùng nhau. Khi có cộng đồng mở cho bạn, bạn sẽ thấy ở đây.'), actions: btn('New chat', { v: 'primary', act: 'chat-new' }), boxed: true });
     if (tab === 'mine') {
       const kinds = spaceTypeIds().map(t => spaceType(t).plural.toLowerCase());
       const browse = useTabs ? btn('Browse ' + spaceType(spaceTypeIds()[0]).plural.toLowerCase(), { href: '/spaces?tab=' + spaceTypeIds()[0] }) : '';

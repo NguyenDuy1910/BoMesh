@@ -133,6 +133,8 @@ Table tenants {
   status varchar(16) [not null, default: 'active', note: 'creating | active | suspended | archived. creating while the CreateWorkspace operation runs']
   ingestion_paused_at timestamptz [note: 'Workspace.ingestionState is PAUSED while set: no ingestion run and no source sync starts']
   visibility varchar(16) [not null, default: 'private', note: 'private | public (Workspace.visibility). public: listed in the public directory to anyone (ListWorkspaces visibility = PUBLIC), previewable by visitors as the all_members principal reads it in the Browse scope (auth_contract.md "Visitor preview"), and joinable by any signed-in user (:join makes an active membership with roles/workspaceMember)']
+  monthly_ai_token_limit bigint [note: 'WorkspaceAiQuota.monthlyTokenLimit: tokens the workspace may use a calendar month (UTC), set by the platform; null = no limit; CHECK >= 0']
+  member_monthly_ai_token_limit bigint [note: 'WorkspaceAiQuota.memberMonthlyTokenLimit: each member\'s monthly tokens unless tenant_memberships has their own; null = no limit; CHECK >= 0']
   settings jsonb [not null, default: `{}`, note: 'WorkspaceSettings {modules {spaces, work, requests}, branding {accent_color, map_background {image_id, file_name, content_type, size_bytes, width, height, strength, updated_by_user_id, updated_at}, logo {image_id, file_name, content_type, size_bytes, width, height, updated_by_user_id, updated_at}}, space_types [{key, display_name, icon, enabled}], workflows [{key, enabled}], default_publishing_policy, reverification_duration} plus archive {archived_at, archived_by_user_id}. map_background.image_id names the Home map image, the object workspaces/{code}/branding/map-background/{image_id}, and logo.image_id the workspace logo, workspaces/{code}/branding/logo/{image_id} (database_architecture.md "Object storage"; never a stored key); one image of each per workspace, read whole with the settings, so no table or column of their own. Read whole with the tenant row; the settings etag is a hash of this document']
   created_at timestamptz [not null]
   updated_at timestamptz [not null]
@@ -256,6 +258,7 @@ Table tenant_memberships {
   status varchar(16) [not null, default: 'active', note: 'active | suspended (Member.state)']
   joined_at timestamptz [note: 'Member.joinTime']
   last_active_at timestamptz [note: 'Member.lastActiveTime; touched (throttled) by authenticated requests in this workspace, since sessions carry no tenant']
+  monthly_ai_token_limit bigint [note: 'MemberAiQuota.monthlyTokenLimit: this member\'s own monthly tokens; null = tenants.member_monthly_ai_token_limit; 0 stops their AI use; CHECK >= 0']
   deleted_at timestamptz [note: 'DeleteMember ends the membership; a later CreateMember reactivates the row']
   created_at timestamptz [not null]
   updated_at timestamptz [not null]
@@ -423,7 +426,7 @@ Table item_revisions {
   file_name text [not null, note: 'The file name of this version (Document.fileName); sent as Content-Disposition on downloads, never part of a key']
   summary text [note: 'Change summary shown in version history']
   contribution_id uuid [note: 'the approved Contribution that produced this revision']
-  external_version text [note: 'provider version for a source-synced revision']
+  external_version text [note: 'What the content was taken from: the provider version of a source-synced revision, the artifact revision a My-files copy holds, samples/{id}@{digest} for the first revision of a copied sample']
   restored_from int [note: 'revision_number of the same Item a rollback reused']
   author varchar(16) [note: 'artifacts only, not null for them: assistant | user (ArtifactRevision.author); creator = created_by_user_id for user revisions']
   created_by_user_id uuid
@@ -1497,11 +1500,34 @@ Table platform_health_checks {
   Note: 'Kept 90 days.'
 }
 
+Table ai_usage_days {
+  id uuid [pk]
+  usage_date date [not null, note: 'UTC day']
+  tenant_id uuid [note: 'Null: a call made for no workspace']
+  user_id uuid [note: 'Whose request it was; null for system work (document processing)']
+  provider varchar(32) [not null, note: 'openai | openrouter | opencode (AiProvider ID)']
+  model varchar(255) [not null, note: 'As the provider names it in its response']
+  purpose varchar(32) [not null, note: 'chat | quiz | report | search | document_processing | other. The first four count toward limits']
+  request_count bigint [not null, default: 0]
+  input_tokens bigint [not null, default: 0, note: 'Cached ones included']
+  cached_input_tokens bigint [not null, default: 0]
+  output_tokens bigint [not null, default: 0, note: 'Reasoning included']
+  cost_usd numeric(14,6) [note: 'Sum of what the provider charged; null while its responses carry no cost']
+  updated_at timestamptz [not null]
+  indexes {
+    (tenant_id, usage_date, user_id, provider, model, purpose) [unique, note: 'NULLS NOT DISTINCT: the counter a call adds to']
+    (usage_date)
+  }
+  Note: 'AI use summed from the usage each provider response reports (database_architecture.md "AI usage and quotas"). One counter per day and key, never a row per call. Kept after the conversation, member or workspace it came from is deleted.'
+}
+
 // ───────────────────────────────────────────────────────────────────────────
 // References
 // ───────────────────────────────────────────────────────────────────────────
 
 Ref: access_sessions.user_id > users.id
+Ref: ai_usage_days.tenant_id > tenants.id
+Ref: ai_usage_days.user_id > users.id
 Ref: access_sessions.auth_identity_id > auth_identities.id
 Ref: access_sessions.parent_session_id > access_sessions.id
 Ref: auth_identities.user_id > users.id

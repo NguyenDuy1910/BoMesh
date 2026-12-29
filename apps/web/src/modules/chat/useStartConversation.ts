@@ -13,7 +13,7 @@ import { attachConversationToProject } from "@/modules/projects";
 
 import { chatKeys, createConversation, invalidateConversationLists, newConversationId, trackCreation, type Conversation, type ConversationScope } from "./api";
 import { makeTitle } from "./citations";
-import { setDraft } from "./components/Composer";
+import { setDraft } from "./drafts";
 import { discardTurn, sendTurn, stopTurn, streamingConversation, type SentFile } from "./runtime";
 
 export interface StartConversation {

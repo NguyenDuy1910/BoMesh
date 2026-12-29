@@ -11,7 +11,6 @@
 /* Quieter than the page's title: they sort the cards, the cards are what is read. */
 .work-sections .section__title { font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--muted); letter-spacing: 0; }
 /* No work yet: one muted line saying what is made in New chat shows up here. */
-.work-first { margin: 0; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--muted); }
 
 /* What a piece of work is and how long, on top of its card, in its accent. */
 .work-label { display: inline-flex; align-items: center; gap: 6px; min-height: 18px; font-size: 12.5px; line-height: 18px; font-weight: var(--weight-medium); color: var(--tone-fg); }

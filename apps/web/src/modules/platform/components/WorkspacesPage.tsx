@@ -4,7 +4,8 @@ import { Button } from "@heroui/react";
 import { Building2, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { ClearFilters, DataTable, EmptyState, FilterButton, Gate, NoMatches, Page, PageHeader, PreviewChip, SearchInput, SkeletonRows, toast, WorkspaceMark } from "@/components/ui";
+import { AdminHeader } from "@/components/admin";
+import { ClearFilters, DataTable, EmptyState, FilterButton, Gate, NoMatches, Page, SearchInput, SkeletonRows, toast, WorkspaceMark } from "@/components/ui";
 import { platformText } from "@/i18n/messages/platform";
 import { fmtNum, plural } from "@/lib/format";
 import { textOf, useMessages } from "@/lib/i18n";
@@ -89,10 +90,9 @@ export function WorkspacesPage() {
   const filtered = Boolean(q || status || template);
 
   return (
-    <Page width="wide">
-      <PageHeader
+    <Page width="admin">
+      <AdminHeader
         title={m.nav.workspaces}
-        chips={<PreviewChip tooltip={t.shared.previewTip} />}
         meta={workspaces.data?.length ? summary(workspaces.data) : undefined}
         actions={isAdmin ? createButton("primary") : null}
       />

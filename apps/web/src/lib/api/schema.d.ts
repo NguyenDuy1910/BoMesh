@@ -1323,6 +1323,234 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace}/aiQuota": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the AI quota of a workspace.
+         * @description AI use of the workspace in the current quota month (calendar month, UTC) and its limits, from the usage AI providers report with every answer. Deleted conversations keep counting.
+         */
+        get: operations["GetWorkspaceAiQuota"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Set the AI limits of a workspace.
+         * @description Sets `monthlyTokenLimit` and `memberMonthlyTokenLimit`; naming a field in `updateMask` without a value removes that limit. A negative limit → 400 INVALID_ARGUMENT. Limits apply to the next request.
+         */
+        patch: operations["UpdateWorkspaceAiQuota"];
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace}/members/{member}/aiQuota": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the AI quota of a member.
+         * @description How much of their AI quota the member has used this month and whether they can still ask. `members/me` is the caller. When the limit reached is the workspace's own, `limitScope` says so; its token counts are shown only to callers holding workspaces.getAiQuota.
+         */
+        get: operations["GetMemberAiQuota"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Set one member's AI limit.
+         * @description Sets `monthlyTokenLimit` for this member instead of the workspace's `memberMonthlyTokenLimit`; naming it in `updateMask` without a value returns them to the workspace's. 0 stops their AI use.
+         */
+        patch: operations["UpdateMemberAiQuota"];
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace}/members:listAiQuotas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the AI quotas of members.
+         * @description Active members with their AI use this month, most used first (`orderBy` `usedTokenCount`, `displayName`, `lastUseTime`, each with `desc`). `filter`: `displayName`, `state`.
+         */
+        get: operations["BrowseMemberAiQuotas"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace}:copySample": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Copy a sample into my files.
+         * @description Makes the caller's own copy of a sample to work on: its source document in their My files (`purpose` CONVERSATION_ATTACHMENT) and, with `includeResult`, its finished quiz or report as an artifact they own. Copies are ordinary private items from then on. Asking again returns the copies the caller still has instead of making others. An ANSWER sample has no result to copy.
+         */
+        post: operations["CopySample"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces:summarizeAiUsage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Summarize AI use per workspace.
+         * @description AI use of every workspace in the current quota month (UTC), by day, model and purpose (platform).
+         */
+        get: operations["SummarizeAiUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/samples": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List samples.
+         * @description Finished examples of what the assistant makes, each from a document written for it and shipped with BoMesh: read-only, the same for everyone and part of no workspace. Lists carry `preview`, not the contents.
+         */
+        get: operations["ListSamples"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/samples/{sample}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a sample.
+         * @description The sample with its contents: exactly one of `answer`, `quiz` and `report`.
+         */
+        get: operations["GetSample"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/samples/{sample}:readFile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a sample's files.
+         * @description The bytes of `file`: its source document, or the finished report as PDF or Word (a sample without a report → 400 INVALID_ARGUMENT).
+         */
+        get: operations["ReadSampleFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/aiProviders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List AI providers.
+         * @description The AI providers this deployment is configured with, their spend and limits as each provider's own API reports them (OpenAI organization costs, OpenRouter key and credits), and the state that follows. Values are at most 5 minutes old; RefreshAiProvider asks again now.
+         */
+        get: operations["ListAiProviders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/aiProviders/{aiProvider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get an AI provider.
+         * @description As in ListAiProviders.
+         */
+        get: operations["GetAiProvider"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/aiProviders/{aiProvider}:refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask a provider again now.
+         * @description Reads the provider's API now (at most once every 10 seconds) and returns the new values.
+         */
+        post: operations["RefreshAiProvider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspace}/members/{member}/home": {
         parameters: {
             query?: never;
@@ -5450,6 +5678,483 @@ export interface components {
              */
             processedDocumentCount?: string;
         };
+        /** @description AI use, summed from the usage the provider returned with each response. */
+        AiUsageCount: {
+            /**
+             * Format: int64
+             * @description Requests answered.
+             */
+            readonly requestCount?: string;
+            /**
+             * Format: int64
+             * @description Input tokens, cached ones included.
+             */
+            readonly inputTokenCount?: string;
+            /**
+             * Format: int64
+             * @description Input tokens the provider read from its cache.
+             */
+            readonly cachedInputTokenCount?: string;
+            /**
+             * Format: int64
+             * @description Output tokens, reasoning included.
+             */
+            readonly outputTokenCount?: string;
+            /**
+             * Format: int64
+             * @description Input and output tokens: what limits count.
+             */
+            readonly totalTokenCount?: string;
+            /**
+             * Format: double
+             * @description What the provider charged, where it says so in its response (OpenRouter); omitted otherwise. OpenAI reports cost only for the whole organization (AiProvider.spend).
+             */
+            readonly costUsd?: number;
+        };
+        /** @description AI use on one day (UTC). */
+        AiDailyUsage: {
+            /**
+             * Format: date
+             * @description Day.
+             */
+            readonly date?: string;
+            usage?: components["schemas"]["AiUsageCount"];
+            /** @description The same day split by purpose, in the order CHAT, QUIZ, REPORT, SEARCH, DOCUMENT_PROCESSING, OTHER; purposes without use are left out. */
+            readonly purposeUsages?: components["schemas"]["AiPurposeUsage"][];
+        };
+        /** @description AI use for one purpose. */
+        AiPurposeUsage: {
+            /**
+             * @description What the calls were for. SEARCH: reading the question for retrieval and ranking; DOCUMENT_PROCESSING: reading, classifying and embedding documents.
+             * @enum {string}
+             */
+            readonly purpose?: "CHAT" | "QUIZ" | "REPORT" | "SEARCH" | "DOCUMENT_PROCESSING" | "OTHER";
+            /** @description Counted against limits: CHAT, QUIZ, REPORT and SEARCH are; DOCUMENT_PROCESSING and OTHER are shown only. */
+            readonly countsTowardLimit?: boolean;
+            usage?: components["schemas"]["AiUsageCount"];
+        };
+        /** @description AI use of one model. */
+        AiModelUsage: {
+            /** @description `aiProviders/{aiProvider}`. */
+            readonly aiProvider?: string;
+            /** @description Model as the provider names it. */
+            readonly model?: string;
+            usage?: components["schemas"]["AiUsageCount"];
+        };
+        /** @description AI use and limits of a workspace this month (singleton). */
+        WorkspaceAiQuota: {
+            /** @description `workspaces/{workspace}/aiQuota`. */
+            readonly name?: string;
+            /**
+             * Format: int64
+             * @description Tokens the workspace may use a month; unset = no limit. Set by the platform.
+             */
+            monthlyTokenLimit?: string;
+            /**
+             * Format: int64
+             * @description Tokens each member may use a month unless they have their own limit; unset = no limit.
+             */
+            memberMonthlyTokenLimit?: string;
+            /**
+             * Format: int64
+             * @description Tokens counted against the limit this month.
+             */
+            readonly usedTokenCount?: string;
+            /**
+             * @description OK, NEAR_LIMIT from 80 % of `monthlyTokenLimit`, LIMIT_REACHED at it (the assistant stops for everyone until `resetTime` or a higher limit).
+             * @enum {string}
+             */
+            readonly state?: "OK" | "NEAR_LIMIT" | "LIMIT_REACHED";
+            /**
+             * Format: date-time
+             * @description Start of the quota month.
+             */
+            readonly startTime?: string;
+            /**
+             * Format: date-time
+             * @description When counting starts again.
+             */
+            readonly resetTime?: string;
+            /**
+             * Format: int32
+             * @description Active members who reached their own limit.
+             */
+            readonly limitedMemberCount?: number;
+            /** @description Every day of the month so far, oldest first; only use that counts toward the limit. */
+            readonly dailyUsages?: components["schemas"]["AiDailyUsage"][];
+            /** @description Most used first. */
+            readonly purposeUsages?: components["schemas"]["AiPurposeUsage"][];
+            /** @description Most used first. */
+            readonly modelUsages?: components["schemas"]["AiModelUsage"][];
+        };
+        /** @description A member's AI use and limit this month (singleton). */
+        MemberAiQuota: {
+            /** @description `workspaces/{workspace}/members/{member}/aiQuota`. */
+            readonly name?: string;
+            /** @description `workspaces/{workspace}/members/{member}`. */
+            readonly member?: string;
+            /** @description From the member. */
+            readonly displayName?: string;
+            /** @description From the member; only in BrowseMemberAiQuotas. */
+            readonly email?: string;
+            /**
+             * Format: int64
+             * @description Their own limit; unset = the workspace's `memberMonthlyTokenLimit`.
+             */
+            monthlyTokenLimit?: string;
+            /**
+             * Format: int64
+             * @description The limit that applies to them; unset = none.
+             */
+            readonly effectiveMonthlyTokenLimit?: string;
+            /**
+             * Format: int64
+             * @description Tokens they used this month.
+             */
+            readonly usedTokenCount?: string;
+            /**
+             * Format: int32
+             * @description Used share of the limit nearest to being reached (their own or the workspace's), 0-100; unset without any limit.
+             */
+            readonly usedPercent?: number;
+            /**
+             * @description Whether they can still use the assistant. LIMIT_REACHED: requests answer RESOURCE_EXHAUSTED (429) reason AI_LIMIT_REACHED.
+             * @enum {string}
+             */
+            readonly state?: "OK" | "NEAR_LIMIT" | "LIMIT_REACHED";
+            /**
+             * @description Whose limit `state` and `usedPercent` speak of; unset without any limit.
+             * @enum {string}
+             */
+            readonly limitScope?: "MEMBER" | "WORKSPACE";
+            /**
+             * Format: date-time
+             * @description When counting starts again.
+             */
+            readonly resetTime?: string;
+            /**
+             * Format: date-time
+             * @description Last counted use this month; day precision.
+             */
+            readonly lastUseTime?: string;
+        };
+        /** @description Members with their AI use. */
+        ListMemberAiQuotasResponse: {
+            memberAiQuotas?: components["schemas"]["MemberAiQuota"][];
+            /** @description Token for the next page; empty when there are no more results. */
+            nextPageToken?: string;
+            /**
+             * Format: int32
+             * @description Members matching.
+             */
+            totalSize?: number;
+        };
+        /** @description AI use of one workspace. */
+        WorkspaceAiUsage: {
+            /** @description Workspace name `workspaces/{workspace}`. */
+            readonly workspace?: string;
+            /** @description From the workspace. */
+            readonly displayName?: string;
+            /**
+             * Format: int64
+             * @description Tokens counted against its limit.
+             */
+            readonly usedTokenCount?: string;
+            /**
+             * Format: int64
+             * @description Unset = no limit.
+             */
+            readonly monthlyTokenLimit?: string;
+            /**
+             * @description As WorkspaceAiQuota.state.
+             * @enum {string}
+             */
+            readonly state?: "OK" | "NEAR_LIMIT" | "LIMIT_REACHED";
+            usage?: components["schemas"]["AiUsageCount"];
+        };
+        /** @description AI use of the platform this month. */
+        SummarizeAiUsageResponse: {
+            /**
+             * Format: date-time
+             * @description Start of the quota month (UTC).
+             */
+            readonly startTime?: string;
+            /**
+             * Format: date-time
+             * @description When counting starts again.
+             */
+            readonly resetTime?: string;
+            total?: components["schemas"]["AiUsageCount"];
+            /** @description Every day of the month so far, oldest first; all use. */
+            readonly dailyUsages?: components["schemas"]["AiDailyUsage"][];
+            /** @description Every active workspace, most used first. */
+            readonly workspaceUsages?: components["schemas"]["WorkspaceAiUsage"][];
+            /** @description Most used first. */
+            readonly purposeUsages?: components["schemas"]["AiPurposeUsage"][];
+            /** @description Most used first. */
+            readonly modelUsages?: components["schemas"]["AiModelUsage"][];
+        };
+        /** @description An AI provider this deployment calls (`aiProviders/{aiProvider}`), as its own API reports it. */
+        AiProvider: {
+            /** @description `aiProviders/openai`, `aiProviders/openrouter`, `aiProviders/opencode`. */
+            readonly name?: string;
+            /** @description Provider name. */
+            readonly displayName?: string;
+            /** @description What this deployment uses it for. */
+            readonly models?: components["schemas"]["AiProviderModel"][];
+            /**
+             * @description ACTIVE; NEAR_LIMIT: under 20 % of its limit or credit left; LIMIT_REACHED: calls are refused until the limit or credit is raised; KEY_REJECTED: the key is invalid; UNREACHABLE: the provider did not answer.
+             * @enum {string}
+             */
+            readonly state?: "ACTIVE" | "NEAR_LIMIT" | "LIMIT_REACHED" | "KEY_REJECTED" | "UNREACHABLE";
+            spend?: components["schemas"]["AiProviderSpend"];
+            limit?: components["schemas"]["AiProviderLimit"];
+            credit?: components["schemas"]["AiProviderCredit"];
+            /**
+             * @description Whether the provider's API tells its numbers: AVAILABLE; ACCESS_MISSING: the key may not read them (`accessSetting` names the deployment variable to set); UNSUPPORTED: the provider publishes none.
+             * @enum {string}
+             */
+            readonly reportingState?: "AVAILABLE" | "ACCESS_MISSING" | "UNSUPPORTED";
+            /** @description Deployment variable that takes a key allowed to read usage; set while ACCESS_MISSING. */
+            readonly accessSetting?: string;
+            /**
+             * Format: uri
+             * @description The provider's own billing page.
+             */
+            readonly consoleUri?: string;
+            /**
+             * Format: date-time
+             * @description When the provider was asked.
+             */
+            readonly checkTime?: string;
+        };
+        /** @description A model used from a provider. */
+        AiProviderModel: {
+            /**
+             * @description What for.
+             * @enum {string}
+             */
+            readonly purpose?: "CHAT" | "DOCUMENT_CONTEXT" | "DOCUMENT_VISION" | "EMBEDDING" | "RERANKING";
+            /** @description Configured model. */
+            readonly model?: string;
+            /** @description Deployment variable that names it. */
+            readonly setting?: string;
+        };
+        /** @description Money spent with the provider, in USD (UTC periods). Omitted fields are not reported. */
+        AiProviderSpend: {
+            /**
+             * Format: double
+             * @description Today.
+             */
+            readonly dayUsd?: number;
+            /**
+             * Format: double
+             * @description This week, from Monday.
+             */
+            readonly weekUsd?: number;
+            /**
+             * Format: double
+             * @description This calendar month.
+             */
+            readonly monthUsd?: number;
+            /**
+             * @description What the numbers cover: the API KEY, or the provider's whole ORGANIZATION.
+             * @enum {string}
+             */
+            readonly scope?: "KEY" | "ORGANIZATION";
+        };
+        /** @description The spending limit the provider enforces first. */
+        AiProviderLimit: {
+            /**
+             * Format: double
+             * @description Limit.
+             */
+            readonly amountUsd?: number;
+            /**
+             * Format: double
+             * @description Left before calls are refused; never below 0.
+             */
+            readonly remainingUsd?: number;
+            /**
+             * @description How often it starts again; TOTAL never does.
+             * @enum {string}
+             */
+            readonly period?: "DAY" | "WEEK" | "MONTH" | "TOTAL";
+            /**
+             * Format: date-time
+             * @description When it starts again.
+             */
+            readonly resetTime?: string;
+        };
+        /** @description Prepaid credit. */
+        AiProviderCredit: {
+            /**
+             * Format: double
+             * @description Bought in total.
+             */
+            readonly purchasedUsd?: number;
+            /**
+             * Format: double
+             * @description Left.
+             */
+            readonly remainingUsd?: number;
+        };
+        /** @description AI providers. */
+        ListAiProvidersResponse: {
+            aiProviders?: components["schemas"]["AiProvider"][];
+            /** @description Always empty: one page. */
+            nextPageToken?: string;
+        };
+        /** @description Empty. */
+        RefreshAiProviderRequest: Record<string, never>;
+        /** @description A finished example shipped with BoMesh (`samples/{sample}`): fictional content, read-only. */
+        Sample: {
+            /** @description `samples/{sample}`. */
+            readonly name?: string;
+            /** @description Title. */
+            readonly displayName?: string;
+            /** @description What it shows, one line. */
+            readonly description?: string;
+            /**
+             * @description What was made.
+             * @enum {string}
+             */
+            readonly kind?: "ANSWER" | "QUIZ" | "REPORT";
+            /** @description Assistant mode it is made in (WorkspaceAssistant.modes[].key). */
+            readonly mode?: string;
+            /** @description Artifact template it follows (`{key}` of ArtifactTemplate), where one does. */
+            readonly template?: string;
+            /** @description The request that makes it, ready to send with the source attached. */
+            readonly prompt?: string;
+            /** @description Shown on New chat before anything else. */
+            readonly featured?: boolean;
+            source?: components["schemas"]["SampleDocument"];
+            outline?: components["schemas"]["SampleOutline"];
+            preview?: components["schemas"]["SamplePreview"];
+            answer?: components["schemas"]["SampleAnswer"];
+            quiz?: components["schemas"]["SampleQuiz"];
+            report?: components["schemas"]["SampleReport"];
+        };
+        /** @description The document a sample is made from; ReadSampleFile returns it (PDF). */
+        SampleDocument: {
+            /** @description Title. */
+            readonly displayName?: string;
+            /** @description File name. */
+            readonly fileName?: string;
+            /**
+             * Format: int32
+             * @description Pages.
+             */
+            readonly pageCount?: number;
+        };
+        /** @description What a card says of the result. */
+        SampleOutline: {
+            /**
+             * Format: int32
+             * @description QUIZ.
+             */
+            readonly questionCount?: number;
+            /**
+             * @description QUIZ.
+             * @enum {string}
+             */
+            readonly difficulty?: "EASY" | "BALANCED" | "HARD";
+            /**
+             * Format: int32
+             * @description QUIZ taken as a mock exam.
+             */
+            readonly timeLimitMinutes?: number;
+            /**
+             * Format: int32
+             * @description REPORT.
+             */
+            readonly chapterCount?: number;
+            /**
+             * Format: int32
+             * @description REPORT.
+             */
+            readonly pageCount?: number;
+        };
+        /** @description Enough of the result to show it before it is opened: the first question of a quiz, or a question and the opening of its answer. */
+        SamplePreview: {
+            question?: components["schemas"]["SampleQuestion"];
+            /** @description ANSWER: the question asked. */
+            readonly prompt?: string;
+            /** @description ANSWER: the opening of the answer, plain text. REPORT: chapter titles, one per line. */
+            readonly text?: string;
+            /** @description Where in the source it comes from. */
+            readonly location?: string;
+        };
+        /** @description A grounded answer. */
+        SampleAnswer: {
+            /** @description Markdown; `[n]` markers name `citations[].number`. */
+            readonly text?: string;
+            /** @description In order of number. */
+            readonly citations?: components["schemas"]["SampleCitation"][];
+        };
+        /** @description A quiz with its key. */
+        SampleQuiz: {
+            /** @description In order. */
+            readonly questions?: components["schemas"]["SampleQuestion"][];
+        };
+        /** @description A multiple-choice question with its answer. */
+        SampleQuestion: {
+            /** @description Topic. */
+            readonly topic?: string;
+            /** @description Question. */
+            readonly question?: string;
+            /** @description Four options. */
+            readonly options?: string[];
+            /**
+             * Format: int32
+             * @description Index in `options`.
+             */
+            readonly correctOption?: number;
+            /** @description Why. */
+            readonly explanation?: string;
+            citation?: components["schemas"]["SampleCitation"];
+        };
+        /** @description A finished report; ReadSampleFile returns its pages. */
+        SampleReport: {
+            /** @description The report as Markdown (the text of a DRAFT artifact). */
+            readonly text?: string;
+            /** @description Passages it rests on. */
+            readonly citations?: components["schemas"]["SampleCitation"][];
+        };
+        /** @description A passage of the source document. */
+        SampleCitation: {
+            /**
+             * Format: int32
+             * @description Marker number.
+             */
+            readonly number?: number;
+            /** @description Words of the source. */
+            readonly quote?: string;
+            /** @description Page and section. */
+            readonly location?: string;
+            /** @description Where it is on the source's pages. */
+            readonly highlights?: components["schemas"]["Highlight"][];
+        };
+        /** @description Samples, featured ones first. */
+        ListSamplesResponse: {
+            samples?: components["schemas"]["Sample"][];
+            /** @description Token for the next page; empty when there are no more results. */
+            nextPageToken?: string;
+        };
+        /** @description Which sample to copy. */
+        CopySampleRequest: {
+            /** @description `samples/{sample}`. */
+            sample: string;
+            /** @description Copy the finished quiz or report too. */
+            includeResult?: boolean;
+        };
+        /** @description The caller's copies. */
+        CopySampleResponse: {
+            /** @description The source document (`workspaces/{workspace}/items/{item}`). */
+            readonly sourceItem?: string;
+            /** @description The result (`workspaces/{workspace}/artifacts/{artifact}`); with `includeResult` only. */
+            readonly artifact?: string;
+        };
         /** @description Operation metadata for export operations. */
         WorkspaceExportMetadata: {
             /**
@@ -5567,6 +6272,7 @@ export interface components {
                 /** @description Reserved; currently has no effect (the assistant has no chart tool). */
                 charts?: boolean;
             };
+            /** @description Unset until the workspace writes one; the client then greets in the reader's language. */
             welcomeMessage?: string;
             /** @description At most 3 per role. */
             starterPrompts?: {
@@ -9022,6 +9728,12 @@ export interface components {
         PathShare: string;
         /** @description Workspace ID, or `-` to read across all workspaces (platform only, AIP-159). */
         WorkspaceOrWildcard: string;
+        /** @description Sample ID. */
+        Sample: string;
+        /** @description Which file. */
+        SampleFile: "SOURCE" | "REPORT_PDF" | "REPORT_DOCX";
+        /** @description AI provider ID. */
+        AiProvider: string;
         /** @description Reporting window as an ISO-8601 period. */
         WorkspaceUsageWindow: "P1D" | "P7D" | "P30D";
         /** @description IANA time zone used to bucket days (e.g. `Asia/Ho_Chi_Minh`); default `UTC`. */
@@ -11767,6 +12479,384 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["PermissionDenied"];
+        };
+    };
+    GetWorkspaceAiQuota: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace ID. */
+                workspace: components["parameters"]["Workspace"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceAiQuota"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["PermissionDenied"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    UpdateWorkspaceAiQuota: {
+        parameters: {
+            query?: {
+                /** @description Comma-separated field paths to update (google.protobuf.FieldMask, AIP-134). Omitted = every populated field; `*` = full replacement. */
+                updateMask?: components["parameters"]["UpdateMask"];
+            };
+            header?: never;
+            path: {
+                /** @description Workspace ID. */
+                workspace: components["parameters"]["Workspace"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceAiQuota"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceAiQuota"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["PermissionDenied"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    GetMemberAiQuota: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace ID. */
+                workspace: components["parameters"]["Workspace"];
+                /** @description Member ID (= user ID) or `me` for the caller. */
+                member: components["parameters"]["LibraryPathMember"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberAiQuota"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["PermissionDenied"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    UpdateMemberAiQuota: {
+        parameters: {
+            query?: {
+                /** @description Comma-separated field paths to update (google.protobuf.FieldMask, AIP-134). Omitted = every populated field; `*` = full replacement. */
+                updateMask?: components["parameters"]["UpdateMask"];
+            };
+            header?: never;
+            path: {
+                /** @description Workspace ID. */
+                workspace: components["parameters"]["Workspace"];
+                /** @description Member ID (= user ID) or `me` for the caller. */
+                member: components["parameters"]["LibraryPathMember"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemberAiQuota"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberAiQuota"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["PermissionDenied"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    BrowseMemberAiQuotas: {
+        parameters: {
+            query?: {
+                /** @description Maximum results to return; default 50, maximum 1000 (larger values are coerced to 1000). Negative is INVALID_ARGUMENT. */
+                pageSize?: components["parameters"]["PageSize"];
+                /** @description Token from a previous response's `nextPageToken`. All other parameters must match the call that produced it. */
+                pageToken?: components["parameters"]["PageToken"];
+                /** @description AIP-160 filter expression. Each List method documents the fields it accepts. */
+                filter?: components["parameters"]["Filter"];
+                /** @description Comma-separated fields, ascending by default; append " desc" for descending (AIP-132). Each List method documents the fields it accepts. */
+                orderBy?: components["parameters"]["OrderBy"];
+            };
+            header?: never;
+            path: {
+                /** @description Workspace ID. */
+                workspace: components["parameters"]["Workspace"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListMemberAiQuotasResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["PermissionDenied"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    CopySample: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace ID. */
+                workspace: components["parameters"]["Workspace"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CopySampleRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CopySampleResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["PermissionDenied"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    SummarizeAiUsage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SummarizeAiUsageResponse"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["PermissionDenied"];
+        };
+    };
+    ListSamples: {
+        parameters: {
+            query?: {
+                /** @description Maximum results to return; default 50, maximum 1000 (larger values are coerced to 1000). Negative is INVALID_ARGUMENT. */
+                pageSize?: components["parameters"]["PageSize"];
+                /** @description Token from a previous response's `nextPageToken`. All other parameters must match the call that produced it. */
+                pageToken?: components["parameters"]["PageToken"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListSamplesResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+        };
+    };
+    GetSample: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sample ID. */
+                sample: components["parameters"]["Sample"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sample"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    ReadSampleFile: {
+        parameters: {
+            query: {
+                /** @description Which file. */
+                file: components["parameters"]["SampleFile"];
+            };
+            header?: never;
+            path: {
+                /** @description Sample ID. */
+                sample: components["parameters"]["Sample"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    ListAiProviders: {
+        parameters: {
+            query?: {
+                /** @description Maximum results to return; default 50, maximum 1000 (larger values are coerced to 1000). Negative is INVALID_ARGUMENT. */
+                pageSize?: components["parameters"]["PageSize"];
+                /** @description Token from a previous response's `nextPageToken`. All other parameters must match the call that produced it. */
+                pageToken?: components["parameters"]["PageToken"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListAiProvidersResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["PermissionDenied"];
+        };
+    };
+    GetAiProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description AI provider ID. */
+                aiProvider: components["parameters"]["AiProvider"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiProvider"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["PermissionDenied"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    RefreshAiProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description AI provider ID. */
+                aiProvider: components["parameters"]["AiProvider"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefreshAiProviderRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiProvider"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["PermissionDenied"];
+            404: components["responses"]["NotFound"];
         };
     };
     GetMemberHome: {
@@ -17684,6 +18774,7 @@ export interface operations {
             403: components["responses"]["PermissionDenied"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     UndeleteConversation: {

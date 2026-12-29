@@ -16,6 +16,7 @@ import base64
 import hashlib
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from dataclasses import dataclass
 from io import BytesIO
 
@@ -30,6 +31,7 @@ from docling_core.types.doc import (
 from PIL.Image import Image
 
 from bomesh.provider_gate import VISION_GATE, call_with_retries_sync, provider_gate
+from bomesh.services.ai_usage.metering import record_usage
 
 from . import DoclingTranscriptionError
 
@@ -58,6 +60,8 @@ class VisionModel:
     api_key: str
     base_url: str
     model: str
+    #: Who serves it (``AiProvider`` ID): its use is counted under that provider.
+    provider: str = "openrouter"
     timeout_seconds: float = 120.0
     #: Pages of one document read at once (``BOMESH_VISION_CONCURRENCY``); the
     #: process's vision gate bounds the requests of every document together.
@@ -129,10 +133,16 @@ class VisionClient:
         try:
             with provider_gate(VISION_GATE).slot_sync():
                 response = call_with_retries_sync(
-                    "vision",
+                    self.vision.provider,
                     lambda: self._client.post("/chat/completions", json=body).raise_for_status(),
                 )
             payload = response.json()
+            # Counted before the answer is judged: an unusable one was paid for too.
+            record_usage(
+                self.vision.provider,
+                payload.get("usage"),
+                model=payload.get("model") or self.vision.model,
+            )
             failed = bool(payload.get("error"))
             choice = payload["choices"][0]
             finish_reason = str(choice.get("finish_reason") or "")
@@ -178,7 +188,9 @@ def read_pictures(
     digests = {ref: hashlib.sha256(png).hexdigest() for ref, png in pngs.items()}
     distinct = {digests[ref]: png for ref, png in pngs.items()}
     with ThreadPoolExecutor(max_workers=concurrency) as pool:
-        texts = dict(zip(distinct, pool.map(read, distinct.values()), strict=True))
+        # Each read in a copy of this context: its AI use counts for the same document.
+        reads = [pool.submit(copy_context().run, read, png) for png in distinct.values()]
+        texts = dict(zip(distinct, (done.result() for done in reads), strict=True))
     for picture in document.pictures:
         text = texts.get(digests.get(picture.self_ref, ""), "")
         if text:

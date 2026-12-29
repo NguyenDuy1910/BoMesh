@@ -90,8 +90,7 @@ export function draftErrors(d: AssistantDraft): Record<string, string> {
   const e: Record<string, string> = {};
   const t = textOf(assistantSettingsText).errors;
   if (d.instructions.length > MAX_INSTRUCTIONS) e.instructions = t.shorten(d.instructions.length - MAX_INSTRUCTIONS);
-  if (!d.welcome.trim()) e.welcome = t.welcomeEmpty;
-  else if (d.welcome.length > MAX_WELCOME) e.welcome = t.welcomeTooLong(MAX_WELCOME);
+  if (d.welcome.length > MAX_WELCOME) e.welcome = t.welcomeTooLong(MAX_WELCOME);
   for (const [role, list] of Object.entries(d.starters)) {
     list.forEach((s, i) => {
       if (!s.title.trim()) e[starterKey(role, i, "t")] = t.starterTitle;

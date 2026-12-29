@@ -1,8 +1,5 @@
 "use client";
 
-import clsx from "clsx";
-import NextLink from "next/link";
-
 import { overviewText } from "@/i18n/messages/overview";
 import { fmtNum, pct } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
@@ -71,18 +68,3 @@ export function useHealthMetrics(): HealthMetric[] | undefined {
 
 /** Decisions waiting before documents reach people: counted in the page's "need you" line. */
 export const healthDue = (metrics: readonly HealthMetric[] | undefined) => (metrics ?? []).slice(0, 2).filter((m) => m.tone).length;
-
-/** One row of metrics, each opening its Studio view (preview `healthHtml`). */
-export function Health({ metrics }: { metrics: readonly HealthMetric[] }) {
-  const t = useMessages(overviewText);
-  return (
-    <nav className="health" aria-label={t.sections.health}>
-      {metrics.map((m) => (
-        <NextLink key={m.label} className={clsx("health__item", m.tone && "is-due", m.tone && `health__item--${m.tone}`)} href={m.href} title={m.tip}>
-          <span className="health__value num">{m.value}</span>
-          <span className="health__label">{m.label}</span>
-        </NextLink>
-      ))}
-    </nav>
-  );
-}

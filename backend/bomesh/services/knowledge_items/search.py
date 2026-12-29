@@ -66,6 +66,7 @@ from bomesh.iam.authorizer import WorkspaceAccess, WorkspaceRef, permission_deni
 from bomesh.iam.visibility import ItemVisibility, governing_collection_id
 from bomesh.knowledge import Evidence, ItemKnowledgeRetriever
 from bomesh.request_timing import stage
+from bomesh.services.ai_usage.metering import ai_usage_scope
 from bomesh.services.kernel.context import RequestContext
 from bomesh.services.knowledge_items.item_store import catalog_visibility
 from bomesh.services.knowledge_items.queries import (
@@ -236,9 +237,13 @@ class ItemSearchService:
         reading: _Reading | None = None
         hits: dict[UUID, _Hit] | None = None
         if query:
-            hits, reading = await self._hits(
-                workspace_id, visibility, query, plan if plan is not None and plan.active else None
-            )
+            with ai_usage_scope(tenant_id=workspace_id, user_id=ctx.user_id, purpose="search"):
+                hits, reading = await self._hits(
+                    workspace_id,
+                    visibility,
+                    query,
+                    plan if plan is not None and plan.active else None,
+                )
         if hits is not None and excluded is not None:
             hits.pop(excluded, None)
         # A text search without hits matches nothing, whatever the filters say.

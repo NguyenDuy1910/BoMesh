@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminHeader } from "@/components/admin";
 import { Button, Card } from "@heroui/react";
 import { BookOpen, Files, Plus, UserPlus } from "lucide-react";
 import NextLink from "next/link";
@@ -118,7 +119,7 @@ export function CollectionsSection() {
 
   return (
     <>
-      <PageHeader title={m.nav.collections} chips={workspace.demo ? <PreviewChip label={t.sampleData} tooltip={t.sampleDataTip} /> : null} actions={create} />
+      <AdminHeader title={m.nav.collections} chips={workspace.demo ? <PreviewChip label={t.sampleData} tooltip={t.sampleDataTip} /> : null} actions={create} />
       <Gate query={collections} skeleton={<SkeletonCards cards={6} columns="cols-3" />} isEmpty={(data) => !data.length} empty={empty}>
         {tools ? (
           <div className="toolbar">

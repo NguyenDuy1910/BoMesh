@@ -6,7 +6,6 @@
 
 /* ───── /work (work.js P.work): one header row (the title; search and Create new in the top row), then the cards ───── */
 /* No work yet: one muted line saying what is made in New chat shows up here. */
-.wl-first { margin: 0; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--muted); }
 .wl-sections { display: flex; flex-direction: column; gap: var(--space-8); }
 .wl-sections > .section { margin: 0; }
 /* Quieter than the page's title: they sort the cards, the cards are what is read. */

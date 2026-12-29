@@ -60,13 +60,6 @@
 .lib-views__tools { display: flex; align-items: center; gap: 6px; flex: none; padding-bottom: 4px; }
 .lib-views__tools .search-field { width: 240px; }
 
-/* My files empty: the page is the drop zone, said in one calm panel. */
-.lib-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 64px 24px; border: 1.5px dashed color-mix(in oklab, var(--foreground) 16%, transparent); border-radius: var(--radius-3xl); text-align: center; }
-.lib-empty__icon { display: grid; place-items: center; width: 52px; height: 52px; margin-bottom: 4px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-soft-foreground); }
-.lib-empty__title { margin: 0; font-size: 18px; line-height: 26px; font-weight: 600; }
-.lib-empty__desc { max-width: 380px; margin: 0 0 8px; color: var(--muted); }
-.lib-empty__samples { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; margin-top: 12px; }
-
 /* Files dragged over My files: a veil over the page says it takes them. */
 .lib[data-drop] { position: relative; }
 .lib-veil { position: absolute; inset: 0; z-index: 5; display: none; padding: 16px var(--page-px); pointer-events: none; }
@@ -98,7 +91,6 @@
   .lib-views > .tabs { flex-basis: 100%; box-shadow: inset 0 -1px 0 var(--separator); }
   .lib-views__tools { flex: 1 1 100%; }
   .lib-views__tools .search-field { width: auto; flex: 1 1 auto; }
-  .lib-empty { padding: 40px 16px; }
   .lib-ctb { padding: 12px; gap: 10px; align-items: flex-start; }
   .lib-ctb .item__lead { display: none; }
   .lib-ctb .item__title { flex-wrap: wrap; row-gap: 4px; }

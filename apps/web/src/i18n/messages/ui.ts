@@ -112,6 +112,7 @@ const vi = {
   },
   rename: "Đổi tên",
   barChart: "Biểu đồ cột",
+  total: "Tổng",
   sections: "Mục",
   /** Connector registry names that aren't brands (`AppIcon` `APPS`). */
   apps: {
@@ -228,6 +229,7 @@ export const uiText = defineMessages(vi, {
   },
   rename: "Rename",
   barChart: "Bar chart",
+  total: "Total",
   sections: "Sections",
   apps: {
     upload: "File upload",

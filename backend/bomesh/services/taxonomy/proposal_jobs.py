@@ -50,6 +50,7 @@ from bomesh.db.models import (
     ItemClassification,
     ItemConcept,
 )
+from bomesh.services.ai_usage.metering import ai_usage_scope
 from bomesh.services.taxonomy.normalize import normalize_label
 
 log = logging.getLogger(__name__)
@@ -131,7 +132,9 @@ async def propose_from_clusters(
             existing = await _proposed_item_sets(session, scheme_id, origin="cluster")
             top_names = await _top_concept_names(session, scheme_id)
         documents = [ClusterDocument(title, _clip(summary)) for _, title, summary in pool]
-        vectors = await embed([_embedding_text(document) for document in documents])
+        # The workspace's own upkeep, like the classification it continues.
+        with ai_usage_scope(tenant_id=scheme.tenant_id, user_id=None, purpose="document_processing"):
+            vectors = await embed([_embedding_text(document) for document in documents])
         for members in _cluster(vectors, similarity=similarity):
             if len(members) < min_cluster:
                 continue
@@ -139,7 +142,12 @@ async def propose_from_clusters(
             if any(2 * len(item_ids & proposed) > len(item_ids) for proposed in existing):
                 continue
             try:
-                draft = await name(scheme.scheme_name, top_names, [documents[i] for i in members])
+                with ai_usage_scope(
+                    tenant_id=scheme.tenant_id, user_id=None, purpose="document_processing"
+                ):
+                    draft = await name(
+                        scheme.scheme_name, top_names, [documents[i] for i in members]
+                    )
             except Exception:  # noqa: BLE001 - one unnamed cluster waits for the next pass
                 log.warning("concept proposal naming failed scheme_id=%s", scheme_id, exc_info=True)
                 continue

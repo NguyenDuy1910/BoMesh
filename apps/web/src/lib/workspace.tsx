@@ -4,7 +4,7 @@ import { queryOptions, useQuery, useQueryClient, type QueryClient } from "@tanst
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
 
-import { api, call, listAll, resourceId, type Schema } from "@/lib/api/client";
+import { api, ApiError, call, listAll, resourceId, type Schema } from "@/lib/api/client";
 import { LATER_PHASE_MODULES } from "@/lib/modules";
 import { LANDING_PATH } from "@/lib/navigation";
 import { getSession, useSession, useSessionExpired } from "@/lib/session";
@@ -28,6 +28,9 @@ export const WORKSPACE_PERMISSIONS = [
   "workspaces.getOverview",
   "workspaces.update",
   "workspaces.updateSettings",
+  "workspaces.getAiQuota",
+  "workspaces.updateAiQuota",
+  "members.updateAiQuota",
   "workspaces.updateAssistant",
   "workspaces.archive",
   "workspaces.setIamPolicy",
@@ -64,6 +67,13 @@ export const WORKSPACE_PERMISSIONS = [
 export type WorkspacePermission = (typeof WORKSPACE_PERMISSIONS)[number];
 export type WorkspaceModule = "spaces" | "work" | "requests";
 
+/** Whether there is anything for the caller under Requests (someone takes requests, or they have sent one) and Spaces (a
+ *  space they can see). Their sidebar rows show only then. */
+export interface WorkspaceOffers {
+  requests: boolean;
+  spaces: boolean;
+}
+
 export interface WorkspaceContextValue {
   /** The Workspace resource. */
   workspace: Schema<"Workspace">;
@@ -90,6 +100,7 @@ export interface WorkspaceContextValue {
   can: (permission: WorkspacePermission) => boolean;
   /** A visitor never has Spaces. */
   hasModule: (module: WorkspaceModule) => boolean;
+  offers: WorkspaceOffers;
   /** Opens another workspace (a public one not yours: previews it): discards workspace-scoped routes and caches. */
   switchTo: (workspaceId: string) => void;
 }
@@ -252,10 +263,50 @@ interface Loaded {
   /** Absent in contexts kept before the assistant was part of it. */
   assistant?: Schema<"WorkspaceAssistant"> | null;
   permissions: string[];
+  /** Absent in contexts kept before it was part of them. */
+  offers?: WorkspaceOffers;
   visitor?: boolean;
 }
 
-type Context = Pick<Loaded, "member" | "settings" | "assistant" | "permissions">;
+type Context = Pick<Loaded, "member" | "settings" | "assistant" | "permissions" | "offers">;
+
+/** What isn't known is shown, as it always was. */
+const ALL_OFFERS: WorkspaceOffers = { requests: true, spaces: true };
+/** Spaces asked for their request types, a few at a time; with more spaces than this the workspace surely uses them. */
+const OFFER_SPACES = 20;
+const OFFER_BATCH = 5;
+
+/**
+ * What the workspace has under Requests and Spaces (`WorkspaceOffers`): read with the context, so the sidebar's rows are
+ * final when they first show and kept with it afterwards. One ListSpaces page, then one-row ListRequestTypes reads until
+ * the first space that takes requests. A module that is off has nothing; a read that fails leaves the rows where they are.
+ */
+async function loadOffers(workspace: string, user?: string): Promise<WorkspaceOffers> {
+  const path = { workspace };
+  /* A member's ID is their user ID (this filter takes no `me`). */
+  const sent = async () =>
+    !!user &&
+    ((await call(api.GET("/api/v1/workspaces/{workspace}/requests", { params: { path, query: { filter: `requester = "workspaces/${workspace}/members/${resourceId(user)}"`, pageSize: 1 } } }))).requests?.length ?? 0) > 0;
+  try {
+    const spaces = (await call(api.GET("/api/v1/workspaces/{workspace}/spaces", { params: { path, query: { pageSize: OFFER_SPACES + 1 } } }))).spaces ?? [];
+    if (!spaces.length) return { spaces: false, requests: await sent() };
+    if (spaces.length > OFFER_SPACES) return ALL_OFFERS;
+    for (let i = 0; i < spaces.length; i += OFFER_BATCH) {
+      const pages = await Promise.all(
+        spaces.slice(i, i + OFFER_BATCH).map((s) =>
+          call(api.GET("/api/v1/workspaces/{workspace}/spaces/{space}/requestTypes", { params: { path: { workspace, space: resourceId(s.name) }, query: { pageSize: 1 } } })),
+        ),
+      );
+      if (pages.some((p) => p.requestTypes?.length)) return ALL_OFFERS;
+    }
+    return { spaces: true, requests: await sent() };
+  } catch (error) {
+    // A visitor who may not list them has nothing there until they join.
+    if (!user) return { spaces: false, requests: false };
+    // The rows of a module that is off are hidden by `hasModule`; anything else is not known.
+    return error instanceof ApiError && error.reason === "MODULE_DISABLED" ? { spaces: true, requests: await sent().catch(() => true) } : ALL_OFFERS;
+  }
+}
 
 /** The published assistant (readable by members and visitors alike); null when it can't be read. */
 function loadAssistant(workspace: string): Promise<Schema<"WorkspaceAssistant"> | null> {
@@ -265,7 +316,7 @@ function loadAssistant(workspace: string): Promise<Schema<"WorkspaceAssistant"> 
 /** The caller's membership, the workspace settings, the published assistant and the shell's permissions, in parallel. */
 async function loadContext(workspace: string): Promise<Context> {
   const path = { workspace };
-  const [member, settings, assistant, permissions] = await Promise.all([
+  const [member, settings, assistant, permissions, offers] = await Promise.all([
     call(api.GET("/api/v1/workspaces/{workspace}/members/{member}", { params: { path: { ...path, member: "me" } } })),
     call(api.GET("/api/v1/workspaces/{workspace}/settings", { params: { path } })).catch(() => null),
     loadAssistant(workspace),
@@ -275,8 +326,9 @@ async function loadContext(workspace: string): Promise<Context> {
         body: { permissions: [...WORKSPACE_PERMISSIONS] },
       }),
     ),
+    loadOffers(workspace, getSession()?.user.name),
   ]);
-  return { member, settings, assistant, permissions: permissions.permissions ?? [] };
+  return { member, settings, assistant, permissions: permissions.permissions ?? [], offers };
 }
 
 /** The predefined role a visitor is shown as (auth_contract.md "Visitor preview": GetPredefinedRole). */
@@ -293,11 +345,12 @@ async function loadVisitor(target: string | null, mine: Schema<"Workspace">[], f
   if (!choice) return null;
   const id = resourceId(choice.name);
   const path = { workspace: id };
-  const [workspace, settings, assistant, role] = await Promise.all([
+  const [workspace, settings, assistant, role, offers] = await Promise.all([
     call(api.GET("/api/v1/workspaces/{workspace}", { params: { path } })),
     call(api.GET("/api/v1/workspaces/{workspace}/settings", { params: { path } })).catch(() => null),
     loadAssistant(id),
     call(api.GET("/api/v1/roles/{role}", { params: { path: { role: MEMBER_ROLE } } })),
+    loadOffers(id),
   ]);
   previewWorkspace(id);
   const own = new Set(mine.map((w) => w.name));
@@ -309,6 +362,7 @@ async function loadVisitor(target: string | null, mine: Schema<"Workspace">[], f
     settings,
     assistant,
     permissions: role.includedPermissions ?? [],
+    offers,
     visitor: true,
   };
 }
@@ -443,6 +497,7 @@ export function WorkspaceProvider({
       visitor,
       can: (permission) => granted.has(permission),
       hasModule: (module) => !(visitor && module === "spaces") && !LATER_PHASE_MODULES[module] && Boolean(modules[module]),
+      offers: data.offers ?? ALL_OFFERS,
       switchTo,
     };
   }, [query.data, switchTo]);

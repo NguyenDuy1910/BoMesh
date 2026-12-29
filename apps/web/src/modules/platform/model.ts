@@ -6,7 +6,7 @@
 
 import { platformText } from "@/i18n/messages/platform";
 import type { Schema } from "@/lib/api/client";
-import { textOf } from "@/lib/i18n";
+import { textOf, serverText } from "@/lib/i18n";
 
 import { describeAction } from "../activity/model.ts";
 
@@ -442,6 +442,11 @@ export function serviceStatus(state: Schema<"Component">["state"]): ServiceStatu
   if (state === "DEGRADED") return "degraded";
   if (state === "DOWN") return "down";
   return "not_configured";
+}
+
+/** A component's name: product words for the known ones (`platformOpsText.health.components`), the server's name otherwise. */
+export function componentName(c: Pick<Schema<"Component">, "name" | "displayName">, names: Readonly<Record<string, string>>): string {
+  return names[c.name ?? ""] ?? serverText(c.displayName ?? "");
 }
 
 /** Components that need attention (nav badge and banner). */

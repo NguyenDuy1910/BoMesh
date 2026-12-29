@@ -139,8 +139,10 @@ Workspaces
     ◇ workspaces/{workspace}/settings
     ◇ workspaces/{workspace}/assistant
     ◇ workspaces/{workspace}/overview
+    ◇ workspaces/{workspace}/aiQuota
     workspaces/{workspace}/members/{member}      alias members/me (member ID = user ID)
       ◇ …/members/{member}/home
+      ◇ …/members/{member}/aiQuota
       …/members/{member}/savedItems/{savedItem}
       …/members/{member}/recentItems/{recentItem}
       …/members/{member}/savedSearches/{savedSearch}
@@ -185,6 +187,7 @@ Assistant
   workspaces/{workspace}/artifacts/{artifact}
     …/artifacts/{artifact}/revisions/{revision}
   workspaces/{workspace}/artifactTemplates/{artifactTemplate}   (read-only; DRAFT and QUIZ templates)
+  samples/{sample}                               (read-only, public; finished examples shipped with BoMesh)
 
 Collaboration (modules: answer FAILED_PRECONDITION reason MODULE_DISABLED when off)
   workspaces/{workspace}/spaces/{space}
@@ -200,6 +203,7 @@ Operations
   operations/{operation}
   components/{component}                         (service and AI-model health)
   incidents/{incident}
+  aiProviders/{aiProvider}                       (read-only; spend and limits from the provider's own API)
   auditEvents/{auditEvent}                       (platform-level events)
 ```
 
@@ -312,6 +316,24 @@ Community is unfinished (visitors do not see Spaces).
 | SummarizeWorkspaceUsage | `GET /workspaces:summarizeUsage?window=` (per-workspace questions, active people, documents processed) | `workspaces.summarizeUsage` (platform) |
 | ExportWorkspaceUsage | `POST /workspaces:exportUsage` → Operation with `downloadUri` (CSV) | same |
 
+**AI quota** ◇ `…/aiQuota` and ◇ `…/members/{member}/aiQuota` — AI use this
+calendar month (UTC) and its limits, in tokens as the providers report them
+(`database_architecture.md` "AI usage and quotas").
+
+| Method | HTTP | Permission |
+| --- | --- | --- |
+| GetWorkspaceAiQuota / UpdateWorkspaceAiQuota | `GET` / `PATCH …/aiQuota` — `monthlyTokenLimit` (the platform's to set), `memberMonthlyTokenLimit`, `usedTokenCount`, `state`, `resetTime`, use by day, purpose and model | `workspaces.getAiQuota` (workspace admins) / `.updateAiQuota` (workspace admins; platform admins, who read use through SummarizeAiUsage) |
+| GetMemberAiQuota / UpdateMemberAiQuota | `GET` / `PATCH …/members/{member}/aiQuota` — `monthlyTokenLimit` (own limit; 0 stops AI use), `effectiveMonthlyTokenLimit`, `usedTokenCount`, `usedPercent`, `state`, `limitScope` | self or `workspaces.getAiQuota` / `members.updateAiQuota` |
+| BrowseMemberAiQuotas | `GET …/members:listAiQuotas` — members, most used first | `workspaces.getAiQuota` |
+| SummarizeAiUsage | `GET /workspaces:summarizeAiUsage` — every workspace, by day, model and purpose | `workspaces.summarizeAiUsage` (platform) |
+
+At a limit (`state` `LIMIT_REACHED`) ConverseConversation, CreateArtifact,
+ReviseArtifact and CopySample with a run answer `RESOURCE_EXHAUSTED` (429) reason
+`AI_LIMIT_REACHED`, metadata `limitScope` (`MEMBER`, `WORKSPACE`) and
+`resetTime`; everything already made stays readable. A provider that refuses for
+its own limit or key answers `UNAVAILABLE` reason `AI_PROVIDER_LIMIT_REACHED`, so
+the reader is told it is not their quota.
+
 **WorkspaceSettings** ◇ `…/settings` — `modules {spaces, work, requests}`,
 `branding {accentColor, mapBackground, logo}`,
 `spaceTypes [{key, displayName, icon, enabled}]`, `workflows [{key, enabled}]`
@@ -350,7 +372,8 @@ image). Both write an audit entry.
 
 **Assistant** ◇ `…/assistant` — `instructions` (≤ 2000), `answerLength`
 (`CONCISE`, `BALANCED`, `DETAILED`), `capabilities {webSearch, fileWork,
-charts}`, `welcomeMessage`, `starterPrompts [{title, prompt, roles[]}]` (≤ 3
+charts}`, `welcomeMessage` (unset until the workspace writes one: the
+client then greets in the reader's language), `starterPrompts [{title, prompt, roles[]}]` (≤ 3
 per role), `modes[] {key, title, description, placeholder, templateKind?,
 examples[]?}` (output: the assistant modes the workspace offers now, Ask first —
 every module a mode requires is on and its templates' workflow is on;
@@ -994,6 +1017,33 @@ through the answer's other citations. A message lists one citation per cited
 passage and quote; its `quote` is the part of the passage that states the
 claim (conversation_loop.md "Citations in an answer").
 
+**Sample** `samples/{sample}` — a finished example of what the assistant
+makes, from a document written for it: `displayName`, `description`, `kind`
+(`ANSWER`, `QUIZ`, `REPORT`), `mode`, `template`, `prompt`, `featured`, `source`,
+`outline`, `preview`, and on Get its contents (`answer`, `quiz` with its key, or
+`report`) with citations marked on the source's pages. Samples are files of the
+deployment (`backend/bomesh/samples/`), not rows: they belong to no workspace, so
+no list, search, count, quota or permission of a workspace ever sees them, and
+opening one calls no model.
+
+| Method | HTTP | Rule |
+| --- | --- | --- |
+| ListSamples / GetSample | `GET /samples` / `GET /samples/{sample}` | public |
+| ReadSampleFile | `GET /samples/{sample}:readFile?file=` `SOURCE`, `REPORT_PDF`, `REPORT_DOCX` | public |
+| CopySample | `POST /workspaces/{workspace}:copySample` `{sample, includeResult}` → `sourceItem`, `artifact`: the caller's own private copies (My files; an artifact they own), made only when they want to change a sample or run it again; the copies they still have are returned instead of new ones | `artifacts.create` |
+
+What is served is built once from the texts in that folder
+(`script/build_samples.py`): the source and report files, every citation
+located on the source's pages, and each source's Structured Document. A copy
+is written with that Structured Document, so it is readable at once, without a
+parse or an Ingestion Run, and its citations point into it. The first revision
+of a copy names what it was copied from (`item_revisions.external_version`,
+`samples/{id}@{digest}`): that is how the copies a caller still has are found
+after a rename or an edit, and a sample changed by a new version of BoMesh is
+copied anew. A result counts only while the copy of its document is live. The
+result's My-files copy (below) follows its first edit. `includeResult` needs
+the module Work, like CreateArtifact.
+
 **Artifact** `…/artifacts/{artifact}` — every assistant-made file and Work
 output; its own Assistant resource (stored on an Item row in a hidden system
 collection that `items` never returns). `displayName`, `kind` (`FILE`, `DRAFT`, `EVIDENCE_REVIEW`,
@@ -1530,9 +1580,24 @@ operation CANCELLED. What each writer emits:
 **Component** `components/{component}` —
 `displayName`, `kind` (`SERVICE`, `AI_MODEL`), `state` (`HEALTHY`,
 `DEGRADED`, `DOWN`, `NOT_CONFIGURED`), `setting` (deployment variable name),
-`model`, `checkTime`; Get/List (`components.list`, platform). **Incident**
+`model`, `checkTime`; Get/List (`components.list`, platform). Every configured
+model is a component: chat, embedding, document context, document vision and,
+when it is on, reranking. A model whose provider is at its limit or rejects the
+key is `DEGRADED`, though the provider still lists it. **Incident**
 `incidents/{incident}` — `component`, `state` (`ONGOING`, `RESOLVED`),
 `errorCategory`, `startTime`, `endTime`; Get/List.
+
+**AiProvider** `aiProviders/{aiProvider}` (`openai`, `openrouter`,
+`opencode`; those configured) — `models[]` with what each is used for, `state`
+(`ACTIVE`, `NEAR_LIMIT`, `LIMIT_REACHED`, `KEY_REJECTED`, `UNREACHABLE`), `spend`,
+`limit`, `credit`, `reportingState` (`AVAILABLE`, `ACCESS_MISSING` with
+`accessSetting`, `UNSUPPORTED`), `consoleUri`, `checkTime`. The numbers are the
+provider's own: OpenRouter `GET /key` (spend and the budget that blocks first)
+and `GET /credits`; OpenAI `GET /organization/costs` (needs a key with
+`api.usage.read`: `OPENAI_ADMIN_KEY`, else `OPENAI_API_KEY`); OpenCode publishes
+none. No key or key label is ever returned. Get/List/`:refresh`
+(`aiProviders.*`, platform); values are kept 5 minutes. The models of a provider
+at its limit or with a rejected key are `DEGRADED` components.
 
 ## 9. UX coverage
 
@@ -1544,7 +1609,7 @@ operation CANCELLED. What each writer emits:
 | Join link `/w/:code` (opens the workspace: a visitor previews it, a member goes straight in) | ListWorkspaces (`filter=visibility = PUBLIC AND code = "…"`; none → "This link doesn't work"), then the visitor landing or the member landing |
 | Account menu → Leave workspace | LeaveWorkspace (hidden for the last admin) |
 | Open a link `/s/:token` (signed out: the link page with Sign in — the dialog opens on it —, then on) | ResolveShare, AcceptShare (INVITE), then the target's Get; Request access when `reason = NO_ACCESS` |
-| Home | GetMemberHome (greeting; `starterPrompts`; Getting started from `joinTime`, `counts.conversationCount`, `continue.recentItems`, `counts.savedItemCount` — hiding it is a per-browser preference, not stored; `recommended` with reasons, cards via BatchGetItems; `featuredConcepts`); ask → CreateConversation + Converse; search → SearchItems |
+| Home | GetMemberHome (greeting; `starterPrompts`; `recommended` with reasons, cards via BatchGetItems; `featuredConcepts`); ask → CreateConversation + Converse; search → SearchItems |
 | Knowledge map `/knowledge/map` | ListItems (`itemKind = COLLECTION`, `showLocked`), SearchItems, WorkspaceSettings `branding.mapBackground` |
 | New chat, sidebar Recent | ListConversations (one page of 20, `orderBy=lastMessageTime desc`; `outdatedSources` marks conversations to review — New chat lists those among the same 20), GetWorkspaceAssistant (loaded with the workspace; `modes`: one tab per mode, Ask first; under the composer of a mode without templates, the caller's `starterPrompts`, else the mode's `examples`), ListArtifactTemplates (`kind` = the selected mode's `templateKind`: its starters), GetMemberHome only while Getting started shows (a new member's steps). New chat reads no documents to suggest questions. Every mode sends the same way: CreateConversation with `mode`, then ConverseConversation — Practice and Report are conversations whose agent creates the quiz or report (`create_quiz`, `create_report`) and changes it (`revise_artifact`), never a one-shot CreateArtifact from New chat |
 | Living answers | ListMessages (`citations[].outdated`, `updateTime`); Update answer → Converse with `replaceFromMessage` = the answer's question |

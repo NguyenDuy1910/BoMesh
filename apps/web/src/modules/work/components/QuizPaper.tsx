@@ -24,6 +24,10 @@ interface PaperProps {
   onSubmit: () => void;
   /** Asks the assistant about a question whose answer is known; absent behind a shared link. */
   onAsk?: (q: PaperQuestion) => void;
+  /** The question on the card, and whether its answer is graded: what stands beside the paper follows it (a sample). */
+  onShow?: (q: PaperQuestion, graded: boolean) => void;
+  /** Opens a question's source beside the paper instead of only naming it. */
+  onSource?: (q: PaperQuestion) => void;
 }
 
 /**
@@ -33,7 +37,7 @@ interface PaperProps {
  * Practice locks an answer as it is chosen and, once it is graded, shows right or wrong with its explanation and source;
  * a Mock exam's answers change until submit, and its questions can be flagged.
  */
-export function QuizPaper({ attempt, quiz, onAnswer, onFlag, onSubmit, onAsk }: PaperProps) {
+export function QuizPaper({ attempt, quiz, onAnswer, onFlag, onSubmit, onAsk, onShow, onSource }: PaperProps) {
   const t = useMessages(workText).quiz;
   const ui = useMessages(uiText);
   const [hideTime, setHideTime] = useState(false);
@@ -106,7 +110,7 @@ export function QuizPaper({ attempt, quiz, onAnswer, onFlag, onSubmit, onAsk }: 
               <span style={{ width: `${(done / total) * 100}%` }} />
             </span>
           </header>
-          <PaperItem key={q.id} q={q} attempt={attempt} onAnswer={onAnswer} onAsk={onAsk} />
+          <PaperItem key={q.id} q={q} attempt={attempt} onAnswer={onAnswer} onAsk={onAsk} onShow={onShow} onSource={onSource} />
           <footer className="paper__foot">
             <Button variant="ghost" isDisabled={index === 0} onPress={() => go(qs[index - 1]?.id)}>
               <ArrowLeft className="i" aria-hidden />
@@ -197,13 +201,18 @@ export function QuizPaper({ attempt, quiz, onAnswer, onFlag, onSubmit, onAsk }: 
 
 /* ═══════════════ The question ═══════════════ */
 
-function PaperItem({ q, attempt, onAnswer, onAsk }: { q: PaperQuestion; attempt: Attempt } & Pick<PaperProps, "onAnswer" | "onAsk">) {
+function PaperItem({ q, attempt, onAnswer, onAsk, onShow, onSource }: { q: PaperQuestion; attempt: Attempt } & Pick<PaperProps, "onAnswer" | "onAsk" | "onShow" | "onSource">) {
   const t = useMessages(workText).quiz;
   const ans = attempt.answers[q.id];
   const locked = isLocked(attempt, q.id);
   /** What grading said, once the locked answer is graded (until then it shows as picked). */
   const grade = locked ? attempt.grades[q.id] : undefined;
   const right = verdict(attempt, q) === "right";
+  const graded = !!grade;
+  useEffect(() => {
+    onShow?.(q, graded);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- told when the question or its verdict changes
+  }, [q.id, graded]);
   return (
     <div className={clsx("pq", grade && (right ? "is-right" : "is-wrong"))} id={`pq-${q.id}`} onClickCapture={keepSelection}>
       <p className="pq__q" id={`pq-${q.id}-q`} tabIndex={-1} translate="no">
@@ -234,7 +243,7 @@ function PaperItem({ q, attempt, onAnswer, onAsk }: { q: PaperQuestion; attempt:
             </p>
           ) : null}
           <div className="quiz-feedback__foot">
-            <QuestionSource source={grade.source} />
+            <QuestionSource source={grade.source} onOpen={onSource && (() => onSource(q))} />
             {onAsk ? (
               <button type="button" className="link-button" onClick={() => onAsk(q)}>
                 {t.askThis}
