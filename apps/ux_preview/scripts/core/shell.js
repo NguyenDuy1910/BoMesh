@@ -72,13 +72,13 @@ const navKids = n => { const k = n.children?.() || []; return k.length > 1 ? k :
 function navItem(n, active, rail = false) {
   const c = n.count ? n.count() : 0;
   // In the rail a row with sections opens them as a menu (the parent's own page first, when it has one of its own).
-  if (rail && navKids(n).length) return `<button type="button" class="nav-item" id="nav-${esc(n.id)}" data-menu="nav-sub" data-menu-side="right" data-id="${esc(n.id)}" aria-haspopup="menu" aria-expanded="false" ${active ? 'aria-current="page"' : ''} data-tip="${esc(n.label)}" data-tip-side="right">${navIcon(n.icon, active)}<span class="nav-item__label">${esc(n.label)}</span>${badge(c, { tone: toneOf(n) })}</button>`;
+  if (rail && navKids(n).length) return `<button type="button" class="nav-item" id="nav-${esc(n.id)}" data-menu="nav-sub" data-menu-side="right" data-id="${esc(n.id)}" aria-haspopup="menu" aria-expanded="false" ${active ? 'aria-current="page"' : ''} data-tip="${esc(n.label)}" data-tip-side="right">${ic(n.icon)}<span class="nav-item__label">${esc(n.label)}</span>${badge(c, { tone: toneOf(n) })}</button>`;
   const soon = n.soon ? '<span class="nav-item__soon">Coming soon</span>' : '';
   // Sections show as sub-rows while you're in the row's area and the sidebar is expanded; they carry the counts then, and on a
   // sub-row the parent stays marked as its area. A new section is one more row, so the page itself never needs a tab bar.
   const kids = active && !rail ? navKids(n) : [], inKid = kids.some(k => k.current);
   // In the rail the label stays in the DOM (it names the link) and shows as a tooltip.
-  const row = `<a class="${cx('nav-item', inKid && 'is-ancestor', n.soon && 'nav-item--soon')}" id="nav-${esc(n.id)}" href="#${n.to}" ${active && !inKid ? 'aria-current="page"' : ''} ${rail ? `data-tip="${esc(n.soon ? `${n.label} · Coming soon` : n.label)}" data-tip-side="right"` : ''}>${navIcon(n.icon, active)}<span class="nav-item__label">${esc(n.label)}</span>${soon}${kids.length ? '' : badge(c, { tone: toneOf(n) })}</a>`;
+  const row = `<a class="${cx('nav-item', inKid && 'is-ancestor', n.soon && 'nav-item--soon')}" id="nav-${esc(n.id)}" href="#${n.to}" ${active && !inKid ? 'aria-current="page"' : ''} ${rail ? `data-tip="${esc(n.soon ? `${n.label} · Coming soon` : n.label)}" data-tip-side="right"` : ''}>${ic(n.icon)}<span class="nav-item__label">${esc(n.label)}</span>${soon}${kids.length ? '' : badge(c, { tone: toneOf(n) })}</a>`;
   const sub = kids.length ? `<div class="nav-sub" role="group" aria-label="${esc(n.label)}">${kids.map(k => `<a class="${cx('nav-item', 'nav-item--sub', k.gap && 'nav-item--gap')}" id="nav-${esc(n.id)}-${esc(k.id)}" href="#${k.to}" ${k.current ? 'aria-current="page"' : ''}><span class="nav-item__label">${esc(k.label)}</span>${badge(k.count || 0, { tone: k.tone || 'accent' })}</a>`).join('')}</div>` : '';
   return row + sub;
 }

@@ -5,8 +5,6 @@
    data-menu="name" → MENUS[name](el), data-bind="bucket.field" → S.ui. */
 
 const ic = (name, cls = '') => `<svg class="i ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
-/** A navigation row's icon: the filled glyph while its page is the current one, the outline otherwise. */
-const navIcon = (name, on) => ic(on && ICONS[name + '-fill'] ? name + '-fill' : name);
 const spinner = (size = '') => `<span class="spinner ${size ? 'spinner--' + size : ''}" aria-hidden="true"></span>`;
 
 /** Button. v: primary | secondary | tertiary | ghost | outline | danger | danger-soft | link. size: sm | md | lg.

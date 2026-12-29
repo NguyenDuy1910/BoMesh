@@ -139,7 +139,7 @@ function NavRow({ item, active, rail, count, subs }: NavRowProps) {
     return (
       <Dropdown>
         <Dropdown.Trigger className="nav-item" id={`nav-${item.id}`} aria-current={active ? "page" : undefined} data-tip={label} aria-label={label}>
-          <Icon className="i" filled={active} aria-hidden />
+          <Icon className="i" aria-hidden />
           <span className="nav-item__label">{label}</span>
           <Badge count={count} />
         </Dropdown.Trigger>
@@ -179,7 +179,7 @@ function NavRow({ item, active, rail, count, subs }: NavRowProps) {
         onClick={item.id === "chat" ? openNewChat : undefined}
         data-tip={rail ? (soon ? t.comingSoonTip({ label }) : label) : undefined}
       >
-        <Icon className="i" filled={active && !inKid} aria-hidden />
+        <Icon className="i" aria-hidden />
         <span className="nav-item__label">{label}</span>
         {soon ? <span className="nav-item__soon">{t.comingSoon}</span> : null}
         {shown.length ? null : <Badge count={count} />}

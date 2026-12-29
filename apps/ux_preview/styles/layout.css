@@ -59,6 +59,9 @@ body.is-device { background: var(--surface-secondary); }
 
 .nav-item { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border-radius: var(--radius-lg); font-size: var(--text-sm); line-height: var(--leading-sm); color: color-mix(in oklab, var(--foreground) 84%, var(--muted)); text-align: left; width: 100%; min-width: 0; transition: background-color var(--dur-fast), color var(--dur-fast); }
 .nav-item .i { color: var(--muted); transition: color var(--dur-fast); }
+/* A row's own icon: 18 px beside 13 px text, and a little bolder on the page you are on. */
+.nav-item > .i:first-child { width: 18px; height: 18px; stroke-width: 1.5; }
+.nav-item[aria-current="page"] > .i:first-child, .nav-item.is-ancestor > .i:first-child { stroke-width: 1.95; }
 .nav-item:hover { background: var(--default-soft); color: var(--foreground); }
 .nav-item:hover .i { color: var(--foreground); }
 .nav-item[aria-current="page"] { background: var(--default-soft-hover); font-weight: 500; color: var(--foreground); }

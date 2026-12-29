@@ -32,12 +32,12 @@ table { border-collapse: separate; border-spacing: 0; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-md); }
 [hidden] { display: none !important; }
 
-/* Icons: filled outlines (Phosphor regular) from the sprite in scripts/core/icons.js, on a 256 grid. A stroke in the same
-   colour thickens a glyph: a little at 12 px, where the regular line would thin out, more for a tick that is the message. */
-.i { width: 16px; height: 16px; flex: none; fill: currentColor; stroke: none; stroke-width: 0; stroke-linecap: round; stroke-linejoin: round; }
-.i-xs { width: 12px; height: 12px; stroke: currentColor; stroke-width: 6; }
-.i-sm { width: 14px; height: 14px; }
-.i-lg { width: 20px; height: 20px; }
+/* Icons: live lines from the sprite in scripts/core/icons.js, on a 24 grid. The line is weighed for the size it is drawn at, so it
+   stays close to one pixel from 12 px to 20 px; a tick that is the message is heavier (its own rule). */
+.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.i-xs { width: 12px; height: 12px; stroke-width: 2; }
+.i-sm { width: 14px; height: 14px; stroke-width: 1.75; }
+.i-lg { width: 20px; height: 20px; stroke-width: 1.45; }
 .i-xl { width: 24px; height: 24px; }
 .spin { animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
