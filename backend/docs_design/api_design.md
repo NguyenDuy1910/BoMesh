@@ -460,7 +460,8 @@ workspace can read it (`item_model.md` §6 invariant 13). Checked on every read:
 - a **conversation** (the answered turns taken): an answer that cites or read
   any other document, or whose question attached one, is withheld, and so is an
   answer without a source of its own that follows a withheld one;
-- a **quiz** loses the questions on such documents; the rest come with their
+- a **quiz** loses the questions on such documents, and those without a source
+  when any of its documents is one; the rest come with their
   key, so anyone can practise in the browser (nothing is graded or stored);
 - a **report, draft or study guide** is shown whole, as its exported PDF
   (ReadSharedFile), or not at all.

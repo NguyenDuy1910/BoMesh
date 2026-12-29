@@ -313,6 +313,11 @@ every push to `main`:
   `web` image tags in `stacks/bomesh/compose.yaml` and push to `main`.
   Alternatively, run Actions → `bump-image` there once for `api` and once
   for `web`. The worker follows the `api` tag.
+- **Schema first:** the images never change the database. When a release does
+  (its `backend/script/upgrade_from_*.sql`), back up, run the script against
+  `homelab-postgres` before bumping the tags, and after the deploy run
+  `docker exec bomesh-api python -m bomesh.iam.sync`: it gives the predefined
+  roles the release's new permissions.
 - **Linux torch:** Linux builds take `torch`/`torchvision` from the CPU-only
   PyTorch index (`backend/pyproject.toml`, `tool.uv.sources`), so no CUDA
   wheels are installed.

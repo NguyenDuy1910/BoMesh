@@ -6,7 +6,7 @@ import { useState } from "react";
 import { toast } from "@/components/ui";
 import { aiUsageText } from "@/i18n/messages/ai-usage";
 import { errorMessage } from "@/lib/api/client";
-import { useMessages } from "@/lib/i18n";
+import { useLang, useMessages } from "@/lib/i18n";
 import { Dialog } from "@/modules/people/components/Dialog";
 
 import { parseMillions, toMillions } from "../model";
@@ -25,10 +25,11 @@ export interface LimitDialogProps {
 /** One monthly limit, typed in millions of tokens; empty removes it. Saving waits for the server, and what was typed stays when it refuses. */
 export function LimitDialog({ title, limit, help, note, onSave, onClose }: LimitDialogProps) {
   const t = useMessages(aiUsageText).limits;
-  const [text, setText] = useState(() => toMillions(limit));
+  const lang = useLang();
+  const [text, setText] = useState(() => toMillions(limit, lang));
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
-  const tokens = parseMillions(text);
+  const tokens = parseMillions(text, lang);
   const invalid = tried && tokens === undefined;
 
   const save = async () => {

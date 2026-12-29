@@ -1,3 +1,5 @@
+import { getSession } from "@/lib/session";
+
 import { QUIZ_KEYS, type QuizFormat, type QuizGrade, type QuizKey } from "./quiz";
 
 /**
@@ -228,7 +230,8 @@ interface StoredAttempt {
   attempt: Attempt;
 }
 
-const attemptKey = (artifact: string) => `bomesh.work.attempt.${artifact.split("/").pop() ?? ""}`;
+/** Per person: a graded attempt holds answers and explanations, which the next account on a shared device must not see. */
+const attemptKey = (artifact: string) => ["bomesh.work.attempt", getSession()?.user.name?.split("/").pop(), artifact.split("/").pop()].filter(Boolean).join(".");
 
 /** The attempt saved for this artifact as stored — a stable snapshot to watch it by (`useSyncExternalStore`); `null`
  *  when there is none or storage is blocked. */

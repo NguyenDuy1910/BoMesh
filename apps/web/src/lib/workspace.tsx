@@ -289,7 +289,7 @@ async function loadOffers(workspace: string, user?: string): Promise<WorkspaceOf
     ((await call(api.GET("/api/v1/workspaces/{workspace}/requests", { params: { path, query: { filter: `requester = "workspaces/${workspace}/members/${resourceId(user)}"`, pageSize: 1 } } }))).requests?.length ?? 0) > 0;
   try {
     const spaces = (await call(api.GET("/api/v1/workspaces/{workspace}/spaces", { params: { path, query: { pageSize: OFFER_SPACES + 1 } } }))).spaces ?? [];
-    if (!spaces.length) return { spaces: false, requests: await sent() };
+    if (!spaces.length) return { spaces: false, requests: await sent().catch(() => true) };
     if (spaces.length > OFFER_SPACES) return ALL_OFFERS;
     for (let i = 0; i < spaces.length; i += OFFER_BATCH) {
       const pages = await Promise.all(

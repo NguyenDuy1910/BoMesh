@@ -31,6 +31,7 @@ from typing import Any
 
 import httpx
 
+from bomesh.db.engine import release_held_connection
 from bomesh.services.previews.results import (
     CONVERSION_ERROR,
     EMPTY,
@@ -107,6 +108,8 @@ class GotenbergClient:
         await self._http.aclose()
 
     async def _convert(self, route: str, files: Parts, fields: Mapping[str, str] | None = None) -> Output:
+        # The queue for a slot can be long: a request never holds a database connection in it.
+        await release_held_connection()
         async with self._slots:
             try:
                 async with asyncio.timeout(self._timeout_seconds):

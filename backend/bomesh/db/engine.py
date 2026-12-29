@@ -162,6 +162,13 @@ def release_before_waiting(release: Callable[[], Awaitable[None]]) -> None:
     _before_waiting.set(release)
 
 
+async def release_held_connection() -> None:
+    """Return the current request's kept lookup connection before a long wait outside the
+    database (a document conversion): the next lookup opens another."""
+    if (release := _before_waiting.get()) is not None:
+        await release()
+
+
 def _reserved(capacity: int) -> int:
     """Connections of a pool of ``capacity`` that transactions leave to permission lookups."""
     return max(1, capacity // 4)
@@ -254,5 +261,6 @@ __all__ = [
     "get_session_factory",
     "advisory_lock_scope",
     "release_before_waiting",
+    "release_held_connection",
     "transaction_scope",
 ]

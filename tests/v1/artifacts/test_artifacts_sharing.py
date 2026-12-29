@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import re
 from typing import Any
 from uuid import UUID
 
 import pytest
 from sqlalchemy import func, select, update
 
-from artifacts_support import VIEWER, Scene, done, revise, stored
-from bomesh.db.engine import transaction_scope
+from artifacts_support import VIEWER, Scene, done, revise, stored, text_of
+from bomesh.db.engine import release_before_waiting, transaction_scope
 from bomesh.db.models import MessageItem
 from bomesh.runtime import AppRuntime
 from harness import WORKSPACE_MEMBERS, ApiClient, Fakes, Sessions, World
@@ -64,6 +66,58 @@ async def test_a_shared_quiz_can_be_taken_without_questions_from_restricted_docu
     quiz_model(runtime, [question(HOTELS, answer=1)])
     await revise(scene, artifact, "Ask about hotels instead.")
     assert [q["question"] for q in (await _opened(client, share)).json()["quiz"]["questions"]] == [QUESTION]
+
+
+async def test_a_question_without_a_source_is_judged_by_all_the_quiz_was_made_from(
+    scene: Scene, runtime: AppRuntime, sessions: Sessions, world: World, fakes: Fakes, client: ApiClient
+) -> None:
+    await world.grant(WORKSPACE_MEMBERS, VIEWER, on=scene.handbook)
+    handbook = await stored(world, sessions, fakes, scene.handbook, "Travel handbook.md", HANDBOOK)
+    minutes = await stored(world, sessions, fakes, scene.board, "Board minutes.md", "The board sold the office.")
+
+    async def without_links(*sources: Any, first: str) -> Any:
+        quiz_model(runtime, [question(first, passage=1), question(passage=len(sources))])
+        artifact = (await quiz(scene, list(sources)))["response"]
+        text = (await text_of(scene, artifact)).split("## Answer key")
+        key = re.sub(r" \[[^\]]*\]\(/doc/[^)]*\)", "", text[1], count=1)
+        edited = await scene.as_owner.post(
+            f"/api/v1/{artifact['name']}:commit", json={"text": f"{text[0]}## Answer key{key}"}
+        )
+        assert edited.status_code == 200, edited.text
+        return (await _opened(client, await _link(scene, artifact["name"]))).json()["quiz"]
+
+    mixed = await without_links(minutes, handbook, first="What did the board sell?")
+    assert [q["question"] for q in mixed["questions"]] == [QUESTION] and mixed["withheldCount"] == 1
+    assert len((await without_links(handbook, first=HOTELS))["questions"]) == 2
+
+
+async def test_opening_one_link_many_times_at_once_prints_once_and_holds_no_connection(
+    scene: Scene, runtime: AppRuntime, sessions: Sessions, world: World, fakes: Fakes, client: ApiClient
+) -> None:
+    await world.grant(WORKSPACE_MEMBERS, VIEWER, on=scene.handbook)
+    handbook = await stored(world, sessions, fakes, scene.handbook, "Travel handbook.md", HANDBOOK)
+    runtime._agent_transport = ScriptedResponsesTransport(  # type: ignore[assignment]
+        [[*created(), *message(item_id="m", output_index=0, deltas=["## Flights\n\nEconomy only."]), *completed()]]
+    )
+    made = await scene.as_owner.post(
+        scene.url, json={"kind": "STUDY_GUIDE", "displayName": "Guide", "sourceItems": [scene.item(handbook)]}
+    )
+    share = await _link(scene, (await done(scene.as_owner, made.json()))["response"]["name"])
+    fakes.gotenberg.conversions.clear()
+    released: list[None] = []
+
+    async def release() -> None:
+        released.append(None)
+
+    opened = await asyncio.gather(*(_opened(client, share, "readFile") for _ in range(6)))
+
+    assert [response.status_code for response in opened] == [200] * 6
+    assert len(fakes.gotenberg.conversions) == 1
+
+    # The converter's queue is entered without the request's kept connection.
+    release_before_waiting(release)
+    await runtime.gotenberg().html_to_pdf(b"<p>x</p>")
+    assert released == [None]
 
 
 async def test_a_document_is_shown_as_pages_or_not_at_all(

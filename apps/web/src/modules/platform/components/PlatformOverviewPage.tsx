@@ -61,6 +61,7 @@ export function PlatformOverviewPage() {
     ...(failedJobs ? [{ id: "ingestion", mark: "warn" as const, title: t.ingestionFailed(failedJobs), href: "/p/indexing" }] : []),
   ];
 
+  const unread = providers.isError ? providers : components.isError ? components : null;
   const failed = workspaces.isError ? workspaces : summary.isError ? summary : null;
   return (
     <Page width="admin">
@@ -92,7 +93,7 @@ export function PlatformOverviewPage() {
           <div className="adm-row adm-row--main">
             <TokensByDay daily={summary.data.dailyUsages ?? []} resetTime={summary.data.resetTime} />
             <Panel title={t.attention} flush>
-              {!known ? <SkeletonRows rows={3} /> : lines.length ? <Lines items={lines} /> : <EmptyState icon={CircleCheck} tone="success" compact title={t.nothing} />}
+              {unread ? <ErrorState error={unread.error} onRetry={() => void unread.refetch()} compact /> : !known ? <SkeletonRows rows={3} /> : lines.length ? <Lines items={lines} /> : <EmptyState icon={CircleCheck} tone="success" compact title={t.nothing} />}
             </Panel>
           </div>
           <Block title={t.topWorkspaces} actions={use.length > TOP ? <LinkButton href="/p/usage">{t.seeAll}</LinkButton> : undefined}>

@@ -24,13 +24,18 @@ test("a limit of 0 is reached at once, and no limit has no percentage", () => {
 });
 
 test("a typed limit: empty removes it, a comma is a decimal point, anything else is refused", () => {
-  assert.equal(parseMillions("  "), null);
-  assert.equal(parseMillions("1,5"), 1_500_000);
-  assert.equal(parseMillions("0"), 0);
-  assert.equal(parseMillions("-1"), undefined);
-  assert.equal(parseMillions("2x"), undefined);
-  assert.equal(toMillions("1500000"), "1.5");
-  assert.equal(toMillions(undefined), "");
+  assert.equal(parseMillions("  ", "vi"), null);
+  assert.equal(parseMillions("1,5", "vi"), 1_500_000);
+  assert.equal(parseMillions("1.5", "vi"), 1_500_000);
+  assert.equal(parseMillions("1.000", "vi"), 1_000 * 1_000_000);
+  assert.equal(parseMillions("1,000", "en"), 1_000 * 1_000_000);
+  assert.equal(parseMillions("1.250,5", "vi"), 1_250_500_000);
+  for (const lang of ["vi", "en"] as const) assert.equal(parseMillions(toMillions("1234000", lang), lang), 1_234_000);
+  assert.equal(parseMillions("0", "vi"), 0);
+  assert.equal(parseMillions("-1", "vi"), undefined);
+  assert.equal(parseMillions("2x", "vi"), undefined);
+  assert.equal(toMillions("1500000", "vi"), "1,5");
+  assert.equal(toMillions(undefined, "vi"), "");
 });
 
 test("the pace needs a full day behind it and never runs past the month", () => {

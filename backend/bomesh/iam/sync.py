@@ -3,11 +3,13 @@
 Permissions and predefined roles are product definitions declared in
 :mod:`bomesh.iam.catalog`; the database mirrors them so grants can join
 through ``role_permissions``. Running :func:`sync_catalog` again is safe and is
-how a new permission reaches deployed roles.
+how a new permission reaches deployed roles: ``python -m bomesh.iam.sync`` does it
+against the configured database.
 """
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Iterable
 from datetime import UTC, datetime
 from uuid import UUID
@@ -16,6 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from bomesh.db.engine import transaction_scope
 from bomesh.db.models import Permission, Role, RolePermission
 from bomesh.iam.catalog import PERMISSIONS, PREDEFINED_ROLES
 
@@ -72,3 +75,12 @@ async def replace_role_permissions(
 
 
 __all__ = ["replace_role_permissions", "sync_catalog"]
+
+
+async def _main() -> None:
+    async with transaction_scope() as session:
+        await sync_catalog(session)
+
+
+if __name__ == "__main__":
+    asyncio.run(_main())

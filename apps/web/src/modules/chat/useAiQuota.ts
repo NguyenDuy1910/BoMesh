@@ -15,6 +15,8 @@ export function useAiQuota(): AiQuota | null {
     queryFn: () => call(api.GET("/api/v1/workspaces/{workspace}/members/{member}/aiQuota", { params: { path: { workspace: id, member: "me" } } })),
     enabled: !visitor,
     staleTime: 60_000,
+    // At the limit sending is off: a raised limit or a new month turns it back on in a tab left open.
+    refetchInterval: (q) => (q.state.data?.state === "LIMIT_REACHED" ? 60_000 : false),
     retry: false,
   });
   return aiQuotaOf(query.data);

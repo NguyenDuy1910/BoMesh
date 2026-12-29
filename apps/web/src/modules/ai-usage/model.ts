@@ -1,4 +1,5 @@
 import type { ChartDay, ChartKey } from "@/components/admin";
+import type { Lang } from "@/i18n/messages";
 
 import type { AiDailyUsage, AiProvider, AiPurposeUsage } from "./api";
 
@@ -53,15 +54,21 @@ export function projected(used: number, startTime: string | undefined, resetTime
   return Math.round(used * ((end - start) / Math.min(passed, end - start)));
 }
 
-/** A typed amount in millions of tokens: tokens, null for an empty field (no limit), undefined when it is no number. */
-export function parseMillions(text: string): number | null | undefined {
-  const value = text.trim().replace(",", ".");
+/** A typed amount in millions of tokens: tokens, null for an empty field (no limit), undefined when it is no number. Read as
+ *  the language writes numbers: "1.000" is a thousand in Vietnamese and one in English. */
+export function parseMillions(text: string, lang: Lang): number | null | undefined {
+  const value = text.trim();
   if (!value) return null;
-  if (!/^\d+(\.\d+)?$/.test(value)) return undefined;
-  return Math.round(Number(value) * MILLION);
+  const [group, point] = lang === "vi" ? [".", ","] : [",", "."];
+  const grouped = new RegExp(`^\\d{1,3}(\\${group}\\d{3})+(\\${point}\\d+)?$`);
+  // Without groups either sign is the decimal one: "1.5" is what a Vietnamese keyboard's number pad types.
+  const plain = grouped.test(value) ? value.split(group).join("").replace(point, ".") : value.replace(",", ".");
+  return /^\d+(\.\d+)?$/.test(plain) ? Math.round(Number(plain) * MILLION) : undefined;
 }
 
-export const toMillions = (limit: string | undefined): string => (limit === undefined ? "" : String(Number(limit) / MILLION));
+/** The amount as `parseMillions` reads it back. */
+export const toMillions = (limit: string | undefined, lang: Lang): string =>
+  limit === undefined ? "" : String(Number(limit) / MILLION).replace(".", lang === "vi" ? "," : ".");
 
 const URGENCY: Record<NonNullable<AiProvider["state"]>, number> = { KEY_REJECTED: 0, LIMIT_REACHED: 0, UNREACHABLE: 1, NEAR_LIMIT: 2, ACTIVE: 3 };
 

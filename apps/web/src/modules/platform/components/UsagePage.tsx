@@ -45,8 +45,10 @@ export function UsagePage() {
   };
   const refresh = () =>
     run("refresh", async () => {
-      await Promise.all((providers.data ?? []).map((x) => refreshAiProvider(x.name ?? "")));
+      const asked = await Promise.allSettled((providers.data ?? []).map((x) => refreshAiProvider(x.name ?? "")));
       await Promise.all([client.invalidateQueries({ queryKey: aiUsageKeys.providers }), client.invalidateQueries({ queryKey: aiUsageKeys.summary })]);
+      const refused = asked.find((x) => x.status === "rejected");
+      if (refused) throw refused.reason;
       return t.platform.refreshed;
     });
   const exportCsv = () =>

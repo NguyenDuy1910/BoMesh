@@ -137,6 +137,15 @@ export function useReportDoc(a: Artifact, canEdit: boolean): ReportWorkingCopy {
     if (sending.current === run) sending.current = null;
   }, [apply, id, key, qc]);
 
+  // Closing the tab over unsaved text asks first (an unmount inside the app saves it below).
+  const unsaved = canEdit && state.text !== state.base;
+  useEffect(() => {
+    if (!unsaved) return;
+    const ask = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, [unsaved]);
+
   // One commit per pause in typing.
   useEffect(() => {
     if (state.status !== "waiting" || !canEdit) return;

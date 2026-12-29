@@ -9,7 +9,7 @@ document is withheld on every read, whatever the sharer can read themselves:
 - an answer that cites or read such a document, whose question attached one, or
   that has no source of its own and follows a withheld answer (it is written
   from it);
-- a quiz question whose source is one;
+- a quiz question whose source is one, or that names no source in a quiz made from one;
 - any other artifact as a whole: its text is written from all sources together.
 
 The content is what the link took (``resource_shares.message_ids`` or
@@ -18,6 +18,7 @@ The content is what the link took (``resource_shares.message_ids`` or
 
 from __future__ import annotations
 
+import asyncio
 import re
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
@@ -28,7 +29,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from bomesh.db.engine import transaction_scope
+from bomesh.db.engine import release_held_connection, transaction_scope
 from bomesh.db.models import (
     Artifact,
     ArtifactSourceItem,
@@ -64,6 +65,10 @@ _MARKER = re.compile(r"\[(\d+)\]")
 _LINK = re.compile(r"!?\[((?:\\.|[^\\\]])*)\]\(\s*<?([^()\s<>]*)>?(?:\s+\"[^\"]*\")?\s*\)")
 #: An address on the web that is not a page of a workspace.
 _WEB = re.compile(r"(?:https?://|mailto:)(?![^/]+/(?:doc|work|chat|space)/[0-9A-Za-z-]{8,})", re.IGNORECASE)
+
+
+#: The shared documents being printed now, by artifact and revision.
+_printing: dict[tuple[UUID, int], asyncio.Task[bytes]] = {}
 
 
 @dataclass(frozen=True, slots=True)
@@ -170,8 +175,13 @@ class SharedContentService:
                 shown = await _shown(session, authorizer, target, (artifact.item_id,))
                 return SharedContent(document_available=artifact.item_id in shown)
             sources = [question.source.item for question in questions if question.source is not None]
-            shown = await _shown(session, authorizer, target, (item for item in sources if item is not None))
-        kept = tuple(q for q in questions if q.source is None or q.source.item in shown)
+            shown = await _shown(
+                session, authorizer, target, (artifact.item_id, *(item for item in sources if item is not None))
+            )
+        # A question without a source is judged as the whole quiz is: it may rest on any of its documents.
+        kept = tuple(
+            q for q in questions if (artifact.item_id if q.source is None else q.source.item) in shown
+        )
         return SharedContent(quiz=SharedQuiz(kept, withheld_count=len(questions) - len(kept)))
 
     async def pages(self, authorizer: Authorizer, target: LinkTarget) -> bytes:
@@ -189,6 +199,26 @@ class SharedContentService:
                 "The document is written from sources that may not leave the workspace.",
                 reason="SOURCES_RESTRICTED",
             )
+        # Everyone opening the same link at once waits for one conversion.
+        key = (artifact.item_id, revision.revision_number)
+        pages = _printing.get(key)
+        if pages is None:
+            pages = _printing[key] = asyncio.create_task(
+                self._print(authorizer, target, item, artifact, revision, text)
+            )
+            pages.add_done_callback(lambda _: _printing.pop(key, None))
+        await release_held_connection()
+        return await asyncio.shield(pages)
+
+    async def _print(
+        self,
+        authorizer: Authorizer,
+        target: LinkTarget,
+        item: Item,
+        artifact: Artifact,
+        revision: ItemRevision,
+        text: str,
+    ) -> bytes:
         owner = RequestContext(principal=Principal(target.owner_id), authorizer=authorizer)
         read_picture = library_pictures(self._deps.engine, owner.in_workspace(target.workspace_id))
 
