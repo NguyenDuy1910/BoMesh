@@ -42,7 +42,7 @@ import type {
 } from "./api";
 import { locationLabel, referenceOf, type Reference } from "./content/reference";
 import { DOC_TYPE_IDS, docTypeOf, fileClassOf, itemTypeOf, type DocTypeId } from "./fileClass";
-import { acceptedConcepts, classSchemes, conceptNameOf, conceptsOf, resourceKey as lastSegment, schemeOfConcept, type Taxonomy } from "./taxonomy";
+import { acceptedConcepts, classSchemes, conceptNameOf, conceptsOf, EMPTY_TAXONOMY, resourceKey as lastSegment, schemeOfConcept, type Taxonomy } from "./taxonomy";
 import { readableTitle } from "./title";
 
 export { docTypeOf, fileClassOf, itemTypeOf, readableTitle, type DocTypeId };
@@ -265,6 +265,8 @@ export interface ResourceSource {
 
 export interface Resource {
   item: Item;
+  /** What its concepts are named by (the context's): a card or row reads it here and subscribes to nothing. */
+  taxonomy: Taxonomy;
   /** Full item name. */
   name: string;
   /** Bare item ID (routes: `/doc/{id}`). */
@@ -331,6 +333,7 @@ export function toResource(item: Item, ctx: ModelContext, extra: { contribution?
   const index = doc?.indexingState;
   return {
     item,
+    taxonomy: ctx.taxonomy ?? EMPTY_TAXONOMY,
     name: item.name ?? "",
     id: lastSegment(item.name),
     title,

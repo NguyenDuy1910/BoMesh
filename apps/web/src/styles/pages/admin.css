@@ -10,7 +10,7 @@
 .adm-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-3) var(--space-6); flex-wrap: wrap; min-width: 0; padding: 0 0 var(--space-6); }
 .adm-head__text { min-width: 0; flex: 1 1 320px; }
 .adm-head__title { font-size: 24px; line-height: 32px; font-weight: var(--weight-semibold); letter-spacing: var(--tracking-tight); text-wrap: balance; }
-.adm-head__meta { margin-top: 4px; font-size: var(--text-md); line-height: var(--leading-md); color: var(--muted); }
+.adm-head__meta { min-height: var(--leading-md); margin-top: 4px; font-size: var(--text-md); line-height: var(--leading-md); color: var(--muted); }
 .adm-head__actions { display: flex; align-items: center; gap: 8px; flex: none; flex-wrap: wrap; }
 
 .adm-head + .section, .adm-head + .adm-block { margin-top: 0; }
@@ -44,6 +44,11 @@
 .adm-stat .adm-meter { margin: 8px 0 4px; }
 @media (hover: hover) { a.adm-stat:hover, button.adm-stat:hover { background: var(--surface-hover); } }
 .adm-stat:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--focus); border-radius: var(--radius-2xl); }
+/* While the figures load: the same panels at the size they come in, so nothing moves when they do. */
+.adm-skel .adm-stat > * { display: flex; align-items: center; }
+.adm-skel .adm-panel { height: 316px; }
+.adm-skel--cards .adm-panel { height: 261px; }
+.adm-skel .adm-panel__body { justify-content: space-between; }
 
 /* Meter: how much of a limit is used. Quiet until it matters: amber from 80 %, red when reached. */
 .adm-meter { height: 6px; border-radius: var(--radius-full); background: var(--default); overflow: hidden; }

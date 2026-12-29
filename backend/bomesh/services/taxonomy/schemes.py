@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
+from datetime import datetime
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
@@ -178,19 +179,45 @@ async def scheme_records(
             .tuples()
             .all()
         )
-    published = await published_versions(
-        session,
-        [(scheme.id, scheme.published_version) for scheme in schemes if scheme.published_version is not None],
-    )
-    working = await working_snapshots(session, schemes)
+    pending = await _unpublished_changes(session, schemes)
     return [
         _record(
             scheme,
             codes.get(scheme.template_scheme_id) if scheme.template_scheme_id is not None else None,
-            len(diff(published.get((scheme.id, scheme.published_version)), working[scheme.id])),
+            pending[scheme.id],
         )
         for scheme in schemes
     ]
+
+
+#: How many changes each scheme had, with the state of the scheme they were counted at.
+_PENDING: dict[UUID, tuple[tuple[datetime, int | None], int]] = {}
+
+
+async def _unpublished_changes(
+    session: AsyncSession, schemes: Sequence[ConceptScheme]
+) -> dict[UUID, int]:
+    """``unpublishedChanges`` of each scheme.
+
+    Counting compares every concept of the scheme with its published version, and every page
+    lists the schemes: a count is kept until the scheme changes. Every write to a scheme's
+    concepts, labels, relations or groups moves its ``updated_at`` (:func:`~.support.touch`:
+    its etag depends on it).
+    """
+    state = {scheme.id: (scheme.updated_at, scheme.published_version) for scheme in schemes}
+    stale = [scheme for scheme in schemes if _PENDING.get(scheme.id, (None, 0))[0] != state[scheme.id]]
+    counted: dict[UUID, int] = {}
+    if stale:
+        published = await published_versions(
+            session,
+            [(scheme.id, scheme.published_version) for scheme in stale if scheme.published_version is not None],
+        )
+        working = await working_snapshots(session, stale)
+        for scheme in stale:
+            count = len(diff(published.get((scheme.id, scheme.published_version)), working[scheme.id]))
+            counted[scheme.id] = count
+            _PENDING[scheme.id] = (state[scheme.id], count)
+    return {scheme.id: counted[scheme.id] if scheme.id in counted else _PENDING[scheme.id][1] for scheme in schemes}
 
 
 def _record(scheme: ConceptScheme, template_code: str | None, pending: int) -> SchemeRecord:

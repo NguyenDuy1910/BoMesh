@@ -31,6 +31,7 @@ from bomesh.iam.authorizer import (
     Authorizer,
     ItemRef,
     Principal,
+    item_node,
     not_found,
     permission_denied,
 )
@@ -349,14 +350,14 @@ def _ancestry(item: Any, stops: Callable[[Any], ColumnElement[bool]] | None = No
     """CTE of ``item``'s ancestors from its parent up, climbing through documents
     only (the first COLLECTION, or a node ``stops`` admits, ends the walk). It is
     correlated to the row, one primary-key lookup per level."""
-    step = Item.__table__.alias("ancestor")
+    step = item_node("ancestor")
     ancestry = (
         select(step.c.id, step.c.parent_item_id, step.c.item_kind, step.c.deleted_at)
         .where(step.c.id == item.parent_item_id)
         .correlate(item)
         .cte("ancestry", recursive=True, nesting=True)
     )
-    above = Item.__table__.alias("ancestor_above")
+    above = item_node("ancestor_above")
     climbs = [above.c.id == ancestry.c.parent_item_id, ancestry.c.item_kind == "document"]
     if stops is not None:
         climbs.append(~stops(ancestry))
@@ -371,7 +372,7 @@ def below_document(item: Any, workspace_id: Any) -> ColumnElement[bool]:
     """``item``'s parent is not a collection of ``workspace_id`` (a hashed probe of
     a small set): only then can it sit below another document (the guard of
     :func:`below_document_reaching` and :func:`governing_collection_id`)."""
-    collection = Item.__table__.alias("workspace_collection")
+    collection = item_node("workspace_collection")
     collections = select(collection.c.id).where(
         collection.c.tenant_id == workspace_id, collection.c.item_kind == "collection"
     )

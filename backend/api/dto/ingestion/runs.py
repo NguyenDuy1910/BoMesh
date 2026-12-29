@@ -308,9 +308,20 @@ _TASK_NAME: ColumnElement[str] = func.concat(
     "/tasks/",
     IngestionRunItem.item_id,
 )
+
+
+def _task_item(name: str) -> UUID:
+    """The item ID of ``workspaces/{w}/items/{item}``: item IDs are global, so tasks read
+    across workspaces take any workspace's names."""
+    parent = name.split("/")[1:2]
+    return parse_item(name, UUID(parent[0] if parent else ""), field="filter")
+
+
 TASK_FILTERS = FilterSchema(
     {
         "name": filtering.string(_TASK_NAME),
+        # Served by the (item_id, created_at) index, unlike the computed ``name``.
+        "item": filtering.resource_name(IngestionRunItem.item_id, _task_item),
         "state": filtering.stored_enum(IngestionRunItem.status, _RUN_STATES),
         "errorClass": filtering.string(IngestionRunItem.error_class),
         "createTime": filtering.timestamp(IngestionRunItem.created_at),

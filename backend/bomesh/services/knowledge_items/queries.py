@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Any
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from sqlalchemy import ColumnElement, Text, and_, case, cast, func, or_, select
 from sqlalchemy.orm import aliased
@@ -30,7 +30,7 @@ from bomesh.db.models import (
     SpaceMaterial,
 )
 from bomesh.db.models.knowledge import OPEN_CONTRIBUTION_STATES
-from bomesh.iam.authorizer import Authorizer, Principal
+from bomesh.iam.authorizer import Authorizer, Principal, item_node
 from bomesh.iam.policy import PERSONAL_COLLECTION_TYPE
 from bomesh.iam.visibility import EDIT, below_document_reaching, governing_collection_id
 from bomesh.services import analysis_version
@@ -55,11 +55,11 @@ def collection_kind(workspace_id: UUID) -> ColumnElement[Any]:
     folders): a document is PERSONAL when its parent is one; only a document below
     another document climbs to its governing collection.
     """
-    root = aliased(Item, name="personal_root")
-    roots = select(root.id).where(
-        root.tenant_id == workspace_id,
-        root.item_kind == "collection",
-        root.item_type == PERSONAL_COLLECTION_TYPE,
+    root = item_node("personal_root")
+    roots = select(root.c.id).where(
+        root.c.tenant_id == workspace_id,
+        root.c.item_kind == "collection",
+        root.c.item_type == PERSONAL_COLLECTION_TYPE,
     )
     personal = select(collections_below(roots, live=False).c.id)
     return case(
@@ -363,15 +363,15 @@ def in_space(space_id: Any) -> ColumnElement[bool]:
     ``space_id`` is the space's ID or a scalar subquery resolving it. One recursive CTE
     seeded from ``space_materials (space_id, …)``, stepping by ``items.parent_item_id``.
     """
-    material = aliased(Item, name="space_material")
-    seed = select(material.id).where(
-        material.id.in_(select(SpaceMaterial.item_id).where(SpaceMaterial.space_id == space_id)),
-        material.deleted_at.is_(None),
+    material = item_node("space_material")
+    seed = select(material.c.id).where(
+        material.c.id.in_(select(SpaceMaterial.item_id).where(SpaceMaterial.space_id == space_id)),
+        material.c.deleted_at.is_(None),
     )
-    tree = seed.cte(f"space_tree_{uuid4().hex[:8]}", recursive=True)
-    child = aliased(Item, name="space_child")
+    tree = seed.cte(recursive=True)
+    child = item_node("space_child")
     tree = tree.union_all(
-        select(child.id).where(child.parent_item_id == tree.c.id, child.deleted_at.is_(None))
+        select(child.c.id).where(child.c.parent_item_id == tree.c.id, child.c.deleted_at.is_(None))
     )
     return Item.id.in_(select(tree.c.id))
 

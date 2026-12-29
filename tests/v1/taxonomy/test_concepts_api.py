@@ -75,6 +75,25 @@ async def test_concept_crud_on_the_working_copy(tx: TaxonomyScene) -> None:
     assert got["unpublishedChanges"] == 2
 
 
+async def test_pending_changes_follow_every_edit_of_a_concept(tx: TaxonomyScene) -> None:
+    await tx.scheme("domain")
+    await tx.concept("domain", "it")
+    scheme_url = tx.url("conceptSchemes/domain")
+
+    async def pending() -> int:
+        return (await tx.ok(await tx.api.get(scheme_url)))["unpublishedChanges"]
+
+    assert await pending() == 1
+    await tx.ok(await tx.api.post(f"{scheme_url}:publish", json={}))
+    assert await pending() == 0
+    await tx.ok(
+        await tx.api.patch(
+            f"{scheme_url}/concepts/it", params={"updateMask": "definition"}, json={"definition": "Máy tính"}
+        )
+    )
+    assert await pending() == 1
+
+
 async def test_label_and_graph_errors_name_their_field(tx: TaxonomyScene) -> None:
     await tx.scheme("domain")
     await tx.concept("domain", "it")

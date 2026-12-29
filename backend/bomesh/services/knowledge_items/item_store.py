@@ -47,7 +47,7 @@ from bomesh.db.models import (
 )
 from bomesh.db.models.knowledge import INDEX_STATUSES, OPEN_CONTRIBUTION_STATES
 from bomesh.iam import ItemRef, Principal, WorkspaceAccess
-from bomesh.iam.authorizer import Authorizer
+from bomesh.iam.authorizer import Authorizer, item_node
 from bomesh.iam.policy import PERSONAL_COLLECTION_TYPE
 from bomesh.iam.visibility import (
     ItemVisibility,
@@ -222,11 +222,11 @@ def descendants(item_id: UUID, *, live: bool = True) -> Any:
     seed = select(Item.id).where(Item.id == item_id)
     if live:
         seed = seed.where(Item.deleted_at.is_(None))
-    tree = seed.cte(f"subtree_{uuid4().hex[:8]}", recursive=True)
-    child = aliased(Item)
-    step = select(child.id).where(child.parent_item_id == tree.c.id)
+    tree = seed.cte(recursive=True)
+    child = item_node("tree_item")
+    step = select(child.c.id).where(child.c.parent_item_id == tree.c.id)
     if live:
-        step = step.where(child.deleted_at.is_(None))
+        step = step.where(child.c.deleted_at.is_(None))
     return tree.union_all(step)
 
 
@@ -236,17 +236,19 @@ def collections_below(roots: Any, *, live: bool = True) -> Any:
     Only collections have collection children, so the walk visits the
     collections of the subtree, never its documents (a document root is just itself).
     """
-    root = aliased(Item, name="tree_root")
-    seed = select(root.id).where(root.id.in_(roots))
+    root = item_node("tree_root")
+    seed = select(root.c.id).where(root.c.id.in_(roots))
     if live:
-        seed = seed.where(root.deleted_at.is_(None))
-    tree = seed.cte(f"collections_below_{uuid4().hex[:8]}", recursive=True)
-    child = aliased(Item, name="tree_collection")
-    step = select(child.id).where(
-        child.parent_item_id == tree.c.id, child.item_kind == "collection"
+        seed = seed.where(root.c.deleted_at.is_(None))
+    # Named by the statement it is in: a random name would make every statement a new one, compiled
+    # here and planned by PostgreSQL again on each request.
+    tree = seed.cte(recursive=True)
+    child = item_node("tree_collection")
+    step = select(child.c.id).where(
+        child.c.parent_item_id == tree.c.id, child.c.item_kind == "collection"
     )
     if live:
-        step = step.where(child.deleted_at.is_(None))
+        step = step.where(child.c.deleted_at.is_(None))
     return tree.union_all(step)
 
 
@@ -282,8 +284,8 @@ def in_tree(
 
 def in_subtree(item: Any, root_id: UUID) -> ColumnElement[bool]:
     """``item`` is a live strict descendant of ``root_id`` (the ``ancestors:`` filter)."""
-    root = aliased(Item, name="subtree_root")
-    workspace = select(root.tenant_id).where(root.id == root_id).scalar_subquery()
+    root = item_node("subtree_root")
+    workspace = select(root.c.tenant_id).where(root.c.id == root_id).scalar_subquery()
     return in_tree(item, select(literal(root_id)), workspace, include_roots=False)
 
 
@@ -845,9 +847,7 @@ class ItemService:
         """The item and the descendants deleted with it (same ``deleted_at``), locked."""
         assert item.deleted_at is not None
         stamp = item.deleted_at
-        seed = select(Item.id).where(Item.id == item.id).cte(
-            f"cohort_{uuid4().hex[:8]}", recursive=True
-        )
+        seed = select(Item.id).where(Item.id == item.id).cte(recursive=True)
         child = aliased(Item)
         tree = seed.union_all(
             select(child.id).where(child.parent_item_id == seed.c.id, child.deleted_at == stamp)

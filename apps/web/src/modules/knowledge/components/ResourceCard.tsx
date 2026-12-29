@@ -9,7 +9,6 @@ import { useMessages } from "@/lib/i18n";
 
 import { clip, conceptOrder, type Resource } from "../model";
 import { openDocumentPreview } from "../preview/store";
-import { useKnowledgeModel } from "../queries";
 import { readerHref } from "../reader/links";
 import { conceptLabel, conceptPathText } from "../taxonomy";
 import { coverView } from "./DocCover";
@@ -40,7 +39,7 @@ export interface ResourceCardProps {
  */
 export function ResourceCard({ resource: r, q = "", match, hideConcept = false, onOpen, from }: ResourceCardProps) {
   const t = useMessages(knowledgeText);
-  const { taxonomy } = useKnowledgeModel();
+  const { taxonomy } = r;
   const open = () => (onOpen ? onOpen(r) : openDocumentPreview({ item: r.name, listed: r.item, q: q || undefined, from }));
   /** A plain click opens the preview; modified and middle clicks keep the link's own behaviour (the Reader in a new tab). */
   const onClick = (e: MouseEvent<HTMLAnchorElement>) => {

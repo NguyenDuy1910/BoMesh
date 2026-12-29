@@ -57,6 +57,21 @@ export function buildTaxonomy(schemes: readonly ConceptScheme[], concepts: reado
 
 export const EMPTY_TAXONOMY: Taxonomy = buildTaxonomy([], []);
 
+/** The taxonomies built last, by the very lists they were built from. */
+const built: { schemes: readonly ConceptScheme[]; lists: readonly (readonly Concept[] | undefined)[]; taxonomy: Taxonomy }[] = [];
+const KEPT_TAXONOMIES = 6;
+
+/** {@link buildTaxonomy} of these lists, built once for every component that reads the same ones: a page has dozens, and a
+ *  build walks every concept. */
+export function sharedTaxonomy(schemes: readonly ConceptScheme[], lists: readonly (readonly Concept[] | undefined)[]): Taxonomy {
+  const same = built.find((b) => b.schemes === schemes && b.lists.length === lists.length && b.lists.every((l, i) => l === lists[i]));
+  if (same) return same.taxonomy;
+  const taxonomy = buildTaxonomy(schemes, lists.flatMap((l) => l ?? []));
+  built.unshift({ schemes, lists, taxonomy });
+  built.length = Math.min(built.length, KEPT_TAXONOMIES);
+  return taxonomy;
+}
+
 /* ── Schemes ── */
 
 export const isClassification = (s: ConceptScheme | undefined) => !!s && s.purpose !== "AUTHORITY";

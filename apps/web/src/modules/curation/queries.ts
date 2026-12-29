@@ -14,7 +14,7 @@ import { invalidateKnowledge, knowledgeKeys, useItem, useKnowledgeBases, useTaxo
 import { classSchemes, schemeOfConcept } from "@/modules/knowledge/taxonomy";
 
 import {
-  batchGetRunTasks,
+  batchGetItemTasks,
   countContributions,
   countItems,
   getRunTask,
@@ -48,8 +48,8 @@ export const curationKeys = {
   documents: (ws: string, filter: string, orderBy: string, pageToken: string) => [ws, "items", "documents-page", filter, orderBy, pageToken] as const,
   /** The workspace's runs in flight (the processing strip). */
   activeRuns: (ws: string) => [ws, "ingestionRuns", "active"] as const,
-  /** The tasks of the documents on screen in a run in flight (under the active runs, so invalidating them reads them again). */
-  runTasks: (ws: string, run: string) => [ws, "ingestionRuns", "active", "tasks", run] as const,
+  /** The tasks of the documents on screen in the runs in flight (under the active runs, so invalidating them reads them again). */
+  runTasks: (ws: string) => [ws, "ingestionRuns", "active", "tasks"] as const,
   /** Classification › Suggestions: the suggested-label facet and card lists (under items, so any document change refreshes them). */
   suggested: (ws: string) => [ws, "items", "suggested-concepts"] as const,
   /** Classification's side reads, under the taxonomy prefix so a taxonomy edit refreshes them. */
@@ -87,36 +87,34 @@ export function useActiveRuns() {
   });
 }
 
-/** Each run's tasks for the documents on screen, as one structurally shared list: unchanged runs keep their arrays. */
-const taskData = (results: readonly { data?: IngestionTask[] }[]) => results.map((r) => r.data);
-
 /**
  * Where each of `items` (the documents on screen, by ID) is in the runs in flight: its task by item ID (the newest
- * run's when a document is in two), polled every 3 s while a run is in flight — one batch read per run of just these
- * tasks. Undefined while no run is in flight, so a finished run's tasks never linger on rows.
+ * run's when a document is in two), polled every 3 s while a run is in flight — one read of just these documents' tasks,
+ * however many runs there are. Undefined while no run is in flight, so a finished run's tasks never linger on rows.
  */
 export function useActiveTasks(items: readonly string[]): ReadonlyMap<string, IngestionTask> | undefined {
   const { id } = useWorkspace();
   const runs = useActiveRuns();
-  const names = (runs.data ?? []).flatMap((r) => (r.name ? [r.name] : []));
+  const names = (runs.data ?? []).flatMap((r) => (r.name ? [r.name] : [])).join(" ");
+  const active = names !== "";
   const wanted = [...new Set(items.filter(Boolean))].sort();
-  const data = useQueries({
-    queries: names.map((name) => ({
-      queryKey: [...curationKeys.runTasks(id, name), wanted],
-      queryFn: () => batchGetRunTasks(name, wanted),
-      enabled: wanted.length > 0,
-      placeholderData: keepPreviousData,
-      refetchInterval: 3000,
-    })),
-    combine: taskData,
+  const { data } = useQuery({
+    queryKey: [...curationKeys.runTasks(id), names, wanted],
+    queryFn: () => batchGetItemTasks(id, wanted),
+    enabled: active && wanted.length > 0,
+    placeholderData: keepPreviousData,
+    refetchInterval: 3000,
   });
-  const active = names.length > 0;
   return useMemo(() => {
     if (!active) return undefined;
+    const inFlight = new Set(names.split(" "));
     const byItem = new Map<string, IngestionTask>();
-    for (const tasks of data) for (const task of tasks ?? []) if (!byItem.has(taskKey(task))) byItem.set(taskKey(task), task);
+    for (const task of data ?? []) {
+      const run = (task.name ?? "").split("/tasks/")[0];
+      if (inFlight.has(run) && !byItem.has(taskKey(task))) byItem.set(taskKey(task), task);
+    }
     return byItem;
-  }, [active, data]);
+  }, [active, names, data]);
 }
 
 /**

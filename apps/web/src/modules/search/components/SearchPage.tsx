@@ -328,7 +328,6 @@ function Results({ q, tab, page, setPage, setTab, onClear }: { q: string; tab: s
       {body}
     </>
   );
-  if (groups.every(loading)) return withProgress(<SkeletonRows rows={6} />);
 
   const total = groups.reduce((n, g) => n + (g.count ?? 0), 0);
   if (!total && !groups.some((g) => g.error || loading(g))) {
@@ -385,10 +384,11 @@ function Results({ q, tab, page, setPage, setTab, onClear }: { q: string; tab: s
 
   return withProgress(
     groups
-      .filter((g) => g.error || g.count || loading(g))
+      // Documents come first and are the slowest: their section holds its size, the others appear once they have results.
+      .filter((g) => g.error || g.count || (g.id === "docs" && loading(g)))
       .map((g) => (
         <Section key={g.id} title={g.label} actions={g.error ? null : more(g)}>
-          {g.error ? <ErrorState error={g.error} onRetry={g.retry} compact /> : loading(g) ? <SkeletonRows rows={3} /> : g.render(0, PER_GROUP)}
+          {g.error ? <ErrorState error={g.error} onRetry={g.retry} compact /> : loading(g) ? <SkeletonRows rows={10} /> : g.render(0, PER_GROUP)}
         </Section>
       )),
   );

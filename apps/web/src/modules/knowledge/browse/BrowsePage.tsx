@@ -9,6 +9,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { startNewChat } from "@/components/shell/newChat";
+import { Arriving } from "@/components/ui/Arriving";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { IconButton } from "@/components/ui/IconButton";
@@ -924,8 +925,6 @@ export function BrowsePage() {
     ) : (
       <ErrorState error={cat.error} onRetry={cat.refetch} compact />
     )
-  ) : cat.isPending && !cat.rows.length ? (
-    <CardSkeletons />
   ) : cat.total && groups.length && cat.page === 1 ? (
     grouped()
   ) : cat.total ? (
@@ -1090,7 +1089,9 @@ export function BrowsePage() {
               </>
             )}
             {resultsHead}
-            {results}
+            <Arriving pending={cat.isPending && !cat.isError && !cat.rows.length} placeholder={<CardSkeletons />}>
+              {results}
+            </Arriving>
           </section>
           {lockedBases.length && !lockedFilter ? <LockedNote bases={lockedBases} /> : null}
         </>

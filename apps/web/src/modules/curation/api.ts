@@ -115,11 +115,11 @@ export function listRunTasksPage(run: string, { filter, orderBy, pageSize, pageT
   );
 }
 
-/** The tasks of these items in a run, in one batch read (`name = "{run}/tasks/{item}" OR …`); items not in the run are absent. */
-export async function batchGetRunTasks(run: string, items: readonly string[]): Promise<IngestionTask[]> {
+/** These items' tasks in every run of the workspace, newest first, in one read (`item = … OR …`). */
+export async function batchGetItemTasks(workspace: string, items: readonly string[]): Promise<IngestionTask[]> {
   if (!items.length) return [];
-  const filter = items.map((item) => `name = ${JSON.stringify(`${run}/tasks/${resourceId(item)}`)}`).join(" OR ");
-  return (await listRunTasksPage(run, { filter, pageSize: items.length })).tasks ?? [];
+  const filter = items.map((item) => `item = ${JSON.stringify(`workspaces/${workspace}/items/${resourceId(item)}`)}`).join(" OR ");
+  return (await listRunTasksPage(`workspaces/${workspace}/ingestionRuns/-`, { filter, orderBy: "createTime desc", pageSize: 100 })).tasks ?? [];
 }
 
 /** One document's task in a run (its latest run: `document.lastIngestionRun`). */

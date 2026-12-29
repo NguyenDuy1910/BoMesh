@@ -92,7 +92,7 @@ function SampleView({ id, sample: s }: { id: string; sample: Sample | undefined 
           <h1 translate="no">{s?.displayName ?? "\u00a0"}</h1>
           <SampleTag />
         </div>
-        {s ? <Actions sample={s} onSource={() => setSheet(true)} /> : null}
+        {s ? <Actions sample={s} onSource={() => setSheet(true)} /> : <div className="smp-head__acts" aria-hidden />}
       </header>
       <div className="smp-panes">
         {/* The scroller the quiz paper and the PDF pages move (`#work-scroll`). */}

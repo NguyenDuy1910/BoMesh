@@ -8,6 +8,7 @@ import { useMemo, useState } from "react";
 
 import { AdminHeader } from "@/components/admin";
 import {
+  Arriving,
   BulkBar,
   ClearFilters,
   DataTable,
@@ -132,6 +133,8 @@ export function DocumentsSection() {
     return (
       <>
         {header}
+        {/* The view tabs' place: which one is open isn't known yet. */}
+        <div className="cur-tabs-wait" aria-hidden />
         <SkeletonRows rows={8} />
       </>
     );
@@ -319,7 +322,7 @@ function AllView({ counts }: { counts: DocCounts | undefined }) {
   const pageSources = [...new Set(rows.flatMap((r) => (r.source ? [r.source] : [])))];
   const sourceNames = useSourceNames(pageSources);
 
-  if (bases.isPending || (scope.length > 0 && list.isPending)) return <SkeletonRows rows={8} />;
+  if (bases.isPending || (scope.length > 0 && list.isPending)) return <Arriving pending placeholder={<SkeletonRows rows={8} />} />;
   if (bases.isError || list.isError) {
     return (
       <ErrorState
@@ -544,184 +547,186 @@ function AllView({ counts }: { counts: DocCounts | undefined }) {
   };
 
   return (
-    <>
-      <div className="toolbar cur-toolbar">
-        <SearchInput value={query.q} onChange={(v) => setParam({ q: v })} placeholder={d.search} />
-        <div className="cur-filters--wide">
-          {facets.map(([key, label, opts]) => (
-            <FilterButton key={key} label={label} options={opts.map(([value, l]) => ({ value, label: l }))} value={facetValue(key)} onChange={(v) => setParam({ [key]: v })} />
-          ))}
-          <FilterButton label={d.columns.processing} options={procOpts} value={query.processing} onChange={(v) => setParam({ processing: v })} />
-          <ClearFilters isActive={!!nSet || !!query.processing} onClear={clearFacets} />
-        </div>
-        <div className="cur-filters--narrow">
-          <MenuFilter
-            label={nSet || query.processing ? d.filters(nSet + (query.processing ? 1 : 0)) : ""}
-            sections={[
-              ...facets.map(([key, label, opts]) => ({
-                title: label,
-                value: facetValue(key),
-                options: [
-                  { value: "", label: d.any },
-                  // Collection, concept and source names are workspace data; "Uploads and contributions" and the
-                  // "Source sync" fallback are UI copy.
-                  ...opts.map(([value, l]) => ({ value, label: l, data: key === "kb" || key === "concept" || (key === "src" && value !== "upload" && l !== t.common.sourceSync) })),
-                ],
-                onChange: (v: string) => setParam({ [key]: v }),
-              })),
-              { title: d.columns.processing, value: query.processing, options: [{ value: "", label: d.any }, ...procOpts], onChange: (v: string) => setParam({ processing: v }) },
-            ]}
-            onClear={nSet || query.processing ? clearFacets : undefined}
-          />
-        </div>
-        {qualityTotal ? (
-          <Dropdown>
-            <Button variant="ghost" size="sm" className="cur-qbtn">
-              <ShieldCheck className="i" aria-hidden />
-              <span>{msg.studio.quality.label}</span>
-              <span className="badge">{fmtNum(qualityTotal)}</span>
-              <ChevronDown className="i" aria-hidden />
-            </Button>
-            <Dropdown.Popover placement="bottom start">
-              <Dropdown.Menu aria-label={msg.studio.quality.label} onAction={(key) => setParam({ quality: String(key), sel: "" })}>
-                <Dropdown.Section>
-                  {QUALITY_PARTS.map((id) => (
-                    <Dropdown.Item key={id} id={id} textValue={msg.studio.quality[id]}>
-                      <Label>{msg.studio.quality[id]}</Label>
-                      <span className="muted num">{fmtNum(counts?.[id] ?? 0)}</span>
-                    </Dropdown.Item>
-                  ))}
-                </Dropdown.Section>
-              </Dropdown.Menu>
-            </Dropdown.Popover>
-          </Dropdown>
-        ) : null}
-        <div className="toolbar__end cur-sortmenu">
-          <Dropdown>
-            <Button variant="ghost" size="sm" aria-label={d.sortedBy({ order: sortLabel })}>
-              <ArrowUpDown className="i" aria-hidden />
-              <span>{sortLabel}</span>
-            </Button>
-            <Dropdown.Popover placement="bottom end">
-              <Dropdown.Menu
-                aria-label={d.sortBy}
-                selectionMode="single"
-                selectedKeys={new Set([sort.column === "name" ? "name" : "updated"])}
-                onAction={(key) => setSort(key === "name" ? { column: "name", direction: "ascending" } : { column: "updated", direction: "descending" })}
-              >
-                <Dropdown.Section>
-                  <Dropdown.Item id="updated" textValue={d.recentlyUpdated}>
-                    <Label>{d.recentlyUpdated}</Label>
-                    <Dropdown.ItemIndicator />
-                  </Dropdown.Item>
-                  <Dropdown.Item id="name" textValue={d.columns.name}>
-                    <Label>{d.columns.name}</Label>
-                    <Dropdown.ItemIndicator />
-                  </Dropdown.Item>
-                </Dropdown.Section>
-              </Dropdown.Menu>
-            </Dropdown.Popover>
-          </Dropdown>
-        </div>
-      </div>
-      {nSet ? (
-        <div className="cur-fchips cur-filters--narrow">
-          {facets
-            .filter(([key]) => query[key])
-            .map(([key, label, opts]) => (
-              <button key={key} type="button" className="chip chip--soft chip--accent cur-fchip" aria-label={d.removeFilter({ name: label })} onClick={() => setParam({ [key]: "" })}>
-                {opts.find(([v]) => v === facetValue(key))?.[1] ?? query[key]}
-                <X className="i i-xs" aria-hidden />
-              </button>
+    <Arriving pending={false} placeholder={<SkeletonRows rows={8} />}>
+      <>
+        <div className="toolbar cur-toolbar">
+          <SearchInput value={query.q} onChange={(v) => setParam({ q: v })} placeholder={d.search} />
+          <div className="cur-filters--wide">
+            {facets.map(([key, label, opts]) => (
+              <FilterButton key={key} label={label} options={opts.map(([value, l]) => ({ value, label: l }))} value={facetValue(key)} onChange={(v) => setParam({ [key]: v })} />
             ))}
+            <FilterButton label={d.columns.processing} options={procOpts} value={query.processing} onChange={(v) => setParam({ processing: v })} />
+            <ClearFilters isActive={!!nSet || !!query.processing} onClear={clearFacets} />
+          </div>
+          <div className="cur-filters--narrow">
+            <MenuFilter
+              label={nSet || query.processing ? d.filters(nSet + (query.processing ? 1 : 0)) : ""}
+              sections={[
+                ...facets.map(([key, label, opts]) => ({
+                  title: label,
+                  value: facetValue(key),
+                  options: [
+                    { value: "", label: d.any },
+                    // Collection, concept and source names are workspace data; "Uploads and contributions" and the
+                    // "Source sync" fallback are UI copy.
+                    ...opts.map(([value, l]) => ({ value, label: l, data: key === "kb" || key === "concept" || (key === "src" && value !== "upload" && l !== t.common.sourceSync) })),
+                  ],
+                  onChange: (v: string) => setParam({ [key]: v }),
+                })),
+                { title: d.columns.processing, value: query.processing, options: [{ value: "", label: d.any }, ...procOpts], onChange: (v: string) => setParam({ processing: v }) },
+              ]}
+              onClear={nSet || query.processing ? clearFacets : undefined}
+            />
+          </div>
+          {qualityTotal ? (
+            <Dropdown>
+              <Button variant="ghost" size="sm" className="cur-qbtn">
+                <ShieldCheck className="i" aria-hidden />
+                <span>{msg.studio.quality.label}</span>
+                <span className="badge">{fmtNum(qualityTotal)}</span>
+                <ChevronDown className="i" aria-hidden />
+              </Button>
+              <Dropdown.Popover placement="bottom start">
+                <Dropdown.Menu aria-label={msg.studio.quality.label} onAction={(key) => setParam({ quality: String(key), sel: "" })}>
+                  <Dropdown.Section>
+                    {QUALITY_PARTS.map((id) => (
+                      <Dropdown.Item key={id} id={id} textValue={msg.studio.quality[id]}>
+                        <Label>{msg.studio.quality[id]}</Label>
+                        <span className="muted num">{fmtNum(counts?.[id] ?? 0)}</span>
+                      </Dropdown.Item>
+                    ))}
+                  </Dropdown.Section>
+                </Dropdown.Menu>
+              </Dropdown.Popover>
+            </Dropdown>
+          ) : null}
+          <div className="toolbar__end cur-sortmenu">
+            <Dropdown>
+              <Button variant="ghost" size="sm" aria-label={d.sortedBy({ order: sortLabel })}>
+                <ArrowUpDown className="i" aria-hidden />
+                <span>{sortLabel}</span>
+              </Button>
+              <Dropdown.Popover placement="bottom end">
+                <Dropdown.Menu
+                  aria-label={d.sortBy}
+                  selectionMode="single"
+                  selectedKeys={new Set([sort.column === "name" ? "name" : "updated"])}
+                  onAction={(key) => setSort(key === "name" ? { column: "name", direction: "ascending" } : { column: "updated", direction: "descending" })}
+                >
+                  <Dropdown.Section>
+                    <Dropdown.Item id="updated" textValue={d.recentlyUpdated}>
+                      <Label>{d.recentlyUpdated}</Label>
+                      <Dropdown.ItemIndicator />
+                    </Dropdown.Item>
+                    <Dropdown.Item id="name" textValue={d.columns.name}>
+                      <Label>{d.columns.name}</Label>
+                      <Dropdown.ItemIndicator />
+                    </Dropdown.Item>
+                  </Dropdown.Section>
+                </Dropdown.Menu>
+              </Dropdown.Popover>
+            </Dropdown>
+          </div>
         </div>
-      ) : null}
-      {counts?.held && !query.assess && query.processing !== "held" ? (
-        // Published but held back by its value assessment (preview notice "n published documents are waiting for your confirmation").
-        <div className="cur-held-note" role="status">
-          <ShieldCheck className="i i-sm" aria-hidden />
-          <span className="grow">{d.held(counts.held)}</span>
-          <TextAction size="sm" onPress={() => setParam({ processing: "held" })}>
-            {d.view}
-          </TextAction>
-        </div>
-      ) : null}
-      {!rows.length ? (
-        <NoMatches what={d.noMatches} onClear={() => setParam(NO_QUERY)} />
-      ) : (
-        <div className="cur-all">
-          <DataTable
-            label={d.tableLabel}
-            rows={rows}
-            columns={columns}
-            getRowId={(r) => r.id}
-            sort={sort}
-            onSortChange={setSort}
-            selectedIds={new Set(selected.keys())}
-            onSelectionChange={(ids) => {
-              // The page's checkboxes change only this page; rows checked on other pages stay.
-              const next = new Map([...selected].filter(([id]) => !rows.some((r) => r.id === id)));
-              for (const r of rows) if (ids.has(r.id)) next.set(r.id, r);
-              setSelected(next);
-              setAllMatching(false);
-            }}
-            rowLabel={(r) => r.title}
-            onRowAction={(r) => setParam({ sel: r.id })}
-            rowActionLead={(r) => {
-              const { main } = opsFor(r);
-              if (!isRowFix(main)) return null;
-              const meta = OP_META[main];
-              const Icon = meta.icon;
-              return (
-                <Button variant="secondary" size="sm" onPress={() => ops.run(main, r)}>
-                  <Icon className="i" aria-hidden />
-                  {meta.label}
-                </Button>
-              );
-            }}
-            rowActions={(r) => ops.menu(r, "row")}
-            footer={
-              <Pager
-                page={page}
-                pageSize={PER}
-                total={total ?? undefined}
-                pageCount={rows.length}
-                hasNext={!!list.data?.nextPageToken}
-                onPageChange={(p) => {
-                  if (p > page && list.data?.nextPageToken) setTokens((t) => [...t.slice(0, page), list.data!.nextPageToken!]);
-                  setPage(p);
-                }}
-              />
-            }
-          />
-          <BulkBar count={selected.size} label={allMatching ? d.allMatchingSelected : ""} onClear={() => clearSelection()}>
-            {allPage && more && !allMatching ? (
-              <TextAction size="sm" onPress={() => setAllMatching(true)}>
-                {d.selectAllMatching}
-              </TextAction>
-            ) : null}
-            <Button variant="secondary" size="sm" onPress={process}>
-              <Play className="i" aria-hidden />
-              {t.ops.process}
-            </Button>
-            <Button variant="ghost" size="sm" onPress={() => void actOn(ops.bulkPublish)}>
-              <Eye className="i" aria-hidden />
-              {t.ops.republish}
-            </Button>
-            <Button variant="ghost" size="sm" onPress={() => void actOn((list, done) => ops.unpublish(list.filter(canUnpublishRow), done))}>
-              <EyeOff className="i" aria-hidden />
-              {t.ops.unpublish}
-            </Button>
-            <Button variant="ghost" size="sm" onPress={() => void actOn(ops.archive)}>
-              <Archive className="i" aria-hidden />
-              {t.ops.archive}
-            </Button>
-          </BulkBar>
-        </div>
-      )}
-      <ProcessDialog request={processing} onClose={() => setProcessing(null)} onStarted={started} />
-      <DocumentDrawer row={open} onClose={() => setParam({ sel: "" })} contributorName={open && !open.source ? memberName(open) || "—" : ""} />
-    </>
+        {nSet ? (
+          <div className="cur-fchips cur-filters--narrow">
+            {facets
+              .filter(([key]) => query[key])
+              .map(([key, label, opts]) => (
+                <button key={key} type="button" className="chip chip--soft chip--accent cur-fchip" aria-label={d.removeFilter({ name: label })} onClick={() => setParam({ [key]: "" })}>
+                  {opts.find(([v]) => v === facetValue(key))?.[1] ?? query[key]}
+                  <X className="i i-xs" aria-hidden />
+                </button>
+              ))}
+          </div>
+        ) : null}
+        {counts?.held && !query.assess && query.processing !== "held" ? (
+          // Published but held back by its value assessment (preview notice "n published documents are waiting for your confirmation").
+          <div className="cur-held-note" role="status">
+            <ShieldCheck className="i i-sm" aria-hidden />
+            <span className="grow">{d.held(counts.held)}</span>
+            <TextAction size="sm" onPress={() => setParam({ processing: "held" })}>
+              {d.view}
+            </TextAction>
+          </div>
+        ) : null}
+        {!rows.length ? (
+          <NoMatches what={d.noMatches} onClear={() => setParam(NO_QUERY)} />
+        ) : (
+          <div className="cur-all">
+            <DataTable
+              label={d.tableLabel}
+              rows={rows}
+              columns={columns}
+              getRowId={(r) => r.id}
+              sort={sort}
+              onSortChange={setSort}
+              selectedIds={new Set(selected.keys())}
+              onSelectionChange={(ids) => {
+                // The page's checkboxes change only this page; rows checked on other pages stay.
+                const next = new Map([...selected].filter(([id]) => !rows.some((r) => r.id === id)));
+                for (const r of rows) if (ids.has(r.id)) next.set(r.id, r);
+                setSelected(next);
+                setAllMatching(false);
+              }}
+              rowLabel={(r) => r.title}
+              onRowAction={(r) => setParam({ sel: r.id })}
+              rowActionLead={(r) => {
+                const { main } = opsFor(r);
+                if (!isRowFix(main)) return null;
+                const meta = OP_META[main];
+                const Icon = meta.icon;
+                return (
+                  <Button variant="secondary" size="sm" onPress={() => ops.run(main, r)}>
+                    <Icon className="i" aria-hidden />
+                    {meta.label}
+                  </Button>
+                );
+              }}
+              rowActions={(r) => ops.menu(r, "row")}
+              footer={
+                <Pager
+                  page={page}
+                  pageSize={PER}
+                  total={total ?? undefined}
+                  pageCount={rows.length}
+                  hasNext={!!list.data?.nextPageToken}
+                  onPageChange={(p) => {
+                    if (p > page && list.data?.nextPageToken) setTokens((t) => [...t.slice(0, page), list.data!.nextPageToken!]);
+                    setPage(p);
+                  }}
+                />
+              }
+            />
+            <BulkBar count={selected.size} label={allMatching ? d.allMatchingSelected : ""} onClear={() => clearSelection()}>
+              {allPage && more && !allMatching ? (
+                <TextAction size="sm" onPress={() => setAllMatching(true)}>
+                  {d.selectAllMatching}
+                </TextAction>
+              ) : null}
+              <Button variant="secondary" size="sm" onPress={process}>
+                <Play className="i" aria-hidden />
+                {t.ops.process}
+              </Button>
+              <Button variant="ghost" size="sm" onPress={() => void actOn(ops.bulkPublish)}>
+                <Eye className="i" aria-hidden />
+                {t.ops.republish}
+              </Button>
+              <Button variant="ghost" size="sm" onPress={() => void actOn((list, done) => ops.unpublish(list.filter(canUnpublishRow), done))}>
+                <EyeOff className="i" aria-hidden />
+                {t.ops.unpublish}
+              </Button>
+              <Button variant="ghost" size="sm" onPress={() => void actOn(ops.archive)}>
+                <Archive className="i" aria-hidden />
+                {t.ops.archive}
+              </Button>
+            </BulkBar>
+          </div>
+        )}
+        <ProcessDialog request={processing} onClose={() => setProcessing(null)} onStarted={started} />
+        <DocumentDrawer row={open} onClose={() => setParam({ sel: "" })} contributorName={open && !open.source ? memberName(open) || "—" : ""} />
+      </>
+    </Arriving>
   );
 }
 

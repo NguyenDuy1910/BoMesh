@@ -5,8 +5,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Pencil, SlidersHorizontal, Users } from "lucide-react";
 import { useState } from "react";
 
-import { AdminHeader, Block, MeterCell, Stats } from "@/components/admin";
-import { DataTable, EmptyState, ErrorState, Gate, IconButton, NoMatches, Page, Pager, SearchInput, SkeletonCards, SkeletonRows, UserAvatar } from "@/components/ui";
+import { AdminHeader, AdminSkeleton, Block, MeterCell, Stats } from "@/components/admin";
+import { DataTable, EmptyState, ErrorState, Gate, IconButton, NoMatches, Page, Pager, SearchInput, SkeletonRows, UserAvatar } from "@/components/ui";
 import { aiUsageText } from "@/i18n/messages/ai-usage";
 import { useDebounced } from "@/lib/debounce";
 import { fmtCompact, fmtDate, fmtNum } from "@/lib/format";
@@ -61,12 +61,7 @@ export function AiUsagePage() {
           <Members quota={q} onChanged={refresh} />
         </>
       ) : (
-        <>
-          <SkeletonCards cards={4} />
-          <div className="mt-16">
-            <SkeletonRows rows={6} />
-          </div>
-        </>
+        <AdminSkeleton />
       )}
       {open && q ? (
         <LimitDialog

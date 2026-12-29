@@ -2,8 +2,8 @@
 
 import { CircleCheck } from "lucide-react";
 
-import { AdminHeader, Block, Lines, Panel, Stats, type Line } from "@/components/admin";
-import { EmptyState, ErrorState, LinkButton, Page, SkeletonCards, SkeletonRows } from "@/components/ui";
+import { AdminHeader, AdminSkeleton, Block, Lines, Panel, Stats, type Line } from "@/components/admin";
+import { EmptyState, ErrorState, LinkButton, Page, SkeletonRows } from "@/components/ui";
 import { aiUsageText } from "@/i18n/messages/ai-usage";
 import { platformOpsText } from "@/i18n/messages/platform-ops";
 import { fmtCompact, fmtNum, fmtUsd } from "@/lib/format";
@@ -69,12 +69,7 @@ export function PlatformOverviewPage() {
       {failed ? (
         <ErrorState error={failed.error} onRetry={() => void failed.refetch()} />
       ) : !workspaces.data || !summary.data ? (
-        <>
-          <SkeletonCards cards={4} />
-          <div className="mt-16">
-            <SkeletonRows rows={6} />
-          </div>
-        </>
+        <AdminSkeleton />
       ) : (
         <>
           <Stats

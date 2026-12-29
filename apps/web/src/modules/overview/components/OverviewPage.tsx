@@ -2,8 +2,8 @@
 
 import { CircleCheck, UserPlus } from "lucide-react";
 
-import { AdminHeader, DayChart, Lines, Panel, Stats, type Line, type Stat } from "@/components/admin";
-import { EmptyState, ErrorState, Page, SkeletonCards, SkeletonRows, type Tone } from "@/components/ui";
+import { AdminHeader, AdminSkeleton, DayChart, Lines, Panel, Stats, type Line, type Stat } from "@/components/admin";
+import { EmptyState, ErrorState, Page, SkeletonRows, type Tone } from "@/components/ui";
 import { aiUsageText } from "@/i18n/messages/ai-usage";
 import { overviewText } from "@/i18n/messages/overview";
 import { fmtCompact, fmtDate, fmtNum, pct } from "@/lib/format";
@@ -58,12 +58,7 @@ export function OverviewPage() {
     );
   } else if (!week.data || !items) {
     body = (
-      <>
-        <SkeletonCards cards={4} />
-        <div className="mt-16">
-          <SkeletonRows rows={6} />
-        </div>
-      </>
+      <AdminSkeleton />
     );
   } else {
     body = (

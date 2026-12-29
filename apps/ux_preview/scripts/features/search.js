@@ -76,7 +76,8 @@
     // A search that takes a while (web: shown after 1.5 s, this wording after 6 s); it ends at the deadline in the error state's Try again.
     const searchProgress = () => `<p class="search-progress" role="status">${ic('loader', 'spin')}<span>Still searching. Matching by meaning can take a few seconds.</span></p>`;
     const body = gate({
-      loading: () => searchProgress() + skelRows(6),
+      // Documents come first and are the slowest: their section holds its size, the others appear under it once they have results.
+      loading: () => searchProgress() + section('Documents', skelRows(10)),
       empty: () => emptyState({ icon: 'search', title: `No results for “${q}”`, desc: 'Try different words, or ask AI above.', boxed: true }),
       ok: () => {
         if (!total) return emptyState({ icon: 'search', title: `No results for “${q}”`, desc: 'Try different words, or ask AI above — it answers from everything you can access.', actions: btn('Clear search', { act: 'srch-clear' }), boxed: true });

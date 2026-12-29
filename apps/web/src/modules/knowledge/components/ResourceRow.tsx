@@ -13,7 +13,6 @@ import { textOf, useMessages } from "@/lib/i18n";
 
 import { conceptHref, conceptOrder, indexStatusOf, type Resource } from "../model";
 import { openDocumentPreview } from "../preview/store";
-import { useKnowledgeModel } from "../queries";
 import { HighlightText } from "./HighlightText";
 import { ResourceMenu, SaveButton } from "./ResourceActions";
 import { SourceIcon } from "./SourceIcon";
@@ -50,7 +49,7 @@ function onActivateKey(open: () => void) {
 /** A row's concepts (preview `conceptChips`): at most `max` tags in reading order, each a link to Browse filtered to it, the
  *  rest as +n with their names in its tooltip. */
 export function ConceptChips({ resource: r, max = 2 }: { resource: Resource; max?: number }) {
-  const { taxonomy } = useKnowledgeModel();
+  const { taxonomy } = r;
   const ids = conceptOrder(taxonomy, r.assignments);
   const rest = ids.slice(max);
   if (!ids.length) return null;

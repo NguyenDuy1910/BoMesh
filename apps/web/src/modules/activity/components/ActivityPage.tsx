@@ -95,6 +95,9 @@ const personOf = (name: string | undefined) => {
   return kind === "user" || kind === "member" ? id : "";
 };
 
+/** The scheme of an event's concept target (`…/conceptSchemes/{s}/concepts/{c}`). */
+const conceptScheme = (target: string | undefined) => (target?.includes("/concepts/") ? target.split("/concepts/")[0] : undefined);
+
 /**
  * Names for the actors and targets of `events` (the page on screen): people in one batch read, the rest from the
  * workspace's bounded directories (groups, roles, spaces, collections, sources, the taxonomy).
@@ -108,8 +111,8 @@ function useNames(events: readonly AuditEvent[]): Names {
   const bases = useKnowledgeBases({ showLocked: true });
   const sources = useSources();
   const connections = useConnections();
-  // Audit entries name concepts of any scheme.
-  const taxonomy = useTaxonomy("all").data;
+  // Audit entries name concepts of any scheme: only the schemes this page's entries name are read (a course list has a thousand).
+  const taxonomy = useTaxonomy({ schemes: events.map((e) => conceptScheme(e.target)) }).data;
   const t = useMessages(activityText);
   return useMemo(() => {
     const fb = t.fallback;

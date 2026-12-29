@@ -944,7 +944,7 @@ item ID): `item`, `state`, `phase` (`QUEUED`, `FETCHING`, `PARSING`, `OCR`,
 `resource_limit` (parsing needed more memory than allowed), `parser_crash`
 (the parsing process crashed on the file, also when read again in a fresh
 one), `provider_refused`,
-`provider_unavailable`, `interrupted`, `internal`), times; Get/List (filter `name` — string over the task name, so `*` substrings and `OR` batch reads both work — `state`, `errorClass`, `createTime`; `totalSize`). Platform callers read
+`provider_unavailable`, `interrupted`, `internal`), times; Get/List (filter `name` — string over the task name, so `*` substrings and `OR` batch reads both work — `item` — with run `-`, where these documents are in every run, in one read — `state`, `errorClass`, `createTime`; `totalSize`). Platform callers read
 `workspaces/-/ingestionRuns/-/tasks` and
 `workspaces/-/ingestionRuns:summarize` (per-workspace queue, throughput,
 failure rate, error classes, `medianProcessingDuration` of the window's SUCCEEDED tasks); their responses never include `item`,
