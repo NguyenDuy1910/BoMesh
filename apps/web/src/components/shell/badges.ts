@@ -2,16 +2,15 @@
 
 import { useQuery } from "@tanstack/react-query";
 
-import { api, call } from "@/lib/api/client";
+import { countResources } from "@/lib/api/counts";
 import { studioLanding, studioSections, type NavBadge, type Section, type StudioAccess } from "@/lib/navigation";
 import { useWorkspace } from "@/lib/workspace";
 import { useKnowledgeBases } from "@/modules/knowledge/queries";
 import { useRequestsBadge } from "@/modules/requests";
-import { countRequests } from "@/modules/requests/api";
 
 /**
- * Attention counts on sidebar rows and sub-rows (preview `navItem` counts): only what waits on the caller. Each is
- * one `pageSize=1` list call with a server filter, read from `totalSize`, and only when the caller may make it.
+ * Attention counts on sidebar rows and sub-rows (preview `navItem` counts): only what waits on the caller, and only when
+ * the caller may count it. They are read together, in one request with the page's other counts (`countResources`).
  * Mutations invalidate `[workspace, "shell-badge"]`, so the counts stay cached across navigation (and, via
  * `sessionStorage`, across reloads inside the stale window).
  */
@@ -95,29 +94,16 @@ export function useNavBadges(): NavCounts {
   const has = (s: string) => sections.some((x) => x.id === s);
 
   const requests = useRequestsBadge();
-  const review = useCount("review", has("documents"), async () =>
-    (await call(api.GET("/api/v1/workspaces/{workspace}/contributions", { params: { path, query: { pageSize: 1, filter: 'state = "IN_REVIEW"' } } })))
-      .totalSize ?? 0,
-  );
+  const review = useCount("review", has("documents"), () => countResources(id, "CONTRIBUTIONS", 'state = "IN_REVIEW"'));
   // Published documents held back by their value assessment wait on a reviewer's acknowledgement (preview `heldDocs`).
-  const held = useCount("held", has("documents"), async () =>
-    (
-      await call(
-        api.GET("/api/v1/workspaces/{workspace}/items", {
-          params: { path, query: { pageSize: 1, filter: "itemKind = DOCUMENT AND document.publicationState = PUBLISHED AND document.indexingState = HELD" } },
-        }),
-      )
-    ).totalSize ?? 0,
+  const held = useCount("held", has("documents"), () =>
+    countResources(id, "ITEMS", "itemKind = DOCUMENT AND document.publicationState = PUBLISHED AND document.indexingState = HELD"),
   );
-  const sources = useCount("sources", has("sources"), async () =>
-    (await call(api.GET("/api/v1/workspaces/{workspace}/sources", { params: { path, query: { pageSize: 1, filter: FAILING } } }))).totalSize ?? 0,
-  );
-  const accounts = useCount("connections", has("sources") && can("connections.list"), async () =>
-    (await call(api.GET("/api/v1/workspaces/{workspace}/connections", { params: { path, query: { pageSize: 1, filter: FAILING } } }))).totalSize ?? 0,
-  );
+  const sources = useCount("sources", has("sources"), () => countResources(id, "SOURCES", FAILING));
+  const accounts = useCount("connections", has("sources") && can("connections.list"), () => countResources(id, "CONNECTIONS", FAILING));
   // Access requests: workspace admins decide them in People › Access requests; a collection owner in Studio › Collections.
   const access = useCount("access", hasModule("requests") && (admin || has("collections")), () =>
-    countRequests(id, `kind = "COLLECTION_ACCESS" AND state = "OPEN" AND requester != "${me}"`),
+    countResources(id, "REQUESTS", `kind = "COLLECTION_ACCESS" AND state = "OPEN" AND requester != "${me}"`),
   );
 
   const sourceProblems = (sources ?? 0) + (accounts ?? 0);

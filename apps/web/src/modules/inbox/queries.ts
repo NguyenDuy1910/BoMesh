@@ -4,13 +4,13 @@ import { useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient, ty
 import { useMemo } from "react";
 
 import { resourceId } from "@/lib/api/client";
+import { countResources } from "@/lib/api/counts";
 import { useWorkspace } from "@/lib/workspace";
 
 import {
   approveRequest,
   batchGetContributions,
   batchGetRequests,
-  countUnreadNotifications,
   denyRequest,
   dismissNotification,
   listNotificationPage,
@@ -34,13 +34,13 @@ export const inboxKeys = {
   contributions: (ws: string, ids: readonly string[]) => [ws, "contributions", "inbox", ids] as const,
 };
 
-/** The bell's unread count: one `pageSize=1` read, refreshed every minute while the tab is visible (never in the background).
+/** The bell's unread count, refreshed every minute while the tab is visible (never in the background).
  *  The Inbox is a member's: none for a visitor. */
 export function useUnreadNotificationCount() {
-  const { id, memberId, visitor } = useWorkspace();
+  const { id, visitor } = useWorkspace();
   return useQuery({
     queryKey: inboxKeys.unread(id),
-    queryFn: () => countUnreadNotifications(id, memberId ?? "me"),
+    queryFn: () => countResources(id, "NOTIFICATIONS", "read = false"),
     enabled: !visitor,
     staleTime: 30_000,
     refetchInterval: 60_000,

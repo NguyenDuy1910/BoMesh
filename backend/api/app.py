@@ -26,6 +26,7 @@ from api.v1 import (
     knowledge_items,
     library,
     operations,
+    resource_counts,
     samples,
     taxonomy,
     taxonomy_assignments,
@@ -43,6 +44,7 @@ UPLOAD_PREFIX = "/upload/api/v1"
 ROUTERS: tuple[APIRouter, ...] = (
     identity.router,
     workspaces.router,
+    resource_counts.router,
     ai_usage.router,
     library.router,
     knowledge_items.router,

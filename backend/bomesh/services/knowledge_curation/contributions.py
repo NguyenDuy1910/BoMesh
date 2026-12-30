@@ -50,7 +50,7 @@ from bomesh.services.ingestion.names import source_codes
 from bomesh.services.kernel.audit import Audit
 from bomesh.services.kernel.context import RequestContext
 from bomesh.services.kernel.idempotency import Idempotency
-from bomesh.services.kernel.listing import ListQuery
+from bomesh.services.kernel.listing import ListQuery, count_each
 from bomesh.services.kernel.notifications import (
     NotificationPublisher,
     NotificationSubject,
@@ -202,20 +202,8 @@ class ContributionService:
         referenced_collections: Iterable[UUID] = (),
     ) -> tuple[list[ContributionRecord], int]:
         """ListContributions: only contributions the caller made or may review."""
-        await self._deps.workspaces.open(
-            ctx, WorkspaceRef(workspace_id), "contributions.list", write=False
-        )
-        for collection_id in referenced_collections:
-            if not await is_visible(
-                ctx.authorizer, ctx.principal, ItemRef(workspace_id, collection_id)
-            ):
-                raise permission_denied("items.get", ItemRef(workspace_id, collection_id))
-        readable = await readable_clause(ctx.authorizer, ctx.principal, workspace_id)
-        statement = select(Contribution).where(
-            Contribution.tenant_id == workspace_id,
-            Contribution.deleted_at.is_(None),
-            readable,
-        )
+        statement = await self._readable(ctx, workspace_id)
+        await self.require_referenced(ctx, workspace_id, referenced_collections)
         async with transaction_scope(self._deps.sessions) as session:
             total = int(await session.scalar(query.count(statement)) or 0)
             rows = list(await session.scalars(query.apply(statement)))
@@ -228,6 +216,35 @@ class ContributionService:
                 processing_version=self._deps.processing_version(),
             )
             return records, total
+
+    async def require_referenced(
+        self, ctx: RequestContext, workspace_id: UUID, collections: Iterable[UUID]
+    ) -> None:
+        """The collections a filter names must be readable."""
+        for collection_id in collections:
+            if not await is_visible(
+                ctx.authorizer, ctx.principal, ItemRef(workspace_id, collection_id)
+            ):
+                raise permission_denied("items.get", ItemRef(workspace_id, collection_id))
+
+    async def count(
+        self, ctx: RequestContext, workspace_id: UUID, filters: Sequence[ColumnElement[bool]]
+    ) -> list[int]:
+        """ListContributions' ``totalSize`` for each of ``filters``, without reading a page."""
+        statement = await self._readable(ctx, workspace_id)
+        async with transaction_scope(self._deps.sessions) as session:
+            return await count_each(session, statement, filters)
+
+    async def _readable(self, ctx: RequestContext, workspace_id: UUID) -> Select[Any]:
+        """The live contributions the caller made or may review."""
+        await self._deps.workspaces.open(
+            ctx, WorkspaceRef(workspace_id), "contributions.list", write=False
+        )
+        return select(Contribution).where(
+            Contribution.tenant_id == workspace_id,
+            Contribution.deleted_at.is_(None),
+            await readable_clause(ctx.authorizer, ctx.principal, workspace_id),
+        )
 
     # -- Contributor methods -------------------------------------------------------
 

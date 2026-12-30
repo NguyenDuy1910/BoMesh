@@ -3,6 +3,7 @@
 import { Dropdown, Header, Label, Separator } from "@heroui/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
 
 import { SubmenuPopover } from "@/components/ui/SubmenuPopover";
 import { confirm } from "@/components/ui/Confirm";
@@ -113,8 +114,9 @@ export function AccountMenu({ mode }: { mode: ShellMode }) {
   const name = session?.user.displayName || session?.user.email || "";
   const platform = mode === "platform";
   const ctx = useOptionalWorkspace();
-  // A visitor isn't a member: nothing to leave.
-  const leaveable = useCanLeave(platform || ctx?.visitor ? null : ctx);
+  // A visitor isn't a member: nothing to leave. Asked once someone reaches for the menu, not on every page.
+  const [asked, setAsked] = useState(false);
+  const leaveable = useCanLeave(!asked || platform || ctx?.visitor ? null : ctx);
   const leave = useLeave(ctx);
 
   // Back to where BoMesh opens, signed out (never the Sign in page).
@@ -139,8 +141,8 @@ export function AccountMenu({ mode }: { mode: ShellMode }) {
   // always visible.
   // Mode and theme live in the Appearance drawer; the console in the workspace switcher.
   return (
-    <Dropdown>
-      <Dropdown.Trigger className="user-button" aria-label={t.account.trigger}>
+    <Dropdown onOpenChange={() => setAsked(true)}>
+      <Dropdown.Trigger className="user-button" aria-label={t.account.trigger} onHoverStart={() => setAsked(true)}>
         <UserAvatar name={name} />
         <span className="grow stack user-button__text">
           <span className="user-button__name truncate" translate="no" title={name}>

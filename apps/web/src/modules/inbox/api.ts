@@ -13,16 +13,6 @@ const path = (workspace: string, member: string) => ({ workspace, member });
 /** How many notifications the inbox reads at a time (newest first); older ones load as the list scrolls. */
 export const NOTIFICATIONS_PAGE = 30;
 
-/** The caller's unread, live notifications: the bell's count, one `pageSize=1` read of `totalSize`. */
-export async function countUnreadNotifications(workspace: string, member: string): Promise<number> {
-  const page = await call(
-    api.GET("/api/v1/workspaces/{workspace}/members/{member}/notifications", {
-      params: { path: path(workspace, member), query: { pageSize: 1, filter: "read = false" } },
-    }),
-  );
-  return page.totalSize ?? 0;
-}
-
 export interface NotificationPage {
   notifications: Notification[];
   nextPageToken: string;

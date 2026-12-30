@@ -249,6 +249,17 @@ def _connector_key(name: str) -> str:
     raise ValueError(f"expected a connector name (connectors/{{connector}}), got {name!r}")
 
 
+def filtered_spaces(text: str | None, workspace_id: UUID) -> list[str]:
+    """The IDs of the spaces a ListRequests filter names: the caller must read them."""
+    return [
+        parse_space_name(restriction.value.text, workspace_id, field="filter")
+        for restriction in filtering.restrictions(filtering.parse(text))
+        if restriction.field == "space"
+        and not restriction.value.is_null
+        and not restriction.is_presence
+    ]
+
+
 def request_filters(workspace_id: UUID) -> FilterSchema:
     """The ListRequests filter; references must name this workspace's members and spaces."""
     member = _member_converter(workspace_id)

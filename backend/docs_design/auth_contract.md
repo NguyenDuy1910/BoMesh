@@ -59,6 +59,8 @@ of it. A visitor may call only:
   deployment, no workspace data; generating needs membership);
 - GetWorkspaceSettings, reduced to `modules` and `branding` (which pages
   exist, accent and map background);
+- GetWorkspaceContext: the workspace, settings and assistant in those reduced
+  forms and the permissions of `roles/workspaceMember`, without `member`;
 - ListSpaces, the directory a member without any space role sees, with
   directory fields only (`displayName`, `spaceType`, `description`,
   `joinPolicy`, `memberCount`), and ListRequestTypes of those spaces

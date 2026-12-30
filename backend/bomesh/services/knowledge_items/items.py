@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import replace
 from datetime import timedelta
 from typing import Any
@@ -40,7 +40,7 @@ from bomesh.iam.visibility import ItemVisibility
 from bomesh.services.kernel.audit import Audit
 from bomesh.services.kernel.context import RequestContext
 from bomesh.services.kernel.idempotency import Idempotency
-from bomesh.services.kernel.listing import ListQuery
+from bomesh.services.kernel.listing import ListQuery, count_each
 from bomesh.services.kernel.retention import require_restorable
 from bomesh.services.kernel.workspaces import workspace_name
 from bomesh.services.knowledge_items.collection_import import (
@@ -593,6 +593,25 @@ class KnowledgeItemService:
         if visitor:
             records = [catalog_record(record) for record in records]
         return ItemPage(items=records, total_size=int(total or 0))
+
+    async def require_referenced(
+        self, ctx: RequestContext, workspace_id: UUID, referenced: Iterable[UUID]
+    ) -> None:
+        """The items a filter names must be readable, as in :meth:`list`."""
+        async with transaction_scope(self._deps.sessions) as session:
+            for item_id in referenced:
+                await load_referenced(session, ctx, workspace_id, item_id, permission="items.get")
+
+    async def count(
+        self, ctx: RequestContext, workspace_id: UUID, filters: Sequence[ColumnElement[bool]]
+    ) -> list[int]:
+        """ListItems' ``totalSize`` for each of ``filters``, without reading or projecting a page."""
+        await self._deps.workspaces.open(ctx, WorkspaceRef(workspace_id), "items.list", write=False)
+        async with transaction_scope(self._deps.sessions) as session:
+            visibility = await catalog_visibility(
+                session, ctx.authorizer, ctx.principal, workspace_id
+            )
+            return await count_each(session, select(Item).where(visibility.clause()), filters)
 
     async def page(
         self,

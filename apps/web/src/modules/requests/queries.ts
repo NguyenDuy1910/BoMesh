@@ -4,6 +4,7 @@ import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } f
 import { useMemo } from "react";
 
 import { resourceId } from "@/lib/api/client";
+import { countResources } from "@/lib/api/counts";
 import { useTokenPages } from "@/lib/paging";
 import { useWorkspace } from "@/lib/workspace";
 import { useSpaces } from "@/modules/spaces";
@@ -16,7 +17,6 @@ import {
   answerRequest,
   approveRequest,
   closeRequest,
-  countRequests,
   createRequest,
   createRequestMessage,
   denyRequest,
@@ -53,12 +53,12 @@ export function useRequestPages(filter: string, orderBy: string, pageSize: numbe
   });
 }
 
-/** How many SERVICE/QUESTION requests match `filter` (`pageSize=1`, `totalSize`). */
+/** How many SERVICE/QUESTION requests match `filter`. */
 export function useRequestCount(filter: string, { enabled = true }: { enabled?: boolean } = {}) {
   const { id, hasModule, visitor } = useWorkspace();
   return useQuery({
     queryKey: [...requestsKeys.list(id), "count", filter],
-    queryFn: () => countRequests(id, `(kind = "SERVICE" OR kind = "QUESTION") AND (${filter})`),
+    queryFn: () => countResources(id, "REQUESTS", `(kind = "SERVICE" OR kind = "QUESTION") AND (${filter})`),
     enabled: enabled && hasModule("requests") && !visitor,
     staleTime: 30_000,
   });
@@ -201,7 +201,7 @@ export function useCatalog() {
 /**
  * Requests nav badge (preview `X.requestsBadge`): staff — open requests filed by others
  * that wait on them (OPEN or APPROVED); requester — their own requests that need a reply.
- * One server count (`pageSize=1`, `totalSize`), not the /requests list.
+ * One server count, not the /requests list.
  */
 export function useRequestsBadge(): number | undefined {
   const { id, member, hasModule } = useWorkspace();
@@ -211,7 +211,7 @@ export function useRequestsBadge(): number | undefined {
     ` OR (requester != "${me}" AND (state = "OPEN" OR state = "APPROVED")))`;
   return useQuery({
     queryKey: [id, "shell-badge", "requests"],
-    queryFn: () => countRequests(id, filter),
+    queryFn: () => countResources(id, "REQUESTS", filter),
     enabled: hasModule("requests") && !!me,
     staleTime: 5 * 60_000,
   }).data;

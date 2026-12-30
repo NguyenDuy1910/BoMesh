@@ -97,7 +97,7 @@ export function listFilter(documents: string): string {
 /* ═══════════════ Studio queues: one server filter per view and count ═══════════════ */
 
 /**
- * Every Documents view is one server-paged list and every count the same filter with `pageSize=1` (`totalSize`):
+ * Every Documents view is one server-paged list and every count the same filter, counted by the server (`countResources`):
  * nothing reads a whole queue. `scope` = the shared root collections the caller looks after (full names, non-empty;
  * the All view's scope).
  */

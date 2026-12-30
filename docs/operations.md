@@ -485,6 +485,25 @@ OTEL_SERVICE_NAME=bomesh-api
 Both Langfuse keys are required. Keep trace retention and access policies
 appropriate for potentially sensitive prompts, outputs, and retrieved content.
 
+### Which layer is slow
+
+`backend/script/latency_layers.py` (standard library only, read-only) splits a
+request's wait into Cloudflare edge, tunnel, API code and SQL:
+
+```bash
+python3 backend/script/latency_layers.py https://bomesh.bodangdiet.org
+# a member's reads, then 12 at once, like opening a page (asks for the password)
+python3 backend/script/latency_layers.py https://bomesh.bodangdiet.org --login you@example.com --together 12
+```
+
+- **Same split in a browser:** DevTools → Network → a request → Timing shows
+  the API's `Server-Timing` (`app`, `db`) under the total wait.
+- **Under load `db` includes waiting:** the API is one process, so a finished
+  statement waits for its turn there. When `app` and `db` both grow with
+  `--together`, the API process is the limit, not PostgreSQL.
+- **Real traffic:** `docker logs traefik` on the server ends each line with the
+  time spent behind Traefik (API or WebUI), without tunnel and edge.
+
 ## Verification
 
 ```bash
