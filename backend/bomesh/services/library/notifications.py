@@ -8,7 +8,7 @@ The read rules are SQL, so every list, count and update evaluates them in one st
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
@@ -37,7 +37,7 @@ from bomesh.iam.authorizer import Authorizer, Principal
 from bomesh.iam.visibility import ItemVisibility
 from bomesh.services.collaboration.requests import readable_requests
 from bomesh.services.kernel.context import RequestContext
-from bomesh.services.kernel.listing import ListQuery
+from bomesh.services.kernel.listing import ListQuery, count_each
 from bomesh.services.kernel.retention import RETENTION
 from bomesh.services.knowledge_curation.contributions import readable_contributions
 from bomesh.services.knowledge_items.item_store import catalog_visibility
@@ -98,6 +98,20 @@ class NotificationService:
             rows = await session.scalars(query.apply(statement))
             total = await session.scalar(query.count(statement))
             return [NotificationRecord(row) for row in rows], int(total or 0)
+
+    async def count(
+        self,
+        ctx: RequestContext,
+        workspace_id: UUID,
+        member: str,
+        filters: Sequence[ColumnElement[bool]],
+    ) -> list[int]:
+        """ListNotifications' ``totalSize`` for each of ``filters``, without reading a page."""
+        owner = await self._gate.open(ctx, workspace_id, member, "notifications.list", write=False)
+        async with transaction_scope(self._sessions) as session:
+            visibility = await _catalog(session, ctx, owner)
+            readable = await _readable(ctx, owner, visibility, include_dismissed=False)
+            return await count_each(session, select(Notification).where(readable), filters)
 
     async def get(
         self, ctx: RequestContext, workspace_id: UUID, member: str, notification_id: str

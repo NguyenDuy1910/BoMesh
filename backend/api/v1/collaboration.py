@@ -10,7 +10,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Path, Query
 
-from api.aip import fieldmask, filtering
+from api.aip import fieldmask
 from api.dto.collaboration.requests import (
     REQUEST_FIELDS,
     REQUEST_MESSAGE_ORDER,
@@ -25,6 +25,7 @@ from api.dto.collaboration.requests import (
     RequestResource,
     SendBackRequestRequest,
     WithdrawRequestRequest,
+    filtered_spaces,
     new_request,
     request_filters,
     request_message,
@@ -94,7 +95,6 @@ from bomesh.services.collaboration.space_content import (
     SpaceEventService,
 )
 from bomesh.services.collaboration.spaces import SpaceService
-from bomesh.services.collaboration.support import parse_space_name
 
 router = APIRouter(tags=["Collaboration"])
 
@@ -691,14 +691,9 @@ async def list_requests(
         filters=request_filters(workspace),
         order=REQUEST_ORDER,
     )
-    spaces = [
-        parse_space_name(restriction.value.text, workspace, field="filter")
-        for restriction in filtering.restrictions(filtering.parse(params.filter))
-        if restriction.field == "space"
-        and not restriction.value.is_null
-        and not restriction.is_presence
-    ]
-    records, total = await requests.list(ctx, workspace, query, filtered_spaces=spaces)
+    records, total = await requests.list(
+        ctx, workspace, query, filtered_spaces=filtered_spaces(params.filter, workspace)
+    )
     page = paging.page(records, total_size=total)
     return ListRequestsResponse(
         requests=[request_message(record) for record in page.items],

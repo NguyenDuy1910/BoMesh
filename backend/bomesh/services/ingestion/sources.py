@@ -17,7 +17,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import ColumnElement, Select, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import contains_eager
@@ -63,7 +63,7 @@ from bomesh.services.ingestion.source_store import (
 from bomesh.services.kernel.audit import Audit
 from bomesh.services.kernel.context import RequestContext
 from bomesh.services.kernel.idempotency import Idempotency
-from bomesh.services.kernel.listing import ListQuery
+from bomesh.services.kernel.listing import ListQuery, count_each
 from bomesh.services.kernel.workspaces import WorkspaceResolver, workspace_name
 from bomesh.services.knowledge_items.names import item_name, parse_item
 
@@ -275,6 +275,14 @@ class SourceService:
             sources = list((await session.scalars(query.apply(statement))).unique())
             records = await self._records(session, workspace_id, sources)
         return records, int(total or 0)
+
+    async def count(
+        self, ctx: RequestContext, workspace_id: UUID, filters: Sequence[ColumnElement[bool]]
+    ) -> list[int]:
+        """ListSources' ``totalSize`` for each of ``filters``, without reading a page."""
+        await self._resolver.open(ctx, WorkspaceRef(workspace_id), "sources.list", write=False)
+        async with transaction_scope(self._sessions) as session:
+            return await count_each(session, _sources(workspace_id), filters)
 
     async def get(self, ctx: RequestContext, workspace_id: UUID, code: str) -> SourceRecord:
         await self._resolver.open(ctx, WorkspaceRef(workspace_id), "sources.get", write=False)

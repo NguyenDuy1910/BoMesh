@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 from uuid import UUID, uuid4, uuid5
 
-from sqlalchemy import ColumnElement, and_, func, or_, select
+from sqlalchemy import ColumnElement, Select, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bomesh import etag
@@ -80,7 +80,7 @@ from bomesh.services.conversations.references import source_message_context
 from bomesh.services.kernel.audit import Audit
 from bomesh.services.kernel.context import RequestContext
 from bomesh.services.kernel.idempotency import Idempotency
-from bomesh.services.kernel.listing import ListQuery
+from bomesh.services.kernel.listing import ListQuery, count_each
 from bomesh.services.kernel.notifications import (
     NotificationPublisher,
     NotificationSubject,
@@ -480,22 +480,39 @@ class RequestService:
     ) -> tuple[list[RequestRecord], int]:
         """Requests the caller filed or may decide, and their total; ``filtered_spaces`` are
         the space IDs the filter names (PERMISSION_DENIED for one the caller cannot read)."""
-        parent = f"workspaces/{workspace_id}"
-        await self._gate.workspace(
-            ctx, workspace_id, "requests", "requests.list", parent, write=False
-        )
-        await ctx.authorizer.require(
-            ctx.principal, "requests.list", WorkspaceRef(workspace_id)
-        )
-        for code in dict.fromkeys(filtered_spaces):
-            await self._readable_space(ctx, workspace_id, code)
-        statement = select(Request).where(
-            await readable_requests(ctx.authorizer, ctx.principal, workspace_id)
-        )
+        statement = await self._readable(ctx, workspace_id)
+        await self.require_spaces(ctx, workspace_id, filtered_spaces)
         async with transaction_scope(self._sessions) as session:
             total = int(await session.scalar(query.count(statement)) or 0)
             rows = list(await session.scalars(query.apply(statement)))
             return await _records(session, ctx, workspace_id, rows), total
+
+    async def require_spaces(
+        self, ctx: RequestContext, workspace_id: UUID, spaces: Iterable[str]
+    ) -> None:
+        """The spaces a filter names must be readable."""
+        for code in dict.fromkeys(spaces):
+            await self._readable_space(ctx, workspace_id, code)
+
+    async def count(
+        self, ctx: RequestContext, workspace_id: UUID, filters: Sequence[ColumnElement[bool]]
+    ) -> list[int]:
+        """ListRequests' ``totalSize`` for each of ``filters``, without reading a page."""
+        statement = await self._readable(ctx, workspace_id)
+        async with transaction_scope(self._sessions) as session:
+            return await count_each(session, statement, filters)
+
+    async def _readable(self, ctx: RequestContext, workspace_id: UUID) -> Select[Any]:
+        """The requests the caller filed or may decide."""
+        await self._gate.workspace(
+            ctx, workspace_id, "requests", "requests.list", f"workspaces/{workspace_id}", write=False
+        )
+        await ctx.authorizer.require(
+            ctx.principal, "requests.list", WorkspaceRef(workspace_id)
+        )
+        return select(Request).where(
+            await readable_requests(ctx.authorizer, ctx.principal, workspace_id)
+        )
 
     async def _readable_space(
         self, ctx: RequestContext, workspace_id: UUID, code: str

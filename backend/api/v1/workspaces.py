@@ -23,6 +23,7 @@ from api.dto.workspaces.audit import (
     audit_bucket_message,
     audit_event_message,
 )
+from api.dto.workspaces.context import WorkspaceContextMessage, context_message
 from api.dto.workspaces.gaps import (
     KNOWLEDGE_GAP_FILTERS,
     KNOWLEDGE_GAP_ORDER,
@@ -131,6 +132,7 @@ from bomesh.services.kernel.workspaces import parse_workspace_name
 from bomesh.services.knowledge_items.records import UploadedFile
 from bomesh.services.operations.operations import OperationService
 from bomesh.services.workspaces.audit import WILDCARD, AuditEventService
+from bomesh.services.workspaces.context import WorkspaceContextService
 from bomesh.services.workspaces.groups import GroupService
 from bomesh.services.workspaces.iam import WorkspaceIamService
 from bomesh.services.workspaces.insights import InsightService
@@ -148,6 +150,9 @@ from bomesh.services.workspaces.workspaces import NewWorkspace, WorkspaceService
 router = APIRouter(tags=["Workspaces"])
 
 Workspaces = Annotated[WorkspaceService, Depends(service(WorkspaceService.from_runtime))]
+Contexts = Annotated[
+    WorkspaceContextService, Depends(service(WorkspaceContextService.from_runtime))
+]
 Settings = Annotated[SettingsService, Depends(service(SettingsService.from_runtime))]
 Members = Annotated[MemberService, Depends(service(MemberService.from_runtime))]
 Groups = Annotated[GroupService, Depends(service(GroupService.from_runtime))]
@@ -265,6 +270,13 @@ async def get_workspace(
     workspace: UUID, ctx: OptionalContext, workspaces: Workspaces
 ) -> WorkspaceMessage:
     return workspace_message(await workspaces.get(ctx, workspace))
+
+
+@router.get("/workspaces/{workspace:id}/context", name="GetWorkspaceContext")
+async def get_workspace_context(
+    workspace: UUID, ctx: OptionalContext, contexts: Contexts
+) -> WorkspaceContextMessage:
+    return context_message(await contexts.get(ctx, workspace))
 
 
 @router.patch("/workspaces/{workspace:id}", name="UpdateWorkspace")
