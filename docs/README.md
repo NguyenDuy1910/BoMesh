@@ -16,6 +16,7 @@ here. Presentation and UX flows belong to
 | [Connectors and indexing](connectors-and-indexing.md) | Sources, syncs, Docling processing, contextual hybrid indexing, ACLs and checkpoints. |
 | [Operations and configuration](operations.md) | Environment variables, object storage, health checks, observability, testing and common local failures. |
 | [Demo pictures](demo/README.md) | Index of the screenshots for reports and slides (the pictures stay on the machine that took them). |
+| [Use case diagrams](diagrams) | The nine UML use case pictures of the report; the 28 sequence diagrams are in [`BAO_CAO_BOMESH.md`](../BAO_CAO_BOMESH.md) §15. |
 | [Data schema](data.schema.md) | Pointer to the canonical schema and storage-ownership design. |
 | [Agent architecture](references/agent-loop.md) | OpenResponses protocol, streaming lifecycle, tools and citation projection. |
 

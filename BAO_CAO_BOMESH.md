@@ -161,27 +161,43 @@ Tri thức của doanh nghiệp hoặc trường đại học nằm rải rác �
 
 **Workspace demo trong prototype UX:** *Northwind Group* (Enterprise), *Finx Workspace* (ngân hàng số giả lập, bật Spaces/Work/Requests), *Trường Đại học UTE* (Campus, nội dung tiếng Việt, cấu trúc Khoa › Bộ môn › Nhóm ngành › Chuyên ngành). Dữ liệu seed backend dùng workspace `hcmute`.
 
-### 5.2 Use case diagram (dạng flowchart)
+### 5.2 Sơ đồ use case
 
-```mermaid
-flowchart LR
-    M([Member]) --> UC1[Hỏi trợ lý AI và nhận câu trả lời có trích dẫn]
-    M --> UC2[Duyệt / tìm kiếm / đọc tài liệu]
-    M --> UC3[Đóng góp tài liệu]
-    M --> UC4[Lưu, reading list, recent]
-    M --> UC5[Gửi request / xin quyền truy cập]
-    M --> UC6[Xử lý tệp trong hội thoại - sandbox]
-    R([Reviewer]) --> UC7[Duyệt contribution]
-    R --> UC8[Chạy Ingestion Run cho ứng viên]
-    A([Workspace admin]) --> UC9[Quản lý collection, taxonomy, IAM]
-    A --> UC10[Kết nối nguồn Confluence/Drive, lịch đồng bộ]
-    A --> UC11[Xử lý hàng loạt, theo dõi lỗi]
-    A --> UC12[Cấu hình trợ lý, thành viên, nhóm, vai trò]
-    A --> UC13[Xem audit, overview, knowledge gaps]
-    P([Platform operator]) --> UC14[Quản lý workspace và tài khoản]
-    P --> UC15[Connector catalog, OAuth client]
-    P --> UC16[Indexing jobs, health, incidents, usage]
-```
+**UC01. Use case tổng quan**
+
+![Use case tổng quan](docs/diagrams/uc01-tong-quan.svg)
+
+**UC02. Use case tài khoản và quyền truy cập** (luồng chi tiết: §15.1 đến §15.5)
+
+![Use case tài khoản và quyền truy cập](docs/diagrams/uc02-tai-khoan-va-quyen.svg)
+
+**UC03. Use case tra cứu và đọc tài liệu** (luồng chi tiết: §15.14, §15.15)
+
+![Use case tra cứu và đọc tài liệu](docs/diagrams/uc03-tra-cuu-va-doc.svg)
+
+**UC04. Use case trợ lý AI** (luồng chi tiết: §15.15 đến §15.20)
+
+![Use case trợ lý AI](docs/diagrams/uc04-tro-ly-ai.svg)
+
+**UC05. Use case luyện tập và báo cáo** (luồng chi tiết: §15.21 đến §15.25)
+
+![Use case luyện tập và báo cáo](docs/diagrams/uc05-luyen-tap-va-bao-cao.svg)
+
+**UC06. Use case quản lý tri thức** (luồng chi tiết: §15.6 đến §15.11)
+
+![Use case quản lý tri thức](docs/diagrams/uc06-quan-ly-tri-thuc.svg)
+
+**UC07. Use case nguồn dữ liệu** (luồng chi tiết: §15.12, §15.13)
+
+![Use case nguồn dữ liệu](docs/diagrams/uc07-nguon-du-lieu.svg)
+
+**UC08. Use case cộng đồng và yêu cầu** (luồng chi tiết: §15.26)
+
+![Use case cộng đồng và yêu cầu](docs/diagrams/uc08-cong-dong-va-yeu-cau.svg)
+
+**UC09. Use case quản trị và vận hành** (luồng chi tiết: §15.27)
+
+![Use case quản trị và vận hành](docs/diagrams/uc09-quan-tri-va-van-hanh.svg)
 
 ### 5.3 Hành trình người dùng chính
 
@@ -785,512 +801,1032 @@ Agent là vòng lặp **model ↔ tool** chứ không phải pipeline cố đị
 
 ## 15. Sequence Diagrams
 
-> Mỗi sơ đồ dưới đây dùng được trực tiếp cho một slide. Tham gia (participant) dùng tên thành phần thật trong mã nguồn.
+> 28 luồng chính, đối chiếu với mã nguồn ngày 30/12/2026.
 
-### 15.1 Đăng nhập và tạo phiên
+### 15.1 Đăng nhập bằng mật khẩu hoặc Google
+
+Mỗi lần đăng nhập tạo một phiên trong cơ sở dữ liệu, mặc định sống 7 ngày. Thu hồi phiên thì JWT mất hiệu lực ngay.
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    actor U as User
-    participant W as Web client
-    participant API as FastAPI /api/v1
-    participant AUTH as AuthenticationService
-    participant G as Google JWKS
-    participant SES as AccessSessionService
-    participant JWT as JwtTokenService
-    participant PG as PostgreSQL
-
-    U->>W: Nhập email/username + mật khẩu (hoặc Google)
-    W->>API: POST /sessions {credential}
-    API->>AUTH: resolve account
-    alt Password
-        AUTH->>PG: load user + password_hash
-        AUTH->>AUTH: scrypt verify
-    else Google
-        AUTH->>G: verify ID token signature + audience
-        G-->>AUTH: claims (issuer, subject)
-        AUTH->>PG: find auth_identities(issuer, subject)
-    end
-    alt Sai thông tin
-        AUTH-->>API: 401 INVALID_CREDENTIALS
-        API-->>W: error
-    else Tài khoản bị khoá
-        AUTH-->>API: 400 USER_SUSPENDED
-    else Hợp lệ
-        API->>SES: create(user)
-        SES->>PG: INSERT access_sessions (ACTIVE, expires_at)
-        SES->>JWT: issue(session_id, user_id, token_version, exp)
-        JWT-->>SES: accessToken
-        API-->>W: Session + accessToken (trả về một lần)
-        W->>W: Lưu token, gửi Authorization Bearer ở mọi request
-    end
+autonumber
+actor U as Khách
+participant W as Web
+participant A as API
+participant D as PostgreSQL
+participant P as Google
+U->>W: Nhập mật khẩu hoặc chọn Google
+alt Bằng mật khẩu
+W->>A: POST /sessions (email, mật khẩu)
+A->>D: Tìm tài khoản theo email hoặc tên
+A->>A: So mật khẩu với mã băm scrypt
+else Bằng Google
+W->>P: Mở cửa sổ đăng nhập Google
+P-->>W: ID token
+W->>A: POST /sessions (ID token)
+A->>P: Lấy khóa công khai (có lưu đệm)
+A->>A: Kiểm tra chữ ký, nơi nhận, hạn dùng
+A->>D: Tìm, liên kết hoặc tạo tài khoản
+end
+alt Sai thông tin hoặc tài khoản bị tạm ngưng
+A-->>W: 401 hoặc 400, không tạo phiên
+else Hợp lệ
+A->>D: Tạo phiên trong access_sessions
+A->>A: Ký JWT gắn với phiên
+A->>D: Ghi nhật ký đăng nhập
+A-->>W: Phiên và JWT (chỉ trả một lần)
+W->>A: GET /users/me
+W->>W: Lưu phiên trong trình duyệt
+W-->>U: Mở không gian làm việc
+end
 ```
 
-### 15.2 Một API call có kiểm tra quyền
+### 15.2 Đăng ký tài khoản và tham gia không gian làm việc
+
+Lần đầu đăng nhập bằng Google cũng tự tạo tài khoản. Người mới tự tham gia được các không gian làm việc công khai.
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    participant C as Client
-    participant MW as ApiTimingMiddleware
-    participant R as Router api/v1
-    participant S as SessionService
-    participant SVC as Domain Service
-    participant AZ as Authorizer
-    participant PG as PostgreSQL
-
-    C->>MW: GET /api/v1/workspaces/{w}/items/{i} (Bearer)
-    MW->>R: forward
-    R->>S: authenticate(token)
-    S->>S: verify JWT signature + exp
-    S->>PG: load access_sessions row
-    S->>S: check ACTIVE, token_version, user active
-    S-->>R: Principal(user_id, session_id)
-    R->>SVC: get_item(context, name)
-    SVC->>AZ: require(principal, "items.get", ItemRef)
-    AZ->>PG: membership, groups, grants, ancestry (memoized)
-    alt Có quyền và item visible
-        AZ-->>SVC: ok
-        SVC->>PG: SELECT item (visibility clause)
-        SVC-->>R: Item
-        R-->>MW: 200 JSON
-    else Không có quyền hoặc không tồn tại
-        AZ-->>SVC: PERMISSION_DENIED / NOT_FOUND (cùng một câu trả lời)
-        R-->>MW: 403/404 google.rpc.Status
-    end
-    MW-->>C: response + Server-Timing app, db
+autonumber
+actor U as Khách
+participant W as Web
+participant A as API
+participant D as PostgreSQL
+U->>W: Nhập tên, email và mật khẩu
+W->>A: POST /users?validateOnly=true
+A->>D: Email đã có tài khoản chưa?
+A-->>W: Email dùng được hay không
+U->>W: Đồng ý điều khoản, gửi biểu mẫu
+W->>A: POST /users
+A->>A: Kiểm tra dữ liệu, băm mật khẩu (scrypt)
+A->>D: Kiểm tra trùng email, lưu tài khoản
+alt Email đã được dùng
+A-->>W: 409 EMAIL_ALREADY_USED
+else Tạo được tài khoản
+A-->>W: Tài khoản đang hoạt động
+W->>A: POST /sessions (email, mật khẩu)
+A-->>W: Phiên và JWT
+end
+opt Đã đăng nhập, đang xem không gian công khai
+W->>A: POST /workspaces/{w}:join
+A->>D: Khóa không gian, kiểm tra công khai
+A->>D: Lưu thành viên, vai trò, Tệp của tôi
+A-->>W: Thành viên mới
+W-->>U: Tiếp tục thao tác đang dở
+end
 ```
 
-### 15.3 Cấp quyền IAM (`:setIamPolicy`)
+### 15.3 Kiểm tra quyền khi đọc một tài liệu hoặc kho tài liệu
+
+Quyền được đọc lại ở mỗi lần gọi. Thành viên nhận cùng một câu trả lời cho tài liệu bị cấm và tài liệu không tồn tại.
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    actor A as Admin
-    participant API as API
-    participant AZ as Authorizer
-    participant PS as PolicyStore
-    participant PG as PostgreSQL
-    participant AU as Audit
-
-    A->>API: POST items/{collection}:setIamPolicy {bindings, etag}
-    API->>AZ: require("items.setIamPolicy", collection)
-    API->>PS: set_policy(principal, resource, bindings, etag)
-    PS->>PG: SELECT ... FOR UPDATE (scope row)
-    alt Document hoặc PERSONAL
-        PS-->>API: FAILED_PRECONDITION POLICY_ON_DOCUMENT / PERSONAL_COLLECTION
-    else Etag lệch
-        PS-->>API: ABORTED ETAG_MISMATCH
-    else Hợp lệ
-        PS->>PS: diff bindings thành added, removed
-        PS->>PS: check ROLE_ESCALATION, grantee là member ACTIVE
-        PS->>PS: check SELF_MODIFICATION, LAST_ADMIN
-        PS->>PG: soft-delete removed role_assignments
-        PS->>PG: INSERT added role_assignments
-        PS->>AU: audit_logs (PEOPLE)
-        PS-->>API: Policy mới + etag
-    end
-    API-->>A: response
-    Note over AZ,PG: Request kế tiếp dùng grant mới ngay (không cache)
+autonumber
+actor U as Thành viên
+participant W as Web
+participant A as API
+participant S as Bộ kiểm tra quyền
+participant D as PostgreSQL
+U->>W: Mở một tài liệu hoặc kho
+W->>A: GET /workspaces/{w}/items/{i}
+A->>A: Kiểm tra chữ ký và hạn của JWT
+A->>D: Đọc phiên và tài khoản
+opt Phiên đã kết thúc hoặc tài khoản tạm ngưng
+A-->>W: 401, web yêu cầu đăng nhập lại
+end
+A->>S: Có là thành viên đang hoạt động?
+S->>D: Đọc tư cách thành viên
+A->>D: Đọc mục theo mã
+A->>S: Có items.get và được thấy mục này?
+S->>D: Đọc kho cha, nhóm và vai trò được cấp
+S->>S: Bản chưa công bố cần thêm items.update
+S-->>A: Kết luận
+alt Được thấy
+A-->>W: 200, nội dung mục
+else Kho gốc bị khóa nhưng cho phép tìm thấy
+A-->>W: 200, chỉ có tên và mô tả (LOCKED)
+else Bị cấm hoặc không tồn tại
+A-->>W: 403, cùng một câu trả lời
+end
+W-->>U: Hiển thị kết quả
 ```
 
-### 15.4 Upload tài liệu (signed URL)
+### 15.4 Cấp quyền trên một kho tài liệu
+
+Dùng etag để hai người không ghi đè lên nhau. Người cấp không thể trao vai trò cao hơn quyền của mình.
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    actor U as User
-    participant API as API Knowledge
-    participant AZ as Authorizer
-    participant PG as PostgreSQL
-    participant S3 as Object storage
-    participant WK as Worker (cover)
-
-    U->>API: CreateItem {itemType DOCUMENT, parentItem, document, requestId}
-    API->>AZ: require("items.create", collection)
-    API->>PG: lookup request_idempotency(user, requestId)
-    API->>PG: INSERT items (status pending), item_uploads, idempotency
-    PG->>PG: trigger tạo item_index_states (pending)
-    API-->>U: Item (contentState PENDING) + uploadUri (signed)
-    U->>S3: PUT bytes lên uploadUri
-    U->>API: POST items/{i}:completeUpload
-    API->>S3: HEAD object (size, MIME)
-    alt Hợp lệ
-        API->>PG: items.status ready, storage_key, item_revisions #1
-        PG-->>WK: pg_notify bomesh_cover (sau commit)
-        API-->>U: contentState AVAILABLE, indexingState PENDING
-    else Không hợp lệ
-        API->>PG: status failed
-        API-->>U: contentState FAILED
-    end
-    Note over U,WK: Chưa parse hay index gì. Cần một Ingestion Run.
+autonumber
+actor U as Quản trị viên
+participant W as Web
+participant A as API
+participant S as Bộ kiểm tra quyền
+participant D as PostgreSQL
+U->>W: Đổi vai trò của người hoặc nhóm
+W->>W: Giữ ít nhất một chủ sở hữu
+W->>A: POST …/items/{kho}:getIamPolicy
+A-->>W: Chính sách hiện tại và etag
+W->>A: POST …:setIamPolicy (chính sách, etag)
+A->>S: Có items.setIamPolicy trên kho?
+S->>D: Đọc vai trò của người gọi
+A->>D: Khóa dòng của kho, đọc quyền hiện tại
+A->>A: So etag, tính quyền thêm và bớt
+A->>S: Vai trò cấp ra có vượt quyền người cấp?
+A->>D: Người nhận là thành viên đang hoạt động?
+alt Vi phạm một quy tắc
+A-->>W: 409 etag cũ, 403 vượt quyền, 400 khác
+W-->>U: Báo lỗi, không có gì thay đổi
+else Hợp lệ
+A->>D: Xóa mềm quyền bị bớt, thêm quyền mới
+A->>D: Ghi nhật ký rồi hoàn tất giao dịch
+A-->>W: Chính sách và etag mới
+W-->>U: Danh sách quyền mới
+end
 ```
 
-### 15.5 Ingestion Run: từ PENDING đến SUCCEEDED
+### 15.5 Xin và duyệt quyền truy cập kho tài liệu
+
+Chủ sở hữu kho cũng duyệt được yêu cầu. Quyền mới có hiệu lực ngay ở lần gọi kế tiếp.
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    actor A as Admin / Reviewer / Schedule
-    participant API as API Ingestion
-    participant PG as PostgreSQL
-    participant W as IngestionWorker
-    participant S3 as Object storage
-    participant D as Docling + PDFium
-    participant L as LLM (contextualize / classify)
-    participant E as Embedding (OpenRouter)
-    participant Q as Qdrant
-
-    A->>API: CreateIngestionRun {items[] or filter, classification}
-    API->>PG: check quyền chọn từng item
-    API->>PG: INSERT ingestion_runs QUEUED + snapshot ingestion_run_items
-    API-->>A: IngestionRun (QUEUED)
-    loop poll
-        W->>PG: pg_try_advisory_lock(run)
-    end
-    W->>PG: run RUNNING, lập batch
-    loop mỗi tài liệu (song song có giới hạn)
-        W->>PG: task FETCHING, ghi revision_number
-        W->>S3: đọc bản gốc
-        W->>D: PARSING (text layer, VLM cho trang scan)
-        D-->>W: DoclingDocument
-        opt Workspace có scheme phân loại đã publish
-            W->>L: CLASSIFYING (rule trước, rồi 1 lần gọi)
-        end
-        W->>W: HybridChunker thành chunks + citation spans
-        W->>L: CHUNKING - describe() thành contextual_text
-        W->>E: EMBEDDING theo lô 32
-        alt Provider từ chối 4xx
-            E-->>W: EmbeddingRejectedError
-            W->>PG: task FAILED PROVIDER_REFUSED, dừng run
-        else OK
-            E-->>W: vectors
-            W->>Q: replace_item_points(item, records, vectors)
-            W->>PG: citations, item_index_states SUCCEEDED, processed_version
-        end
-    end
-    W->>PG: run SUCCEEDED / FAILED, nhả advisory lock
+autonumber
+actor U as Thành viên
+actor R as Quản trị viên
+participant W as Web
+participant A as API
+participant D as PostgreSQL
+U->>W: Mở danh sách kho tài liệu
+W->>A: GET …/items?showLocked=true
+A-->>W: Kho bị khóa chỉ có tên và mô tả
+U->>W: Xin quyền xem hoặc sửa, nêu lý do
+W->>A: POST …/requests (COLLECTION_ACCESS)
+A->>D: Kiểm tra kho và yêu cầu đang mở
+A->>D: Lưu yêu cầu, nhật ký và thông báo
+W-->>R: Hiện yêu cầu truy cập mới
+R->>W: Duyệt hoặc từ chối
+alt Duyệt
+W->>A: POST …/requests/{r}:approve
+A->>D: Kiểm tra requests.approve, khóa yêu cầu
+A->>A: Người duyệt có đủ quyền để cấp vai trò?
+A->>D: Cấp vai trò trên kho, chuyển APPROVED
+else Từ chối
+W->>A: POST …/requests/{r}:deny
+A->>D: Kiểm tra requests.deny, chuyển DENIED
+end
+A->>D: Ghi nhật ký, thông báo cho người xin
+W-->>U: Hiện kết quả
+opt Đã được duyệt
+U->>W: Mở lại kho
+W->>A: GET …/items (đọc lại quyền từ đầu)
+end
 ```
 
-### 15.6 Đồng bộ nguồn (Confluence / Google Drive)
+### 15.6 Tải tài liệu lên và tạo phiên bản đầu tiên
+
+Tải lên chỉ lưu tệp gốc và phiên bản đầu tiên; việc phân tích là một lượt xử lý riêng.
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    participant SCH as fire_due_schedules (30 s)
-    participant W as IngestionWorker
-    participant SS as SourceSyncService
-    participant CP as ConnectorPipeline
-    participant CON as Connector adapter
-    participant P as Provider API
-    participant S3 as Object storage
-    participant PG as PostgreSQL
-
-    SCH->>SS: begin_scheduled_sync(source) khi next_sync_at đến hạn
-    SS->>PG: INSERT ingestion_syncs RUNNING
-    W->>PG: claim sync (advisory lock)
-    W->>SS: sync(sync_id)
-    SS->>CON: test_connection (credential đã giải mã)
-    SS->>CP: run_scope(scope, checkpoint)
-    CP->>CON: discover_changes(checkpoint)
-    CON->>P: list changes (CQL / Drive changes)
-    P-->>CON: changed + deleted ids
-    CP->>CON: fetch_hierarchy
-    CP->>SS: register_collection theo độ sâu
-    loop deletions
-        CP->>SS: remove(external_id) thành tombstone
-    end
-    loop created/updated (concurrency 8)
-        CP->>SS: is_current(id, version)?
-        alt version mới
-            CP->>CON: fetch_item(id)
-            CON->>P: download
-            CON->>S3: lưu bản gốc (key mới theo version)
-            CP->>SS: register_document (added / updated)
-            SS->>PG: items PENDING, external_resources
-            opt publishingPolicy REVIEW_FIRST
-                SS->>PG: tạo contribution origin SOURCE (unpublished)
-            end
-        end
-    end
-    alt không có lỗi
-        SS->>PG: lưu sync_checkpoint mới, sync SUCCEEDED
-    else có lỗi
-        SS->>PG: giữ checkpoint cũ, sync FAILED
-    end
-    opt Lịch có cờ process
-        SS->>PG: create scheduled ingestion run
-    end
+autonumber
+actor U as Thành viên
+participant W as Web
+participant A as API
+participant D as PostgreSQL
+participant F as Kho tệp
+participant K as Worker
+alt Web gửi tệp trong một lần gọi
+U->>W: Chọn hoặc thả tệp
+W->>A: POST /upload/…/items (thông tin và tệp)
+A->>D: Kiểm tra quyền, tạo tài liệu chờ tệp
+A->>F: Ghi tệp gốc
+else Ứng dụng khác dùng URL ký sẵn
+U->>A: POST …/items (tên, loại, kích thước)
+A->>D: Kiểm tra quyền, tạo tài liệu chờ tệp
+A-->>U: uploadUri đã ký, có thời hạn
+U->>F: PUT tệp lên uploadUri
+U->>A: POST …:completeUpload
+A->>F: Đọc kích thước và loại tệp đã lưu
+end
+alt Tệp đã lưu và khớp khai báo
+A->>D: Tạo phiên bản 1, đặt chờ xử lý
+A-->>U: Tài liệu ở trạng thái AVAILABLE
+D-->>K: Báo có nội dung mới (NOTIFY)
+K->>F: Tạo và lưu bản xem trước, ảnh bìa
+else Không lưu được hoặc không khớp
+A->>D: Đánh dấu tải lên thất bại
+A-->>U: Báo tải lên thất bại
+end
 ```
 
-### 15.7 Kết nối nguồn qua OAuth
+### 15.7 Phân tích tài liệu trong một lượt xử lý
+
+Tài liệu chưa xuất bản chỉ được phân tích, không tạo vector. Tài liệu bị đánh giá thấp phải chờ người xác nhận.
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    actor A as Admin
-    participant W as Web
-    participant API as API Ingestion
-    participant OA as IntegrationAuthorizationService
-    participant P as Google / Atlassian OAuth
-    participant CR as IntegrationCredentialService
-    participant PG as PostgreSQL
-
-    A->>W: Add source, chọn App và Account
-    W->>API: CreateConnection {connector}
-    API->>PG: integration_connections AUTHORIZING
-    API->>OA: authorization_uri (state niêm phong HKDF + PKCE)
-    API-->>W: authorizationUri
-    W->>P: redirect người dùng đến trang đồng ý
-    P-->>API: GET /oauth/callback?code&state
-    API->>OA: read_state + exchange(code)
-    OA->>P: token endpoint
-    P-->>OA: access/refresh token
-    OA->>CR: encrypt(grant, key_version)
-    CR->>PG: integration_credentials, connection ACTIVE
-    API-->>W: redirect về client origin
-    A->>W: chọn Content và Destination collection, lịch, chính sách
-    W->>API: CreateSource {connection, targetItem, schedule, publishingPolicy}
-    API->>PG: ingestion_sources + sync CREATION
+autonumber
+actor U as Người duyệt
+participant A as API
+participant D as PostgreSQL
+participant K as Worker
+participant F as Kho tệp
+participant M as Mô hình AI
+U->>A: POST …/ingestionRuns (tài liệu đã chọn)
+A->>D: Kiểm tra quyền xử lý từng tài liệu
+A->>D: Tạo lượt chờ và chốt danh sách
+A-->>U: Lượt xử lý ở trạng thái QUEUED
+K->>D: Nhận lượt chờ bằng khóa advisory
+loop Mỗi tài liệu, song song có giới hạn
+K->>D: Ghi phiên bản bắt đầu xử lý
+K->>F: Đọc tệp gốc
+K->>F: Phân tích tệp, lưu bản có cấu trúc
+K->>K: Cắt đoạn, trích siêu dữ liệu, áp luật
+K->>M: Hỏi phân loại, tóm tắt, giá trị
+M-->>K: Khái niệm, tóm tắt, mức giá trị
+K->>D: Ghi nhãn, siêu dữ liệu và đánh giá
+alt Chưa xuất bản
+K->>D: Đặt ANALYZED, dừng, không tạo vector
+else Đã xuất bản, đánh giá chờ xác nhận
+K->>D: Đặt HELD, chưa lập chỉ mục
+else Đã xuất bản, được phép lập chỉ mục
+K->>K: Chuyển ngay sang bước lập chỉ mục
+end
+end
+K->>D: Kết thúc lượt, nhả khóa
 ```
 
-### 15.8 Đóng góp và kiểm duyệt tài liệu
+### 15.8 Xuất bản tài liệu và lập chỉ mục
+
+Xuất bản là bước khởi động việc lập chỉ mục; kết quả phân tích còn mới được dùng lại.
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    actor M as Member
-    actor R as Reviewer
-    participant API as API Knowledge
-    participant PG as PostgreSQL
-    participant W as IngestionWorker
-    participant Q as Qdrant
-
-    M->>API: Upload vào My files (luồng 15.4)
-    M->>API: CreateContribution {item, targetCollection, note}
-    API->>PG: contributions ANALYZING, suggestions, flags
-    API->>PG: state IN_REVIEW (unique: 1 contribution mở / ứng viên)
-    R->>API: ListContributions (Studio → Review)
-    R->>API: GetItem / preview ứng viên (chỉ khi contribution đang mở)
-    R->>API: CreateIngestionRun {items: [candidate]}
-    W->>PG: xử lý + CLASSIFYING theo collection đích
-    W->>PG: cập nhật suggestions bằng nhãn concept và tóm tắt
-    alt Phê duyệt
-        R->>API: contributions:approve {etag, targetCollection, concepts, summary}
-        API->>PG: check CANDIDATE_NOT_PROCESSED
-        API->>PG: move ứng viên, is_published true (hoặc revision n+1)
-        API->>PG: item_concepts (nhãn người duyệt), state APPROVED, audit
-        API->>Q: (sau commit) cập nhật payload collection_item_id, published
-    else Yêu cầu sửa
-        R->>API: :requestChanges thành CHANGES_REQUESTED
-        M->>API: :resubmit thành IN_REVIEW
-    else Từ chối
-        R->>API: :reject thành REJECTED
-    end
-    Note over API,W: Duyệt không bao giờ tự khởi chạy Ingestion Run
+autonumber
+actor U as Người duyệt
+participant A as API
+participant D as PostgreSQL
+participant K as Worker
+participant M as Mô hình AI
+participant Q as Qdrant
+U->>A: POST …:publish
+A->>D: Kiểm tra quyền và đánh giá nội dung
+opt Đánh giá cần xem lại, chưa ai xác nhận
+A-->>U: Lỗi ASSESSMENT_REVIEW_REQUIRED
+U->>A: POST …:publish kèm xác nhận và ghi chú
+A->>D: Lưu xác nhận cho phiên bản hiện tại
+end
+A->>D: Xuất bản, xếp lượt nếu chỉ mục chưa mới
+A->>Q: Cập nhật quyền đọc của điểm đã có
+A-->>U: Tài liệu đã xuất bản
+K->>D: Nhận lượt xuất bản bằng khóa advisory
+K->>D: Dùng lại kết quả phân tích còn mới
+K->>Q: Đọc ngữ cảnh và vector cũ còn dùng được
+K->>M: Viết ngữ cảnh cho các đoạn còn thiếu
+M-->>K: Ngữ cảnh của từng đoạn
+K->>M: Tạo vector theo lô
+M-->>K: Vector của từng đoạn
+K->>Q: Đánh dấu xóa điểm cũ, ghi điểm mới
+K->>D: Đặt chỉ mục sẵn sàng, kết thúc lượt
 ```
 
-### 15.9 Hỏi trợ lý: câu trả lời stream có trích dẫn
+### 15.9 Gửi tài liệu và duyệt tài liệu
+
+Phê duyệt chuyển tài liệu vào kho đích và xếp lượt xuất bản nếu chỉ mục chưa mới.
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    actor U as User
-    participant API as ConverseConversation (SSE)
-    participant CS as ChatService
-    participant CV as ConversationService
-    participant AG as Agent run_turn
-    participant M as LLM (OpenAI / OpenRouter)
-    participant KS as knowledge_search
-    participant R as ItemKnowledgeRetriever
-    participant Q as Qdrant
-    participant PG as PostgreSQL ReadAccess
-    participant CP as CitationProjection
-
-    U->>API: POST conversations/{c}:converse {message, attachments}
-    API->>CS: stream_turn
-    par tải ngữ cảnh (transaction riêng)
-        CS->>CV: history
-    and
-        CS->>CV: attachments + referenced resources (recheck quyền)
-    end
-    CS->>CV: start_turn (lưu user message)
-    CS->>AG: run(user_turn, AgentContext)
-    AG-->>U: response.created
-    AG->>M: sample(instructions, tools, input) stream
-    M-->>AG: function_call knowledge_search {queries 1..3}
-    AG-->>U: tool activity "Searching your knowledge"
-    AG->>KS: execute (timeout 25 s)
-    KS->>R: search(queries, limit 5)
-    R->>PG: ReadAccess.scope thành readable, editable
-    R->>Q: dense + BM25 + RRF với prefilter
-    Q-->>R: 20 candidates
-    R->>PG: recheck(item_ids) visibility
-    opt Reranking bật
-        R->>M: rerank (timeout 8 s, fail-open)
-    end
-    R-->>KS: Evidence[]
-    KS-->>AG: observation với ref_N
-    AG->>M: tiếp tục với function_call_output
-    M-->>AG: text deltas chứa [[cite:ref_N]]
-    AG->>CP: kiểm tra ref có thật, đổi thành [n]
-    CP-->>U: output_text.delta + annotation bomesh:document_citation
-    AG-->>CS: response.completed
-    CS->>CV: finish_turn (lưu answer, citations, state completed)
-    CS-->>U: response.completed (sau khi lưu)
+autonumber
+actor U as Thành viên
+actor R as Người duyệt
+participant A as API
+participant D as PostgreSQL
+participant K as Worker
+participant Q as Qdrant
+U->>A: Tải tệp vào kho cá nhân
+U->>A: POST …/contributions
+A->>D: Gắn cờ theo luật, đặt IN_REVIEW
+A-->>R: Thông báo có tài liệu chờ duyệt
+opt Tài liệu mới chưa được xử lý
+R->>A: POST …/ingestionRuns (tài liệu được gửi)
+K->>D: Phân tích, ghi gợi ý và cờ đánh giá
+K->>Q: Lập chỉ mục trong kho cá nhân
+end
+alt Phê duyệt
+R->>A: POST …:approve (kho đích, khái niệm)
+A->>D: Kiểm tra quyền, xử lý và đánh giá
+A->>D: Chuyển vào kho đích hoặc thêm phiên bản
+A->>D: Xếp lượt xuất bản nếu chỉ mục chưa mới
+A->>Q: Cập nhật kho và quyền đọc của điểm
+A-->>U: Thông báo đã phê duyệt
+K->>Q: Lập chỉ mục nếu có lượt xuất bản
+else Yêu cầu sửa
+R->>A: POST …:requestChanges kèm lời nhắn
+A-->>U: Thông báo cần sửa
+U->>A: POST …:resubmit, trở lại IN_REVIEW
+else Từ chối
+R->>A: POST …:reject kèm lý do
+A-->>U: Thông báo bị từ chối
+end
 ```
 
-### 15.10 Vòng lặp tool trong một lượt
+### 15.10 Lưu trữ, khôi phục và xóa hẳn tài liệu
+
+Xóa là xóa mềm và khôi phục được trong 30 ngày. Dòng dữ liệu trong PostgreSQL luôn được giữ.
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    participant AG as Agent.run_turn
-    participant RT as ToolRouter
-    participant M as LLM
-    participant ORC as ToolOrchestrator
-    participant T as Tool
-
-    loop đến khi có final answer hoặc chạm giới hạn
-        AG->>AG: capture_step_context (tools_enabled?)
-        AG->>RT: tool hiển thị = allowed ∩ DIRECT ∩ sandbox
-        AG->>M: sample(instructions, tools, input)
-        alt Mô hình gọi tool
-            M-->>AG: function_call(s)
-            AG->>ORC: execute(calls)
-            par mỗi call
-                ORC->>ORC: validate args, duplicate, call limit
-                ORC->>T: handle(args) với timeout
-                T-->>ORC: ToolResult (content, evidence)
-            end
-            ORC-->>AG: outputs (truncate 12.000 ký tự)
-            AG->>AG: ghi lại outputs, tool_round + 1
-        else Câu trả lời cuối
-            M-->>AG: output_text
-            AG->>AG: từ chối nếu rỗng hoặc là JSON tham số tool
-        end
-    end
-    Note over AG: tool_round ≥ 8 hoặc tool_calls ≥ 6 thì tool_choice none
+autonumber
+actor U as Quản trị viên
+participant A as API
+participant D as PostgreSQL
+participant Q as Qdrant
+participant K as Worker
+participant F as Kho tệp
+U->>A: DELETE …/items/…
+A->>D: Kiểm tra quyền xóa trên cả cây con
+A->>D: Ghi chung deleted_at, đánh dấu cần đồng bộ
+A->>Q: Đặt is_deleted cho các điểm
+A-->>U: Đã xóa mềm, còn 30 ngày để khôi phục
+K->>D: Mỗi phút tìm điểm chưa đồng bộ
+K->>Q: Cập nhật lại các điểm còn sót
+alt Khôi phục trong 30 ngày
+U->>A: POST …:undelete
+A->>D: Kiểm tra quyền và kho cha chưa bị xóa
+A->>D: Bỏ deleted_at của đúng nhóm đã xóa
+A->>Q: Bỏ is_deleted của các điểm
+A-->>U: Tài liệu hoạt động trở lại
+else Quá 30 ngày
+K->>D: Mỗi giờ tìm tài liệu quá hạn
+K->>Q: Xóa hẳn các điểm
+K->>F: Xóa tệp không còn phiên bản nào dùng
+K->>D: Đánh dấu xóa phiên bản, giữ dòng tài liệu
+end
 ```
 
-### 15.11 Xử lý tệp trong sandbox và tạo Artifact
+### 15.11 Phân loại tài liệu và quyết định của con người
+
+AI chỉ tự gắn nhãn khi đủ chắc chắn; phần còn lại là gợi ý để người duyệt quyết định.
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    actor U as User
-    participant AG as Agent
-    participant M as LLM
-    participant SB as Docker Sandbox runtime
-    participant C as Container (no network)
-    participant AS as ArtifactService
-    participant S3 as Object storage
-    participant PG as PostgreSQL
-
-    U->>AG: "Tổng hợp bảng điểm trong file đính kèm thành Excel"
-    AG->>M: sample
-    M-->>AG: materialize_sandbox_resource(item)
-    AG->>SB: claim container (warm pool) cho sandbox session
-    SB->>PG: sandbox_sessions, provider_state.container_id
-    SB->>C: put_archive (file xlsx + CSV)
-    M-->>AG: run_shell {commands: python ...}
-    AG->>SB: docker exec timeout bash -lc
-    C-->>SB: exit_code, stdout, stderr, changed_files
-    M-->>AG: export_sandbox_file {file_name}
-    AG->>SB: get_archive(file)
-    SB->>AS: record_generated (kind FILE, source items)
-    AS->>S3: lưu revision
-    AS->>PG: artifacts + item_revisions
-    AG-->>U: annotation bomesh:artifact (thẻ tệp, Preview / History)
+autonumber
+actor U as Quản trị viên
+participant A as API
+participant D as PostgreSQL
+participant K as Worker
+participant Q as Qdrant
+participant M as Mô hình AI
+K->>D: Đọc hệ phân loại đã công bố và luật
+K->>K: Áp mẫu và luật, chốt nhãn chắc chắn
+K->>M: Tạo vector từ tên và phần đầu tài liệu
+K->>Q: Tìm tài liệu gần giống đã có nhãn duyệt
+K->>M: Hỏi khái niệm trong danh sách ứng viên
+M-->>K: Khái niệm, độ chắc chắn, trích đoạn
+alt Đạt ngưỡng tự động, có tín hiệu củng cố
+K->>D: Ghi nhãn accepted
+else Chỉ đạt ngưỡng xem lại
+K->>D: Ghi nhãn suggested, chờ người duyệt
+else Dưới ngưỡng xem lại
+K->>D: Không ghi nhãn, kết quả uncertain
+end
+U->>A: Mở các nhãn đang được gợi ý
+A-->>U: Tài liệu theo từng khái niệm
+alt Chấp nhận
+U->>A: POST …:confirmAssignments
+A->>D: Đổi thành accepted, ghi người duyệt
+else Bác bỏ
+U->>A: POST …:rejectAssignments
+A->>D: Đổi thành rejected, ghi người duyệt
+else Tự chọn khái niệm khác
+U->>A: PATCH …/items/… (document.concepts)
+A->>D: Ghi nhãn của người, bác nhãn bị bỏ
+end
 ```
 
-### 15.12 Mở trình xem tại vị trí trích dẫn
+### 15.12 Kết nối nguồn dữ liệu Google Drive qua OAuth
+
+Token được mã hóa trước khi lưu. Với Confluence, web nhận địa chỉ site và mã API thay cho bước đăng nhập.
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    actor U as User
-    participant WEB as Web viewer
-    participant API as API Knowledge
-    participant PG as PostgreSQL
-    participant WK as Worker preview producer
-    participant S3 as Object storage
-
-    U->>WEB: bấm [n] thành /doc/{item}?passage={chunk}
-    WEB->>API: GET items/{item}/preview
-    API->>PG: check visibility + đọc item_revisions.exports.representation
-    alt Đã sẵn sàng
-        API-->>WEB: {kind PDF, uri signed 300 s}
-    else Chưa có
-        API->>PG: pg_notify bomesh_preview item:revision
-        API-->>WEB: state PREPARING
-        PG-->>WK: notification
-        WK->>S3: đọc gốc, chuyển đổi (Gotenberg), ghi rep-v1
-        loop mỗi 2 s
-            WEB->>API: GET preview
-        end
-    end
-    WEB->>API: GET items/{item}/passages/{chunk}
-    API-->>WEB: pageNumber, boundingBoxes, text
-    WEB->>S3: Range GET 1 MiB
-    WEB->>WEB: render trang, tô sáng boundingBoxes
+autonumber
+actor U as Quản trị viên
+participant W as Web
+participant A as API
+participant D as PostgreSQL
+participant P as Google
+U->>W: Chọn Google Drive, thêm tài khoản
+W->>A: POST …/connections
+A->>D: Kiểm tra quyền, lưu kết nối AUTHORIZING
+A->>A: Tạo mã PKCE, mã hóa vào state (10 phút)
+A-->>W: Địa chỉ trang đồng ý (authorizationUri)
+W->>P: Mở cửa sổ đăng nhập, gửi state
+U->>P: Đăng nhập và đồng ý
+P-->>A: Chuyển về /oauth/callback (code, state)
+A->>D: Kiểm tra lại quyền của người trong state
+A->>P: Đổi code lấy token, kèm mã PKCE
+P-->>A: Access token và refresh token
+A->>D: Lưu token đã mã hóa, kết nối ACTIVE
+A-->>W: Báo đã kết nối, đóng cửa sổ
+W->>A: GET …:browseResources
+A->>P: Liệt kê thư mục bằng token đã lưu
+A-->>W: Danh sách thư mục
+U->>W: Chọn thư mục, kho, lịch, cách duyệt
+W->>A: POST …/sources
+A->>D: Kiểm tra quyền trên kho tài liệu đích
+A->>D: Lưu nguồn và lần đồng bộ đầu tiên
 ```
 
-### 15.13 Xoá và khôi phục
+### 15.13 Đồng bộ nguồn dữ liệu Google Drive
+
+Đồng bộ chỉ đưa tệp vào kho; đọc và lập chỉ mục là lượt xử lý riêng. Tệp lỗi được thử lại ở lần sau vì mốc đồng bộ không dời.
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    actor U as Editor/Owner
-    participant API as API
-    participant PG as PostgreSQL
-    participant J as Worker maintenance
-    participant Q as Qdrant
-    participant S3 as Object storage
-
-    U->>API: DeleteItem (force nếu collection không rỗng)
-    API->>PG: check items.delete trên mọi ranh giới trong cohort
-    API->>PG: deleted_at = now() cho item + cây con, payload_dirty_at, citations tombstone
-    API-->>U: Item state DELETED (purgeTime = +30 ngày)
-    J->>Q: reconcile_dirty_payloads thành is_deleted true
-    alt Trong 30 ngày
-        U->>API: items/{i}:undelete
-        API->>PG: xoá deleted_at đúng cohort, payload dirty
-        J->>Q: is_deleted false
-    else Quá 30 ngày
-        J->>Q: purge_deleted_items xoá điểm
-        J->>S3: xoá object không còn revision sống tham chiếu
-        Note over PG: Dòng items không bao giờ bị xoá vật lý
-    end
+autonumber
+participant W as Web
+participant A as API
+participant D as PostgreSQL
+participant K as Worker
+participant P as Google Drive
+participant F as Kho tệp
+alt Quản trị viên bấm Đồng bộ ngay
+W->>A: POST …/sources/{id}/syncs
+A->>D: Kiểm tra quyền, ghi lần đồng bộ RUNNING
+A-->>W: Đang đồng bộ
+else Đến lịch, quét mỗi 30 giây
+K->>D: Ghi lần đồng bộ RUNNING cho nguồn đến hạn
+end
+K->>D: Nhận lần đồng bộ, giữ khóa
+K->>D: Đọc mốc đồng bộ và token đã mã hóa
+K->>P: Hỏi thay đổi kể từ mốc
+P-->>K: Tệp mới, tệp sửa, tệp đã gỡ
+K->>D: Xóa mềm tài liệu đã gỡ ở nguồn
+K->>D: Tìm tệp đã có đúng phiên bản để bỏ qua
+loop Từng tệp còn lại, tải song song tối đa 8
+K->>P: Tải nội dung tệp
+P-->>K: Nội dung tệp
+K->>F: Lưu bản gốc theo phiên bản
+K->>D: Công bố ngay hoặc gửi vào chờ duyệt
+end
+K->>D: Lưu kết quả, dời mốc nếu không có lỗi
+K->>D: Nếu theo lịch, tạo lượt xử lý tài liệu
+W->>A: GET …/sources (3 giây một lần)
+A-->>W: Số tệp thêm, sửa, gỡ, lỗi
 ```
 
-### 15.14 Chạy đánh giá (Evaluation)
+### 15.14 Tìm kiếm tài liệu theo từ khóa
+
+Kết quả từ Qdrant luôn được kiểm tra lại quyền trong PostgreSQL trước khi trả về.
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    participant CLI as python -m eval bench
-    participant DS as Suite questions.jsonl
-    participant RN as runner
-    participant RET as Retrieval (fused + final)
-    participant LK as Leak probes
-    participant AG as Agent.run (benchmark user)
-    participant J as LLM Judge (OPENROUTER_MODEL)
-    participant OUT as runs/suite/timestamp
+autonumber
+actor U as Thành viên
+participant W as Web
+participant A as API
+participant D as PostgreSQL
+participant M as Mô hình AI
+participant Q as Qdrant
+U->>W: Nhập từ khóa
+W->>A: POST …/items:search (từ khóa, bộ lọc)
+A->>D: Đọc kho được xem, khái niệm trong từ khóa
+D-->>A: Phạm vi quyền, khái niệm khớp
+A->>M: Tạo vector cho từ khóa
+M-->>A: Vector
+A->>Q: Tìm vector và BM25 trong kho được xem
+Q->>Q: Trộn hai danh sách bằng RRF
+Q-->>A: Tối đa 200 đoạn
+opt Từ khóa trúng khái niệm phân loại
+A->>Q: Tìm thêm trong tài liệu gắn khái niệm
+Q-->>A: Các đoạn bổ sung
+A->>A: Trộn thứ hạng, cộng điểm khái niệm
+end
+A->>D: Kiểm tra lại quyền, áp dụng bộ lọc
+D-->>A: Các tài liệu còn được xem
+A-->>W: Tài liệu xếp hạng theo đoạn khớp nhất
+W-->>U: Danh sách tài liệu
+alt Chọn ở trang Tìm kiếm
+W-->>U: Mở xem trước tại đoạn khớp
+else Chọn ở ô tìm nhanh
+W-->>U: Mở trình đọc, tô sáng từ khóa
+end
+```
 
-    CLI->>DS: load câu hỏi + gold {file, quote}, gắn file với item của lần ingest cuối
-    loop variant in configured, fused, rerank
-        RN->>RET: search_item_content + retriever.search
-        RN->>RN: Hit@k, Recall@k, MRR, nDCG@k
-        RN->>J: chấm mức liên quan 0/1/2 (cache)
-        RN->>LK: probe collection khác + tenant giả
-        LK-->>RN: vi phạm thì exit khác 0
-        RN->>AG: một lượt đầy đủ / câu hỏi
-        AG-->>RN: answer, citations, tool calls, tokens, latency
-        RN->>J: chấm đúng, grounded, abstained
-    end
-    RN->>OUT: results.jsonl, summary.json, summary.md
+### 15.15 Mở trích dẫn tại đúng đoạn trong tài liệu gốc
+
+Số trang và khung tô sáng được tính sẵn khi lập chỉ mục. Người đã mất quyền xem chỉ còn thấy câu trích.
+
+```mermaid
+sequenceDiagram
+autonumber
+actor U as Thành viên
+participant W as Web
+participant A as API
+participant D as PostgreSQL
+participant K as Worker
+participant F as Kho tệp
+W->>A: GET …/messages
+A->>D: Đọc trích dẫn, kiểm tra quyền hiện tại
+A-->>W: Câu trích, phiên bản, trang, khung tô
+U->>W: Bấm số trích dẫn trong câu trả lời
+W->>A: GET …/items/{id}
+A->>D: Kiểm tra quyền xem tài liệu
+A-->>W: Thông tin tài liệu
+W->>A: GET …/preview (phiên bản được trích)
+A->>D: Kiểm tra quyền, tìm bản trình bày
+alt Đã có bản trình bày
+A-->>W: READY, địa chỉ tệp có chữ ký
+else Chưa có, web hỏi lại mỗi 2 giây
+A->>D: NOTIFY yêu cầu tạo bản trình bày
+A-->>W: PREPARING
+D-->>K: Báo có yêu cầu
+K->>F: Đọc bản gốc
+K->>F: Lưu bản PDF đã chuyển đổi
+K->>D: Ghi nhận bản trình bày
+W->>A: Hỏi lại GET …/preview
+A-->>W: READY, địa chỉ tệp có chữ ký
+end
+W->>F: Tải PDF, tệp lớn đọc theo từng phần
+W-->>U: Cuộn tới trang, tô sáng đoạn trích
+```
+
+### 15.16 Hỏi trợ lý và nhận câu trả lời có trích dẫn
+
+Quyền đọc được áp dụng hai lần: khi lọc trong Qdrant và khi kiểm tra lại trước lúc đoạn trích đến mô hình AI.
+
+```mermaid
+sequenceDiagram
+autonumber
+actor U as Thành viên
+participant A as API
+participant G as Trợ lý (Agent)
+participant M as Mô hình AI
+participant D as PostgreSQL
+participant Q as Qdrant
+U->>A: POST …:converse (câu hỏi, tệp đính kèm)
+A->>D: Kiểm tra quyền, phạm vi, hạn mức AI
+A->>D: Đọc lịch sử và tài nguyên đã dùng
+A->>D: Lưu câu hỏi
+A-->>U: Mở luồng SSE, báo mã câu trả lời
+A->>G: Chạy lượt hỏi
+G->>M: Gửi ngữ cảnh và danh sách công cụ
+opt Mô hình cần tra cứu kho tài liệu
+M-->>G: Gọi công cụ tìm với 1 đến 3 truy vấn
+G->>D: Tính các kho tài liệu được đọc
+G->>Q: Tìm ngữ nghĩa và từ khóa, lọc theo quyền
+Q-->>G: Các đoạn ứng viên
+G->>D: Kiểm tra lại quyền trên từng tài liệu
+D-->>G: Những tài liệu còn được đọc
+G->>M: Gửi các đoạn trích kèm mã nguồn
+end
+M-->>G: Câu trả lời có dấu trích dẫn
+G-->>A: Văn bản, trích dẫn đã đối chiếu nguồn
+A-->>U: Phát dần câu trả lời và trích dẫn [n]
+A->>D: Lưu câu trả lời, trích dẫn, nguồn đã đọc
+A-->>U: Báo hoàn tất sau khi đã lưu
+```
+
+### 15.17 Vòng lặp công cụ của trợ lý trong một lượt hỏi
+
+Giới hạn mặc định của một lượt là 12 bước, 8 vòng công cụ và 20 lời gọi; lượt có xử lý tệp được nới rộng hơn.
+
+```mermaid
+sequenceDiagram
+autonumber
+participant A as API
+participant G as Trợ lý (Agent)
+participant M as Mô hình AI
+participant S as Các công cụ
+participant D as PostgreSQL
+A->>G: Chạy lượt hỏi với giới hạn của lượt
+loop Mô hình còn gọi công cụ và chưa hết giới hạn
+G->>G: Kiểm tra số bước, số lời gọi, thời gian
+G->>M: Gửi hội thoại và danh sách công cụ
+M-->>G: Một hoặc nhiều lời gọi công cụ
+G->>G: Từ chối lời gọi sai, trùng hoặc quá số
+G->>S: Chạy song song, mỗi lời gọi có hạn giờ
+S->>D: Kiểm tra quyền của người hỏi
+S-->>G: Kết quả hoặc lỗi của từng lời gọi
+G-->>A: Tiến trình và tài liệu tìm thấy
+G->>G: Ghi kết quả đã cắt gọn vào ngữ cảnh
+end
+opt Đã hết một giới hạn
+G-->>A: Báo lượt đã chạm giới hạn
+G->>G: Yêu cầu kết luận, chỉ còn cho xuất tệp
+end
+G->>M: Gửi hội thoại và mọi kết quả đã có
+M-->>G: Văn bản trả lời, không gọi công cụ
+G-->>A: Phát câu trả lời kèm trích dẫn
+G->>G: Kiểm tra tệp đã xuất và đã xem lại chưa
+A->>D: Lưu câu trả lời
+```
+
+### 15.18 Dừng, tải lại trang và viết tiếp câu trả lời
+
+Chuyển trang trong web không làm gián đoạn câu trả lời. Tải lại trang thì lượt dừng, phần đã viết được giữ và viết tiếp được.
+
+```mermaid
+sequenceDiagram
+autonumber
+actor U as Thành viên
+participant W as Web
+participant A as API
+participant G as Trợ lý (Agent)
+participant D as PostgreSQL
+U->>W: Gửi câu hỏi
+W->>A: POST …:converse kèm mã câu hỏi
+A->>D: Lưu câu hỏi
+A->>G: Chạy lượt hỏi
+G-->>A: Từng phần câu trả lời
+A-->>W: Phát dần qua SSE
+U->>W: Chuyển sang trang khác trong web
+W->>W: Giữ kết nối, tiếp tục nhận câu trả lời
+alt Bấm Dừng
+U->>W: Bấm Dừng trả lời
+W->>A: Ngắt kết nối, giữ phần đã nhận
+else Tải lại trang hoặc đóng thẻ
+U->>W: Tải lại trang
+W->>A: Kết nối cũ bị ngắt
+end
+A->>G: Hủy lượt đang chạy
+A->>D: Lưu phần đã viết, trạng thái INTERRUPTED
+W->>A: GET …/messages
+A-->>W: Phần đã viết, hiện là Đã dừng
+opt Bấm Tiếp tục
+W->>A: POST …:converse với nội dung Tiếp tục
+A->>D: Đọc lịch sử, gồm phần trả lời đã dừng
+A-->>W: Phát câu trả lời mới viết tiếp
+end
+```
+
+### 15.19 Xử lý tệp đính kèm trong sandbox và xuất tệp kết quả
+
+Sandbox là container riêng, không có mạng. Xuất lại tệp cùng tên tạo phiên bản kế tiếp.
+
+```mermaid
+sequenceDiagram
+autonumber
+actor U as Thành viên
+participant A as API
+participant G as Trợ lý (Agent)
+participant X as Sandbox
+participant D as PostgreSQL
+participant F as Kho tệp
+U->>A: Tải tệp vào Tệp của tôi
+A->>F: Lưu tệp gốc, chưa lập chỉ mục
+U->>A: POST …:converse kèm tệp và yêu cầu
+A->>G: Chạy lượt có công cụ xử lý tệp
+G->>D: Tìm hoặc tạo phiên sandbox của hội thoại
+G->>X: Lấy container riêng, không có mạng
+G->>D: Kiểm tra quyền đọc tệp đính kèm
+G->>F: Đọc tệp gốc
+G->>X: Chép tệp vào thư mục chỉ đọc
+loop Đến khi tệp kết quả đạt yêu cầu
+G->>X: Chạy mã xử lý và xem lại kết quả
+X-->>G: Kết quả lệnh và các tệp đã đổi
+end
+G->>X: Lấy tệp kết quả và kiểm tra trước khi xuất
+G->>F: Lưu nội dung tệp kết quả
+G->>D: Ghi phiên bản mới và các nguồn của tệp
+G-->>A: Câu trả lời và tệp đã xuất
+A->>D: Lưu câu trả lời, gắn với tệp
+A-->>U: Câu trả lời kèm thẻ tệp
+U->>A: GET …/artifacts/…/revisions
+A->>F: Đọc phiên bản để dựng bản xem trước
+A-->>U: Các phiên bản và bản xem trước
+```
+
+### 15.20 Chia sẻ cuộc trò chuyện hoặc mục Công việc bằng liên kết
+
+Liên kết chỉ hiện nội dung tại lúc tạo hoặc lần cập nhật gần nhất; phần dựa trên tài liệu bị hạn chế được ẩn.
+
+```mermaid
+sequenceDiagram
+autonumber
+actor U as Thành viên
+participant W as Web
+participant A as API
+participant D as PostgreSQL
+participant F as Kho tệp
+U->>W: Chọn bất kỳ ai hoặc chỉ email được mời
+W->>A: POST …/shares
+A->>D: Kiểm tra người gọi là chủ sở hữu
+A->>D: Chọn lượt đã trả lời hoặc bản hiện tại
+A->>D: Lưu liên kết và nội dung được hiện
+A-->>W: Địa chỉ /s/… khó đoán
+Note over W,A: Người nhận mở liên kết trên trình duyệt của họ
+W->>A: POST /shares:resolve
+A->>D: Kiểm tra trạng thái và người được mở
+alt Được mở
+W->>A: POST /shares:read
+A->>D: Kiểm tra lại liên kết và từng nguồn
+A->>F: Đọc bản đã chụp nếu là mục Công việc
+A-->>W: Nội dung chỉ đọc, ẩn phần bị hạn chế
+else Không được mở
+A-->>W: Lý do, ví dụ cần đăng nhập hoặc đã thu hồi
+end
+U->>W: Bấm Cập nhật nội dung
+W->>A: POST …/shares/…:refresh
+A->>D: Chụp lại nội dung, giữ nguyên địa chỉ
+U->>W: Bấm Ngừng chia sẻ
+W->>A: DELETE …/shares/…
+A->>D: Ghi thời điểm thu hồi, không mở lại được
+```
+
+### 15.21 Tạo đề luyện tập từ tài liệu
+
+Đề được viết nền trong API nên rời trang vẫn chạy tiếp. Mỗi câu được giải lại độc lập trước khi giữ.
+
+```mermaid
+sequenceDiagram
+autonumber
+actor U as Thành viên
+participant W as Web
+participant A as API
+participant G as Trợ lý (Agent)
+participant M as Mô hình AI
+participant D as PostgreSQL
+U->>W: Đính kèm tài liệu, yêu cầu tạo đề
+W->>A: POST …:converse (chế độ Luyện tập)
+A->>G: Chạy lượt hỏi với quyền của người dùng
+G->>A: create_quiz (tài liệu, số câu, độ khó)
+A->>D: Kiểm tra quyền đọc nguồn, tạo đề và tác vụ
+A-->>W: SSE: thẻ đề và mã tác vụ
+W->>A: GET …/operations/{id}:watch
+A->>A: Đọc toàn văn các tài liệu nguồn
+A->>M: Viết câu hỏi từ các đoạn nguồn
+loop Mỗi câu vừa viết xong
+M-->>A: Câu hỏi, đáp án, số đoạn nguồn
+A->>D: Kiểm tra quy tắc, lưu vào bản nháp đề
+W->>A: Đọc lại đề, hiện câu vừa viết
+end
+A->>M: Giải lại từng câu, không cho biết đáp án
+M-->>A: Đáp án giải được, độ khó, câu bị trùng
+opt Chưa đủ số câu đạt
+A->>M: Viết lại câu không đạt (tối đa 2 lần)
+M-->>A: Câu thay thế, được kiểm tra lại
+end
+A->>D: Lưu phiên bản đề, hoàn tất tác vụ
+A-->>W: SSE: tác vụ đã xong, đề sẵn sàng
+```
+
+### 15.22 Làm bài thi thử và chấm điểm
+
+Máy chủ chấm điểm nhưng không lưu bài làm; bài làm, đồng hồ và điểm nằm trên trình duyệt.
+
+```mermaid
+sequenceDiagram
+autonumber
+actor U as Thành viên
+participant W as Web
+participant A as API
+participant D as PostgreSQL
+participant F as Kho tệp
+U->>W: Mở đề
+W->>A: GET …:readQuizPaper
+A->>D: Kiểm tra quyền đọc đề và mọi nguồn
+A->>F: Đọc phiên bản hiện tại của đề
+A-->>W: Câu hỏi, không kèm đáp án
+U->>W: Chọn Thi thử, 10, 15 hoặc 30 phút
+loop Đến khi nộp bài hoặc hết giờ
+U->>W: Chọn đáp án, đánh dấu câu cần xem lại
+W->>W: Lưu bài trên máy, tính giờ còn lại
+end
+W->>A: POST …:gradeQuiz (phiên bản, bài làm)
+A->>D: Kiểm tra quyền, đề chưa đổi phiên bản
+A->>F: Đọc đáp án của phiên bản đó
+A-->>W: Đúng sai, đáp án, giải thích, nguồn
+W-->>U: Điểm thang 10 và kết quả từng phần
+U->>W: Bấm nguồn của một câu sai
+W->>A: Đọc tài liệu nguồn theo trích dẫn
+W-->>U: Mở đúng trang, tô đoạn làm căn cứ
+opt Có câu sai hoặc bỏ trống
+U->>W: Làm lại các câu sai
+W->>A: POST …:gradeQuiz sau mỗi câu trả lời
+end
+```
+
+### 15.23 Tạo báo cáo theo mẫu từ tài liệu
+
+Chỗ thiếu căn cứ được đánh dấu [CẦN BỔ SUNG] thay vì bịa nội dung.
+
+```mermaid
+sequenceDiagram
+autonumber
+actor U as Thành viên
+participant W as Web
+participant A as API
+participant G as Trợ lý (Agent)
+participant M as Mô hình AI
+participant D as PostgreSQL
+U->>W: Chọn mẫu, nhập đề tài, đính kèm tài liệu
+W->>A: POST …:converse (chế độ Báo cáo)
+A->>G: Chạy lượt hỏi với quyền của người dùng
+G->>A: create_report (đề tài, loại, tài liệu)
+A->>D: Kiểm tra quyền nguồn, tạo báo cáo, tác vụ
+A-->>W: SSE: thẻ báo cáo và mã tác vụ
+W->>A: GET …/operations/{id}:watch
+A->>A: Đọc toàn văn các tài liệu nguồn
+A->>M: Lập dàn ý theo mẫu của loại báo cáo
+M-->>A: Các chương, mục và từ khóa
+A->>D: Lưu phiên bản đầu chỉ có dàn ý
+loop Từng chương, sau cùng là mở đầu và kết luận
+A->>M: Viết các mục từ đoạn nguồn đã chọn
+M-->>A: Nội dung, số đoạn nguồn, chỗ còn thiếu
+A->>D: Gắn trích dẫn, lưu phiên bản mới
+W->>A: Đọc phiên bản mới, hiện chương vừa viết
+end
+A->>D: Lưu tài liệu tham khảo, hoàn tất tác vụ
+opt Nếu dừng giữa chừng rồi viết tiếp
+W->>A: POST …/operations/{id}:cancel
+A->>D: Hủy tác vụ, giữ các phiên bản đã lưu
+W->>A: POST …:revise chỉ viết mục còn trống
+end
+```
+
+### 15.24 Nhờ AI sửa tại chỗ trong báo cáo
+
+Bản đề xuất không được lưu cho đến khi người dùng chọn Dùng bản này, và hoàn tác được bằng một bước.
+
+```mermaid
+sequenceDiagram
+autonumber
+actor U as Thành viên
+participant W as Web
+participant A as API
+participant M as Mô hình AI
+participant D as PostgreSQL
+participant F as Kho tệp
+U->>W: Chọn đoạn hoặc mục, nêu cách sửa
+W->>A: POST …:commit nếu còn chữ chưa lưu
+W->>A: POST …:suggestEdit (đoạn chọn, yêu cầu)
+A->>D: Kiểm tra chủ sở hữu, nguồn, hạn mức AI
+A->>F: Đọc phiên bản hiện tại của báo cáo
+A->>A: Tìm đoạn nguồn nếu cần dẫn chứng
+A->>M: Đoạn cần sửa, ngữ cảnh, đoạn nguồn
+loop Từng phần chữ
+M-->>A: Chữ đang viết
+A-->>W: SSE: suggestion.delta
+end
+A-->>W: SSE: bản cuối, tài liệu tham khảo mới
+W-->>U: Hiện phần thêm và phần bỏ ngay tại chỗ
+U->>W: Dùng bản này (hoàn tác được một bước)
+W->>A: POST …:commit kèm etag sau 0,9 giây
+alt Báo cáo chưa bị sửa ở nơi khác
+A->>F: Ghi nội dung mới
+A->>D: Thêm phiên bản của người dùng
+A-->>W: Số phiên bản và etag mới
+else Đã có phiên bản mới hơn
+A-->>W: 409, chữ vừa gõ vẫn được giữ trên trang
+end
+```
+
+### 15.25 Xem trang in và tải báo cáo dạng Word, PDF
+
+Tệp được dựng lại ở mỗi lần yêu cầu, không lưu trên máy chủ.
+
+```mermaid
+sequenceDiagram
+autonumber
+actor U as Thành viên
+participant W as Web
+participant A as API
+participant D as PostgreSQL
+participant F as Kho tệp
+participant S as Dịch vụ chuyển PDF
+U->>W: Chọn tải Word, tải PDF hoặc Trang in
+W->>A: POST …:commit nếu còn chữ chưa lưu
+W->>A: GET …:export (định dạng cần tải)
+A->>D: Kiểm tra quyền, tìm phiên bản cần xuất
+A->>F: Đọc nội dung báo cáo
+A->>D: Kiểm tra quyền đọc từng nguồn
+A->>F: Đọc các hình mà người tải được mở
+A->>S: Chuyển bản đo để biết số trang
+S-->>A: PDF đo số trang cho mục lục
+alt Tải Word
+A->>A: Dựng Word với mục lục, số hình, trích dẫn
+A-->>W: Tệp .docx
+else Tải PDF hoặc xem trang in
+A->>S: Chuyển bản Word đã điền số trang
+S-->>A: Tệp PDF
+A->>A: Đối chiếu lại số trang
+A-->>W: Tệp .pdf
+end
+W-->>U: Lưu tệp về máy hoặc hiện các trang in
+```
+
+### 15.26 Gửi và xử lý yêu cầu dịch vụ trong cộng đồng
+
+Yêu cầu có thể gửi trả để bổ sung thông tin. Cả hai bên nhận thông báo ở mỗi lần đổi trạng thái.
+
+```mermaid
+sequenceDiagram
+autonumber
+actor U as Thành viên
+actor U2 as Nhân viên cộng đồng
+participant W as Web
+participant A as API
+participant D as PostgreSQL
+U->>W: Chọn loại yêu cầu, điền biểu mẫu
+W->>A: Kiểm thử quy tắc, nếu có (validateOnly)
+A-->>W: Đạt, cảnh báo hoặc bị chặn
+U->>W: Gửi yêu cầu
+W->>A: POST …/requests
+A->>A: Kiểm tra quyền, biểu mẫu và quy tắc
+A->>D: Lưu yêu cầu OPEN, hạn xử lý, thông báo
+U2->>W: Mở hàng đợi, nhận xử lý
+W->>A: PATCH …/requests/… (người phụ trách)
+opt Cần thêm thông tin
+U2->>W: Hỏi thêm thông tin
+W->>A: POST …:sendBack
+A->>D: Lưu tin nhắn, NEEDS_INFO, báo người gửi
+U->>W: Trả lời trong yêu cầu
+W->>A: POST …/messages
+A->>D: Lưu tin nhắn, về OPEN, báo nhân viên
+end
+U2->>W: Phê duyệt hoặc từ chối
+W->>A: POST …:approve hoặc …:deny
+A->>D: Khóa dòng, lưu quyết định, báo người gửi
+W->>A: GET …/notifications (mỗi phút)
+W-->>U: Chuông báo kết quả yêu cầu
+```
+
+### 15.27 Tạo không gian làm việc và thêm người
+
+Email quản trị viên đầu tiên phải thuộc một tài khoản đang hoạt động, nếu không thì cả giao dịch bị hủy.
+
+```mermaid
+sequenceDiagram
+autonumber
+actor U as Vận hành nền tảng
+actor U2 as Quản trị viên
+participant W as Web
+participant A as API
+participant D as PostgreSQL
+U->>W: Nhập tên, địa chỉ, mẫu, email quản trị
+W->>A: GET /users (tìm tài khoản theo email)
+A-->>W: Tài khoản tương ứng, nếu có
+U->>W: Bấm tạo không gian làm việc
+W->>A: POST /workspaces
+A->>A: Kiểm tra quyền workspaces.create
+Note over A,D: Các bước ghi sau nằm trong một giao dịch
+A->>D: Tìm tài khoản quản trị đang hoạt động
+A->>D: Tạo không gian CREATING và Operation
+A->>D: Lưu thành viên, vai trò, kho cá nhân
+A->>D: Chuyển ACTIVE, hoàn tất Operation
+A-->>W: Operation đã xong, kèm không gian
+W-->>U: Không gian làm việc đã sẵn sàng
+U2->>W: Nhập email, chọn vai trò và nhóm
+W->>A: GET /users:lookup
+A-->>W: Tài khoản đã có
+loop Mỗi người được thêm
+W->>A: POST …/members
+A->>A: Kiểm tra members.create và quyền gán
+A->>D: Lưu thành viên, vai trò, kho cá nhân
+W->>A: Thêm vào các nhóm đã chọn, nếu có
+end
+W-->>U2: Đã thêm người
+```
+
+### 15.28 Đánh giá chất lượng tìm kiếm và trả lời
+
+Đây là công cụ dòng lệnh của nhóm phát triển, không phải chức năng trên web.
+
+```mermaid
+sequenceDiagram
+autonumber
+participant S as Bộ đánh giá
+participant A as API
+participant G as Trợ lý (Agent)
+participant M as Mô hình AI
+participant D as PostgreSQL
+participant Q as Qdrant
+S->>A: Đăng nhập, tải bộ tài liệu vào kho mới
+S->>A: POST …/ingestionRuns
+A-->>S: Lượt xử lý đã kết thúc (hỏi định kỳ)
+loop Mỗi câu hỏi
+S->>Q: Tìm ứng viên (dense và BM25)
+Q-->>S: Đoạn trích ứng viên
+S->>D: Lấy các kho người đọc được xem
+S->>Q: Tìm bằng chứng cho câu trả lời
+S->>D: Kiểm tra lại quyền từng tài liệu
+S->>S: Tính Hit, Recall, MRR, nDCG
+S->>M: Chấm độ liên quan 0, 1, 2
+M-->>S: Điểm từng đoạn trích
+end
+S->>Q: Dò rò rỉ ở kho khác, không gian giả
+Q-->>S: Kết quả để đếm vi phạm
+opt Khi chọn giai đoạn agent
+S->>G: Một lượt hỏi đáp cho mỗi câu
+G-->>S: Câu trả lời, trích dẫn, số token
+S->>M: Chấm đúng, có căn cứ, biết từ chối
+M-->>S: Kết quả chấm
+end
+S->>S: Ghi báo cáo, báo lỗi nếu có rò rỉ
 ```
 
 ---
@@ -1628,24 +2164,24 @@ Lệnh Makefile: `services`, `reset-all`, `status`, `db-init`, `db-seed`, `db-se
 | 3 | Mục tiêu G1–G7 | §2.3 | Bảng |
 | 4 | Ý tưởng cốt lõi: "Evidence before answers" | §3.1–3.2 | Câu trích |
 | 5 | Phạm vi trong và ngoài | §4 | Hai cột |
-| 6 | Personas và use cases | §5 | Use case flowchart |
+| 6 | Personas và use cases | §5 | Sơ đồ use case UC01 |
 | 7 | Tính năng theo 8 interface | §6, §10.2 | Bảng tag |
 | 8 | Kiến trúc logic | §7.1 | Flowchart |
 | 9 | Tech stack | §8 | Bảng / logo |
 | 10 | Mô hình Item và 4 trạng thái | §9.1–9.2 | Cây + bảng |
 | 11 | Quy tắc hiển thị và 2 lớp lọc | §9.3, §11.5 | Flowchart |
 | 12 | IAM: vai trò, policy | §11.2–11.3 | Bảng |
-| 13 | Sequence: Đăng nhập + API call có quyền | §15.1–15.2 | Sequence |
+| 13 | Sequence: Đăng nhập + API call có quyền | §15.1, §15.3 | Sequence |
 | 14 | Pipeline ingestion: Thêm ≠ Xử lý | §12.1 | Sơ đồ text |
-| 15 | Sequence: Ingestion Run | §15.5 | Sequence |
-| 16 | Sequence: Đồng bộ nguồn | §15.6 | Sequence |
-| 17 | Sequence: Đóng góp và kiểm duyệt | §15.8 | Sequence |
+| 15 | Sequence: Phân tích, xuất bản và lập chỉ mục | §15.7–15.8 | Sequence |
+| 16 | Sequence: Đồng bộ nguồn | §15.13 | Sequence |
+| 17 | Sequence: Gửi và duyệt tài liệu | §15.9 | Sequence |
 | 18 | Hybrid retrieval + rerank fail-open | §13.1 | Flowchart |
-| 19 | Vòng lặp agent + giới hạn an toàn | §13.2, §15.10 | Sequence + bảng |
-| 20 | Sequence: Hỏi và trích dẫn (slide trọng tâm) | §15.9 | Sequence |
+| 19 | Vòng lặp agent + giới hạn an toàn | §13.2, §15.17 | Sequence + bảng |
+| 20 | Sequence: Hỏi và trích dẫn (slide trọng tâm) | §15.16 | Sequence |
 | 21 | Trích dẫn và chống bịa đặt | §13.3–13.4 | `06-cau-tra-loi-co-trich-dan.png` |
-| 22 | Trình xem tài liệu tại trích dẫn | §14, §15.12 | `07-mo-trich-dan-to-sang.png` |
-| 23 | Sandbox và artifacts | §15.11 | Sequence |
+| 22 | Trình xem tài liệu tại trích dẫn | §14, §15.15 | `07-mo-trich-dan-to-sang.png` |
+| 23 | Sandbox và artifacts | §15.19 | Sequence |
 | 24 | ERD lõi | §9.5 | ER diagram |
 | 25 | UX: quy tắc thiết kế và IA | §17 | `25-tai-lieu-theo-linh-vuc.png`, `46-tong-quan.png` |
 | 26 | Đánh giá: khung và bộ dữ liệu | §18 | Bảng |
