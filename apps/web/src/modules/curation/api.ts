@@ -1,7 +1,7 @@
 "use client";
 
 import { api, call, requestId, resourceId, type Schema } from "@/lib/api/client";
-import { listItems, quote, searchItems, type Contribution, type Item, type ItemView } from "@/modules/knowledge/api";
+import { quote, searchItems, type Contribution, type Item, type ItemView } from "@/modules/knowledge/api";
 
 import { contributionsOf } from "./docFilter";
 
@@ -143,7 +143,7 @@ export async function collectionConceptUse(workspace: string, collection: string
 /** Above any taxonomy's size: every concept a collection's documents carry. */
 const CONCEPT_FACET_LIMIT = 1000;
 
-/* ═══════════════ Paged reads (Studio queues and counts: one page of ≤ 50 or `pageSize=1`, never a whole collection) ═══════════════ */
+/* ═══════════════ Paged reads (Studio queues: one page of ≤ 50, never a whole collection) ═══════════════ */
 
 /** One page of contributions (ListContributions). */
 export function listContributionsPage(
@@ -151,16 +151,6 @@ export function listContributionsPage(
   query: { filter: string; orderBy?: string; view?: ItemView; pageSize: number; pageToken?: string },
 ): Promise<Schema<"ListContributionsResponse">> {
   return call(api.GET("/api/v1/workspaces/{workspace}/contributions", { params: { path: { workspace }, query: { ...query, pageToken: query.pageToken || undefined } } }));
-}
-
-/** How many contributions match `filter` (`pageSize=1` → `totalSize`). */
-export async function countContributions(workspace: string, filter: string): Promise<number> {
-  return (await listContributionsPage(workspace, { filter, pageSize: 1 })).totalSize ?? 0;
-}
-
-/** How many items match `filter` (`pageSize=1` → `totalSize`). */
-export async function countItems(workspace: string, filter: string): Promise<number> {
-  return (await listItems(workspace, { filter, pageSize: 1, view: "BASIC" })).totalSize ?? 0;
 }
 
 /**

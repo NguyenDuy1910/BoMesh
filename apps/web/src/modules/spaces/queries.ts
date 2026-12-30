@@ -5,6 +5,7 @@ import { useCallback } from "react";
 
 import { spacesText } from "@/i18n/messages/spaces";
 import { ApiError, resourceId } from "@/lib/api/client";
+import { countResources } from "@/lib/api/counts";
 import { plural } from "@/lib/format";
 import { textOf, useLang } from "@/lib/i18n";
 import { useTokenPages } from "@/lib/paging";
@@ -147,7 +148,7 @@ export function useSpaceQueueWaiting(spaceId: string, enabled = true) {
   const filter = spaceQueueFilter(id, spaceId, `(state = OPEN OR state = APPROVED) AND requester != "${me}"`);
   return useQuery({
     queryKey: [...spacesKeys.queue(id, spaceId), "waiting"],
-    queryFn: async () => (await listRequestPage(id, { filter, pageSize: 1 })).totalSize ?? 0,
+    queryFn: () => countResources(id, "REQUESTS", filter),
     enabled: enabled && hasModule("requests") && !!me,
   });
 }
@@ -236,14 +237,14 @@ export function useUpNext({ space, limit = 6, queue = true }: { space?: string; 
             // The queue line: how many wait (and how many of them are service requests), and the oldest by due date.
             const [oldest, services] = await Promise.all([
               listRequestPage(id, { filter: spaceQueueFilter(id, sid, "state = OPEN"), orderBy: "dueTime, createTime", pageSize: 1 }),
-              listRequestPage(id, { filter: spaceQueueFilter(id, sid, "state = OPEN AND kind = SERVICE"), pageSize: 1 }),
+              countResources(id, "REQUESTS", spaceQueueFilter(id, sid, "state = OPEN AND kind = SERVICE")),
             ]).catch(() => [null, null] as const);
             const first = oldest?.requests?.[0];
             const open = oldest?.totalSize ?? 0;
             if (first && open) {
               out.push({
                 id: `queue-${sid}`,
-                title: t.waiting(plural(open, services?.totalSize ? "request" : "question")),
+                title: t.waiting(plural(open, services ? "request" : "question")),
                 at: first.dueTime ?? first.createTime ?? "",
                 kind: "queue",
                 space: sid,

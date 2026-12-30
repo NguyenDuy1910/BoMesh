@@ -4,21 +4,14 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useWorkspace } from "@/lib/workspace";
 
-import { chatKeys, getAssistant, getConversation, listMessages } from "./api";
+import { chatKeys, getConversation, listMessages } from "./api";
 import { isDefaultMode, modeForKind, modeHref, type AssistantMode, type ModeLink } from "./newChat";
 
-/** The published assistant: welcome message and starters (readable by every member). Publishing writes it into the cache.
- *  A visitor reads its reduced form (welcome message, every-role starters, modes), kept apart from the member's. It starts from
- *  the copy kept with the workspace context (so New chat's heading is final at the first paint) and is read again at once. */
+/** The published assistant: welcome message, starters and modes (a visitor's reduced form), read and kept with the workspace
+ *  context, so New chat's heading is final at the first paint and nothing reads it twice. */
 export function useAssistant() {
-  const { id, visitor, assistant } = useWorkspace();
-  return useQuery({
-    queryKey: visitor ? [...chatKeys.assistant(id), "visitor"] : chatKeys.assistant(id),
-    queryFn: () => getAssistant(id),
-    staleTime: 10 * 60_000,
-    initialData: assistant ?? undefined,
-    initialDataUpdatedAt: 0,
-  });
+  const { assistant } = useWorkspace();
+  return { data: assistant ?? undefined, isPending: assistant === undefined };
 }
 
 const NO_MODES: readonly AssistantMode[] = [];

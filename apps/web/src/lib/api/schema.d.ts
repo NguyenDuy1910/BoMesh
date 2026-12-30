@@ -907,6 +907,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace}/context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the workspace as the caller opens it.
+         * @description The workspace, the caller's membership, the settings, the assistant and the caller's permissions in one read, for a client opening the workspace.
+         */
+        get: operations["GetWorkspaceContext"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspace}/overview": {
         parameters: {
             query?: never;
@@ -1277,6 +1297,26 @@ export interface paths {
          * @description Returns the subset of the given permissions the caller holds.
          */
         post: operations["TestWorkspaceIamPermissions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace}:countResources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Count the resources matching several filters.
+         * @description Read-only. Each query answers the `totalSize` its List method would, without reading a page. A query that method would refuse (permission, module off, invalid filter) carries that `error`; the others still answer.
+         */
+        post: operations["CountWorkspaceResources"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6291,6 +6331,43 @@ export interface components {
              * @description PNG, JPEG or WebP, at most 1 MB (square recommended); its file name becomes `fileName`.
              */
             file: string;
+        };
+        /** @description A workspace as its caller opens it (output-only singleton), each part exactly as its own Get returns it. For a visitor the parts are their reduced forms and `member` is absent. */
+        WorkspaceContext: {
+            /** @description `workspaces/{workspace}/context`. */
+            readonly name: string;
+            workspace: components["schemas"]["Workspace"];
+            member?: components["schemas"]["Member"];
+            settings: components["schemas"]["WorkspaceSettings"];
+            assistant: components["schemas"]["WorkspaceAssistant"];
+            /** @description Every permission the caller holds on the workspace, sorted (a visitor's are those of `roles/workspaceMember`). */
+            readonly permissions: string[];
+            /** @description The `spaces` module is on and the caller can see a space. */
+            readonly hasSpaces: boolean;
+            /** @description The `requests` module is on, and a space the caller can see has a request type or the caller has sent a request. */
+            readonly hasRequests: boolean;
+        };
+        CountWorkspaceResourcesRequest: {
+            queries: components["schemas"]["ResourceCountQuery"][];
+        };
+        ResourceCountQuery: {
+            /**
+             * @description The list counted; `NOTIFICATIONS` are the caller's own.
+             * @enum {string}
+             */
+            collection: "ITEMS" | "CONTRIBUTIONS" | "REQUESTS" | "SOURCES" | "CONNECTIONS" | "NOTIFICATIONS";
+            /** @description The `filter` of that collection's List method; omitted counts everything the caller can list. */
+            filter?: string;
+        };
+        CountWorkspaceResourcesResponse: {
+            /** @description One per query, in the order of `queries`. */
+            counts: components["schemas"]["ResourceCount"][];
+        };
+        /** @description Exactly one of `totalSize` and `error`. */
+        ResourceCount: {
+            /** Format: int32 */
+            totalSize?: number;
+            error?: components["schemas"]["Status"];
         };
         /** @description Workspace assistant configuration (singleton). */
         WorkspaceAssistant: {
@@ -11815,6 +11892,32 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    GetWorkspaceContext: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace ID. */
+                workspace: components["parameters"]["Workspace"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceContext"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["PermissionDenied"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     GetWorkspaceOverview: {
         parameters: {
             query?: {
@@ -12519,6 +12622,36 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["PermissionDenied"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    CountWorkspaceResources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace ID. */
+                workspace: components["parameters"]["Workspace"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CountWorkspaceResourcesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CountWorkspaceResourcesResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["PermissionDenied"];
         };
     };
     ExportWorkspaceUsage: {
