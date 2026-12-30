@@ -76,7 +76,8 @@ export async function renderGoogleSignInButton(
     text: "continue_with",
     shape: "pill",
     logo_alignment: "left",
-    width: Math.min(400, Math.max(240, Math.floor(host.getBoundingClientRect().width))),
+    // The layout width: a dialog scales in as it opens, and its width on screen would draw the button up to 5 % too wide.
+    width: Math.min(400, Math.max(240, host.clientWidth)),
     // The interface language; Google would otherwise follow the browser.
     locale: lang,
   });
