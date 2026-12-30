@@ -1,8 +1,7 @@
 # Document viewer: one preview engine, citations marked on the Original
 
 Status: target design. Methods and fields: `openapi.yaml` (Knowledge),
-`api_design.md` §5. Background and measurements:
-[`docs/universal-file-preview.md`](../../docs/universal-file-preview.md).
+`api_design.md` §5.
 
 ## Problem
 

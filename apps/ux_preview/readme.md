@@ -101,7 +101,7 @@ scripts/data/       mock.js (Northwind + platform), finx.js, campus.js, knowledg
                     group, Finx guild and AWS study group; setup and update samples), templates.js (the
                     artifact templates the New chat tabs show: the skills' report and quiz profiles)
 scripts/i18n/       vi.js (Vietnamese interface strings)
-scripts/features/   one IIFE per product area, e.g. flow (the step rail), home, chat + conversations, knowledge,
+scripts/features/   one IIFE per product area, e.g. flow (the step rail), editor (the document editor), home, chat + conversations, knowledge,
                     reader, preview, library, contribute, curation (Knowledge Studio),
                     governance, masterdata (classification), documents, sources + connections,
                     shares, people, settings, platform

@@ -3915,7 +3915,7 @@ export interface paths {
         put?: never;
         /**
          * Save a person's edit as a revision.
-         * @description Stores `text` as a new USER revision. Only text kinds (DRAFT, STUDY_GUIDE, QUIZ, text FILE); others FAILED_PRECONDITION (400). A revision whose content maps to another file class than the artifact's current revision → INVALID_ARGUMENT (400) reason ITEM_TYPE_MISMATCH. Stale `etag` ABORTED (409).
+         * @description Stores `text` as a new USER revision. Only text kinds (DRAFT, STUDY_GUIDE, QUIZ, text FILE); others FAILED_PRECONDITION (400). A document that `references` of a report's header open (`source` is `/doc/{item}`) becomes one of the artifact's `sourceItems` when the owner can read it, so a reader who cannot has the text withheld; one the owner cannot read is left out and the edit is stored. A revision whose content maps to another file class than the artifact's current revision → INVALID_ARGUMENT (400) reason ITEM_TYPE_MISMATCH. Stale `etag` ABORTED (409).
          */
         post: operations["CommitArtifact"];
         delete?: never;
@@ -4058,6 +4058,31 @@ export interface paths {
          * @description Assistant writes a new revision of a Work artifact (a draft, a study guide or quiz rewritten as text), or regenerates the named evidence-review `cells`. A file of a conversation (kind FILE, whatever its format) is changed by a turn of that conversation (ConverseConversation `editArtifact`), not here: revising a FILE is FAILED_PRECONDITION. Returns an Operation (`metadata` @type `ArtifactOperationMetadata`, `response` @type `Artifact`). While GENERATING it is FAILED_PRECONDITION (400). A revision whose content maps to another file class than the artifact's current revision fails the operation with INVALID_ARGUMENT reason ITEM_TYPE_MISMATCH. A stale `etag` is 409 ABORTED.
          */
         post: operations["ReviseArtifact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace}/artifacts/{artifact}:suggestEdit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Suggest new text for one place of a document.
+         * @description The assistant proposes the text for one passage (or an empty place) of a DRAFT or STUDY_GUIDE and streams it as Server-Sent Events. It writes nothing: no revision, no operation, no GENERATING state, no lock; several may run at once. The person takes the text into the document with their next CommitArtifact. Same transport as WatchOperation: bearer header (use `fetch` plus the SSE parser, not EventSource), frames `id: <sequence>` (1-based, per connection), `event: <name>`, `data: <JSON>`, and a `: ping` comment every 15 s. Events:
+         *     - `suggestion.step` — data: `ArtifactEditStep`, what the assistant does now.
+         *     - `suggestion.delta` — data: `{"text": …}`, the next piece of Markdown as it is written; a mark (`[@key]`, `[#name]`, a gap, a formula) is always whole in one delta.
+         *     - `suggestion.done` — data: `ArtifactEditSuggestion`: the final text, which replaces the deltas, and the references to add with it. The stream closes after it.
+         *     - `suggestion.error` — data: `Status`. The stream closes after it.
+         *     Closing the connection stops the model request. The checks run before the stream starts, so a refusal is the HTTP response: another kind, a document that is not ACTIVE, a report whose header is not valid and `CITE` in a document without a report header are 400 FAILED_PRECONDITION; a document holding content from a source the caller cannot read now is 403; at an AI limit 429 with reason AI_LIMIT_REACHED. See api_design.md "Report", Suggesting an edit.
+         */
+        post: operations["SuggestArtifactEdit"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8355,6 +8380,24 @@ export interface components {
             readonly options?: {
                 [key: string]: string;
             };
+            /** @description DRAFT only, optional; quick requests offered while a document of this type is edited, beside the general ones, in display order. */
+            readonly assists?: components["schemas"]["ArtifactTemplateAssist"][];
+        };
+        /** @description A quick request of a type of document, declared by its profile (`assists` front matter). */
+        ArtifactTemplateAssist: {
+            /** @description What the button says, keyed by language (`vi`, `en`). */
+            readonly label?: {
+                [key: string]: string;
+            };
+            /** @description What the client sends as `instruction` of SuggestArtifactEdit, keyed by language (`vi`, `en`). */
+            readonly instruction?: {
+                [key: string]: string;
+            };
+            /**
+             * @description What it is about — the whole section the person is in, or the passage they point to.
+             * @enum {string}
+             */
+            readonly scope?: "SECTION" | "PASSAGE";
         };
         /** @description Shape of a student-report profile. */
         ArtifactTemplateOutline: {
@@ -8396,6 +8439,51 @@ export interface components {
             cells?: components["schemas"]["EvidenceReviewCellKey"][];
             /** @description Optional current artifact etag; mismatch is 409 ABORTED. */
             etag?: string;
+        };
+        /** @description One place of the document and what to do there. `action` or `instruction` is required; with both, the instruction adds to the action. */
+        SuggestArtifactEditRequest: {
+            /** @description The passage to change, Markdown as stored. Empty: write new text at this place (`action` CONTINUE or an `instruction`; another action without text is 400). */
+            text?: string;
+            /** @description The Markdown right before the passage. Context only, never returned. */
+            before?: string;
+            /** @description The Markdown right after the passage. Context only, never returned. */
+            after?: string;
+            /** @description The passage is part of one paragraph: the answer is a piece of running text without line breaks or blocks. The blanks at the ends of `text` are kept. */
+            inline?: boolean;
+            /**
+             * @description IMPROVE: clearer, the same facts and length. SHORTEN: about half. EXPAND: more depth, from the sources. CITE: only add citations (the wording never changes), or a gap asking for a source. PROOFREAD: only spelling, grammar and punctuation. CONTINUE: what comes next; a non-empty `text` stays in front of it.
+             * @enum {string}
+             */
+            action?: "IMPROVE" | "SHORTEN" | "EXPAND" | "CITE" | "PROOFREAD" | "CONTINUE";
+            /** @description What the person asks, in their own words. */
+            instruction?: string;
+            /** @description The proposal being refined: `instruction` is about it, and the answer still takes the place of `text`. */
+            draft?: string;
+        };
+        /** @description What SuggestArtifactEdit does now. The server sends no label; each step ends when the next event comes. */
+        ArtifactEditStep: {
+            /**
+             * @description READ looks in the document's own sources; SEARCH in the library (the document has no source); WRITE writes the text.
+             * @enum {string}
+             */
+            readonly kind?: "READ" | "SEARCH" | "WRITE";
+            /** @description Documents as `workspaces/{workspace}/items/{item}`: the sources looked in (READ), the documents whose passages the text may use (WRITE). Empty when there are none. */
+            readonly items?: string[];
+        };
+        /** @description The finished proposal of SuggestArtifactEdit. */
+        ArtifactEditSuggestion: {
+            /** @description The text that takes the place of the passage, Markdown as the document stores it. */
+            readonly text?: string;
+            /** @description References `text` cites, from documents found now, that the report header does not have yet: the client adds them to `references` when the person takes the text. A key `text` keeps from `draft` came with that proposal. */
+            readonly references?: components["schemas"]["ArtifactEditReference"][];
+        };
+        ArtifactEditReference: {
+            /** @description The key `[@key]` cites; the same for the same document in every suggestion. */
+            readonly key?: string;
+            /** @description The reference entry; a detail the document does not state about itself is a gap. */
+            readonly text?: string;
+            /** @description The document in the reader, `/doc/{item}`. */
+            readonly source?: string;
         };
         CommitArtifactRequest: {
             text: string;
@@ -18443,6 +18531,40 @@ export interface operations {
             403: components["responses"]["PermissionDenied"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    SuggestArtifactEdit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace ID. */
+                workspace: components["parameters"]["Workspace"];
+                /** @description Artifact ID. */
+                artifact: components["parameters"]["PathArtifact"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SuggestArtifactEditRequest"];
+            };
+        };
+        responses: {
+            /** @description SSE stream of suggestion events. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["PermissionDenied"];
+            404: components["responses"]["NotFound"];
             429: components["responses"]["TooManyRequests"];
         };
     };

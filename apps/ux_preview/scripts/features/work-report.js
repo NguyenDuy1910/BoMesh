@@ -10,9 +10,10 @@
      reasons, acknowledgements, declarations) — is a visible gap, `[CẦN BỔ SUNG: …]` / `[TO ADD: …]`. A reference is the
      document's own name; its author and year are gaps until the student fills them in.
    - Numbers are never stored: chapters, sections, figures, tables and citations are numbered from their order.
-   - The page: contents (a state per part) · the document (cover summary, front parts, sections) · one panel: Check ·
-     Cover · Layout · References · Versions. Print view lays the same text out on A4 pages. Under 1280 px the contents
-     and the panel are drawers opened from a bar at the foot of the page.
+   - The page: contents (a state per part) · the document, typed in place (features/editor.js: this file gives it a
+     report's words, numbers, references, quick requests and writer) · one panel: Check · Cover · Layout · References ·
+     Versions. The columns can be hidden. Print view lays the same text out on A4 pages. Under 1280 px the contents and
+     the panel are drawers opened from a bar at the foot of the page.
    Prefix: rp-. */
 (() => {
   'use strict';
@@ -22,12 +23,14 @@
   /** The report's text once its outline is saved (null while the run is still reading and making the outline). */
   const rep = w => (w?.data?.report?.sections ? w.data.report : null);
   const curWork = () => { const w = S.cur?.r.page === 'workItem' ? W(S.cur.params.id) : null; return isReport(w) && rep(w) ? w : null; };
-  const ru = w => ui('rp:' + w.id, { tab: 'check', view: 'edit', edit: null, rename: null, busy: null, sample: false });
+  const ru = w => ui('rp:' + w.id, { tab: 'check', view: 'edit', cols: true, sample: false });
   const mine = w => w.owner === me().id;
   /** Editing waits while a run writes (the server refuses writes then); print view only shows. */
   const canEdit = w => mine(w) && w.status !== 'generating' && ru(w).view !== 'print';
   /** Three columns need room: under 1280 px the contents and the panel are drawers. */
   const wide = () => ($('#frame')?.clientWidth || innerWidth) >= 1280;
+  /** The columns are beside the document: there is room and the person hasn't hidden them. */
+  const cols = w => wide() && ru(w).cols;
   const smooth = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
 
   /* ═══════════════ Types, front parts and the document's own words ═══════════════ */
@@ -64,7 +67,7 @@
       cover: { course: 'Môn học', supervisor: 'Giảng viên hướng dẫn', class_code: 'Lớp học phần', students: 'Sinh viên thực hiện' },
       need: { school: 'tên trường', faculty: 'tên khoa', kind_label: 'loại báo cáo', course: 'tên môn học', title: 'tên đề tài', supervisor: 'họ tên giảng viên', class_code: 'mã lớp học phần', place_date: 'nơi, tháng năm', name: 'họ tên sinh viên', student_id: 'mã số sinh viên', author: 'tác giả', year: 'năm, nơi công bố' },
       assign: ['Họ và tên', 'MSSV', 'Công việc', 'Mức độ hoàn thành'],
-      intro: 'Mở đầu', end: 'Kết luận', theory: 'Cơ sở lý thuyết', concepts: 'Các khái niệm chính', overview: 'Tổng quan', related: 'Các nghiên cứu liên quan', analysis: 'Phân tích và thiết kế', require: 'Yêu cầu', design: 'Thiết kế', build: 'Cài đặt và đánh giá', setup: 'Cài đặt', results: 'Kết quả thử nghiệm', experiment: 'Thực nghiệm', org: 'Giới thiệu đơn vị thực tập', about: 'Lĩnh vực hoạt động', work: 'Nội dung thực tập', tasks: 'Công việc được giao', applied: 'Kiến thức đã áp dụng', learned: 'Kết quả và bài học kinh nghiệm', lessons: 'Bài học kinh nghiệm', newCh: 'Chương mới', newSec: 'Mục mới',
+      intro: 'Mở đầu', end: 'Kết luận', theory: 'Cơ sở lý thuyết', concepts: 'Các khái niệm chính', overview: 'Tổng quan', related: 'Các nghiên cứu liên quan', analysis: 'Phân tích và thiết kế', require: 'Yêu cầu', design: 'Thiết kế', build: 'Cài đặt và đánh giá', setup: 'Cài đặt', results: 'Kết quả thử nghiệm', experiment: 'Thực nghiệm', org: 'Giới thiệu đơn vị thực tập', about: 'Lĩnh vực hoạt động', work: 'Nội dung thực tập', tasks: 'Công việc được giao', applied: 'Kiến thức đã áp dụng', learned: 'Kết quả và bài học kinh nghiệm', lessons: 'Bài học kinh nghiệm',
     },
     en: {
       chapter: 'Chapter', figure: 'Figure', table: 'Table', refs: 'References', gap: 'TO ADD', topic: 'Topic', ai: 'Statement on AI use', appendix: 'Appendix', frame: 'Introduction and conclusion',
@@ -73,7 +76,7 @@
       cover: { course: 'Course', supervisor: 'Supervisor', class_code: 'Class', students: 'Students' },
       need: { school: 'school', faculty: 'faculty', kind_label: 'kind of report', course: 'course name', title: 'title', supervisor: 'supervisor’s name', class_code: 'class code', place_date: 'place and date', name: 'student’s name', student_id: 'student ID', author: 'author', year: 'year and publisher' },
       assign: ['Name', 'Student ID', 'Tasks', 'Share'],
-      intro: 'Introduction', end: 'Conclusion', theory: 'Background', concepts: 'Key concepts', overview: 'Overview', related: 'Related work', analysis: 'Analysis and design', require: 'Requirements', design: 'Design', build: 'Implementation and evaluation', setup: 'Implementation', results: 'Test results', experiment: 'Experiments', org: 'The host organisation', about: 'What it does', work: 'The internship', tasks: 'Tasks assigned', applied: 'Knowledge applied', learned: 'Results and lessons learned', lessons: 'Lessons learned', newCh: 'New chapter', newSec: 'New section',
+      intro: 'Introduction', end: 'Conclusion', theory: 'Background', concepts: 'Key concepts', overview: 'Overview', related: 'Related work', analysis: 'Analysis and design', require: 'Requirements', design: 'Design', build: 'Implementation and evaluation', setup: 'Implementation', results: 'Test results', experiment: 'Experiments', org: 'The host organisation', about: 'What it does', work: 'The internship', tasks: 'Tasks assigned', applied: 'Knowledge applied', learned: 'Results and lessons learned', lessons: 'Lessons learned',
     },
   };
   const GAP = /\[(?:CẦN BỔ SUNG|TO ADD):[^\]]*\]/;
@@ -110,7 +113,7 @@
         cite(textOf(b));
       });
     });
-    return { sec, cap, names, cites };
+    return { sec, cap, names, cites, refs: new Set(r.refs.map(x => x.key)) };
   }
   /** A heading as the document prints it: "Chương 1. …", "1.2. …", or the bare title when unnumbered. */
   const headText = (r, num, s) => { const n = num.sec.get(s.id); return !n ? s.title : s.level === 1 ? `${L[r.lang].chapter} ${n}. ${s.title}` : `${n}. ${s.title}`; };
@@ -134,38 +137,41 @@
   /** One part's state for the contents: written · being written · not written yet · has gaps ('' for a heading that only
       holds deeper headings). */
   function stateOf(w, r, i) {
-    const s = r.sections[i], busy = ru(w).busy;
-    if (w.gen?.cur === s.id || (busy?.kind === 'write' && busy.sid === s.id)) return 'writing';
+    const s = r.sections[i];
+    if (w.gen?.cur === s.id) return 'writing';
     if (isEmpty(r, i)) return 'empty';
     if (!s.blocks.length) return '';
     return s.blocks.some(b => hasGap(textOf(b)) || (b.kind === 'figure' && !b.file)) ? 'gap' : 'done';
   }
   const frontState = (w, r, k) => (w.gen?.cur === '@' + k ? 'writing' : !FRONT_TEXT.includes(k) ? '' : !r.text[k].trim() || hasGap(r.text[k]) ? 'gap' : 'done');
-  /** Everything that still needs the student, each with where it is (`go`). */
+  /** Everything that still needs the student: one line each (`line`: [the interface's words, the document's own] in reading
+      order), the part it is in (`at`: its key and name) and where it is (`go`). */
   function checks(w) {
-    const r = rep(w), t = L[r.lang], num = numbering(r), out = [];
+    const r = rep(w), t = L[r.lang], num = numbering(r), out = [], ui_ = s => ({ s }), own = s => ({ s, own: true });
+    const add = (code, icon, at, line, go) => out.push({ code, icon, at, line, go });
     const need = coverGaps(r);
-    if (need.length) out.push({ code: 'cover_gap', icon: 'user', title: 'The cover is missing details', detail: need.join(', '), own: true, action: 'Fill in the cover', go: { tab: 'cover' } });
-    FRONT_TEXT.filter(k => r.front.includes(k) && frontState(w, r, k) === 'gap').forEach(k => out.push({ code: 'front_gap', icon: 'pencil', title: `“${t.front[k]}” needs your words`, name: t.front[k], detail: k === 'summary' ? 'Say what the report found. The assistant never states your results.' : 'Only you can write this part.', action: 'Go there', go: { front: k } }));
+    if (need.length) add('cover_gap', 'user', { key: 'cover', name: 'Cover' }, [ui_('Missing:'), own(need.join(', '))], { tab: 'cover' });
+    FRONT_TEXT.filter(k => r.front.includes(k) && frontState(w, r, k) === 'gap').forEach(k => add('front_gap', 'pencil', { key: 'f:' + k, name: t.front[k], own: true }, [ui_(k === 'summary' ? 'Say what the report found' : 'Only you can write this part')], { front: k }));
     const mentioned = new Set([...r.sections.flatMap(s => s.blocks.map(textOf)).join(' ').matchAll(/\[#([^\]\s]+)\]/g)].map(m => m[1]));
     const seen = new Set();
     r.sections.forEach((s, i) => {
-      const name = headText(r, num, s), go = { s: s.id };
-      if (isEmpty(r, i)) { out.push({ code: 'section_empty', icon: 'circle-dashed', title: `“${name}” is not written yet`, name, detail: 'Write it yourself, or have the assistant write it.', action: 'Go there', go }); return; }
+      const at = { key: s.id, name: titled(r, headText(r, num, s)), own: true };
+      if (isEmpty(r, i)) { add('section_empty', 'circle-dashed', at, [ui_('Not written yet')], { s: s.id }); return; }
       s.blocks.forEach(b => {
-        const text = textOf(b), at = { s: s.id, b: b.id }, label = num.cap.get(b.id);
-        const gap = text.match(GAP);
-        if (gap) out.push({ code: 'section_gap', icon: 'pencil', title: `“${name}” needs your input`, name, detail: gap[0].replace(/^\[[^:]*:\s*|\]$/g, ''), own: true, action: 'Go there', go: at });
-        if (b.kind === 'figure' && !b.file) out.push({ code: 'figure_missing_file', icon: 'image', title: `${label} has no picture yet`, name: label, detail: 'Choose the picture, or delete the figure.', action: 'Go there', go: at });
-        if (label && !(b.name && mentioned.has(b.name))) out.push({ code: 'caption_unmentioned', icon: b.kind === 'table' ? 'table' : 'image', title: `${label} is not mentioned in the text`, name: label, detail: 'Introduce each figure and table with a sentence before it.', action: 'Go there', go: at });
-        if (b.name) { if (seen.has(b.name)) out.push({ code: 'name_duplicate', icon: 'copy', title: `${label} shares its name with another figure or table`, name: label, detail: 'Give it a name of its own so references point to the right one.', action: 'Go there', go: at }); seen.add(b.name); }
-        [...text.matchAll(/\[@([A-Za-z0-9_-]{1,40})\]/g)].filter(m => !r.refs.some(x => x.key === m[1])).forEach(() => out.push({ code: 'citation_unknown', icon: 'quote', title: `A citation in “${name}” has no reference`, name, detail: 'The reference it pointed to was deleted. Remove the citation or add the reference again.', action: 'Go there', go: at }));
-        [...text.matchAll(/\[#([^\]\s]+)\]/g)].filter(m => !num.names.has(m[1])).forEach(() => out.push({ code: 'crossref_unknown', icon: 'link', title: `“${name}” refers to a figure or table that is gone`, name, detail: 'Point it to another one, or remove the mention.', action: 'Go there', go: at }));
+        const text = textOf(b), go = { b: b.id }, label = num.cap.get(b.id);
+        [...text.matchAll(new RegExp(GAP, 'g'))].forEach(m => add('section_gap', 'pencil', at, [own(m[0].replace(/^\[[^:]*:\s*|\]$/g, ''))], { ...go, gap: true }));
+        if (b.kind === 'figure' && !b.file) add('figure_missing_file', 'image', at, [own(label), ui_('has no picture yet')], go);
+        if (label && !(b.name && mentioned.has(b.name))) add('caption_unmentioned', b.kind === 'table' ? 'table' : 'image', at, [own(label), ui_('is not mentioned in the text')], go);
+        if (b.name) { if (seen.has(b.name)) add('name_duplicate', 'copy', at, [own(label), ui_('shares its name with another figure or table')], go); seen.add(b.name); }
+        [...text.matchAll(/\[@([A-Za-z0-9_-]{1,40})\]/g)].filter(m => !num.refs.has(m[1])).forEach(() => add('citation_unknown', 'quote', at, [ui_('A citation has no reference')], go));
+        [...text.matchAll(/\[#([^\]\s]+)\]/g)].filter(m => !num.names.has(m[1])).forEach(() => add('crossref_unknown', 'link', at, [ui_('Points to a figure or table that is gone')], go));
       });
     });
-    refOrder(r, num).filter(x => !x.ref.text.trim() || hasGap(x.ref.text)).forEach(x => out.push({ code: 'reference_incomplete', icon: 'quote', title: x.n ? `Reference [${x.n}] is incomplete` : 'A reference is incomplete', n: x.n, detail: 'Add what is missing: the author, the year.', action: 'Edit the reference', go: { tab: 'refs', ref: x.ref.key } }));
+    refOrder(r, num).filter(x => !x.ref.text.trim() || hasGap(x.ref.text)).forEach(x => add('reference_incomplete', 'quote', { key: 'refs', name: t.refs, own: true }, [...(x.n ? [own(`[${x.n}]`)] : []), ui_('is missing details, such as the author or the year')], { tab: 'refs', ref: x.ref.key }));
     return out;
   }
+  /** A heading without a name yet still has a row and a place. */
+  const titled = (r, name) => name.trim() || (r.lang === 'vi' ? 'Chưa đặt tên' : 'Untitled');
 
   /* ═══════════════ What the run decides (simulated; the server's model decides these) ═══════════════ */
   const vnText = s => /[ăâđêôơưàáạảãằắặẳẵầấậẩẫèéẹẻẽềếệểễìíịỉĩòóọỏõồốộổỗờớợởỡùúụủũừứựửữỳýỵỷỹ]/i.test(s || '');
@@ -249,31 +255,10 @@ HAVING COUNT(d.MaSV) < l.SiSo;
 
 # Kết luận {-}
 `;
-  /** Blocks from the report's own text format: paragraphs, one-level lists, fenced code, a caption line + table, a figure. */
-  function parseBlocks(lines) {
-    const out = [], block = (kind, o) => out.push({ id: uid('b'), kind, ...o });
-    const cap = s => { const m = s.match(/^(.*?)\s*\{#([^}\s]+)\}\s*$/); return m ? { caption: m[1].trim(), name: m[2] } : { caption: s.trim(), name: '' }; };
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i]; if (!line.trim()) continue;
-      if (/^```/.test(line)) { const code = []; for (i++; i < lines.length && !/^```/.test(lines[i]); i++) code.push(lines[i]); block('code', { text: code.join('\n') }); continue; }
-      const fig = line.match(/^!\[(.*)\]\(([^)]*)\)\s*$/);
-      if (fig) { block('figure', { ...cap(fig[1]), file: fig[2] ? fig[2].split('/').pop() : '' }); continue; }
-      const capLine = line.match(/^(?:Bảng|Table):\s*(.+)$/i), rowAt = capLine ? i + 1 : i;
-      if (/^\s*\|/.test(lines[rowAt] || '')) {
-        const rows = []; for (i = rowAt; i < lines.length && /^\s*\|/.test(lines[i]); i++) if (!/^\s*\|[\s:|-]+\|\s*$/.test(lines[i])) rows.push(lines[i].trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim()));
-        i--; block('table', { ...(capLine ? cap(capLine[1]) : { caption: '', name: '' }), rows }); continue;
-      }
-      const item = /^\s*(?:[-*]|\d+\.)\s+/;
-      if (item.test(line)) { const items = []; const ordered = /^\s*\d+\./.test(line); for (; i < lines.length && item.test(lines[i]); i++) items.push(lines[i].replace(item, '').trim()); i--; block('list', { text: items.join('\n'), ordered }); continue; }
-      const para = []; for (; i < lines.length && lines[i].trim() && !/^(```|\s*\||!\[|\s*(?:[-*]|\d+\.)\s+)/.test(lines[i]); i++) para.push(lines[i].trim());
-      i--; block('p', { text: para.join(' ') });
-    }
-    return out;
-  }
   /** Headings as the file has them (`#`…, "Chương 2. …", "2.1. …"); text before the first heading opens the report. */
   function parseDraft(text, lang) {
     const t = L[lang], sections = []; let cur = null, buf = [];
-    const flush = () => { if (!buf.some(l => l.trim())) { buf = []; return; } if (!cur) sections.push(cur = sec(1, t.intro, false)); cur.blocks.push(...parseBlocks(buf)); buf = []; };
+    const flush = () => { if (!buf.some(l => l.trim())) { buf = []; return; } if (!cur) sections.push(cur = sec(1, t.intro, false)); cur.blocks.push(...X.editor.parse(buf)); buf = []; };
     const plain = title => /^(lời mở đầu|mở đầu|kết luận|introduction|conclusion)\b/i.test(title);
     text.replace(/\r/g, '').split('\n').forEach(line => {
       const h = line.match(/^(#{1,6})\s+(.*?)\s*$/), ch = line.match(/^(?:Chương|Chapter)\s+\d+[.:]?\s+(.+)$/i), n = line.match(/^(\d+(?:\.\d+){1,2})\.?\s+(\S.*)$/);
@@ -326,8 +311,10 @@ HAVING COUNT(d.MaSV) < l.SiSo;
       text in another language than the report, apart from the document's own name, is never taken.) */
   function passage(r, id, q, any) {
     const d = docById(id); if (!d || !X.work.readable(id)) return null;
-    const chunks = X.docModel(d)?.chunks || [], tag = ch => `${id}#${chunks.indexOf(ch)}`, toks = tokens(q);
-    const ranked = chunks.filter(ch => !r.used.includes(tag(ch)) && vnText(ch.text.replace(docTitle(d), '')) === (r.lang === 'vi'))
+    const chunks = X.docModel(d)?.chunks || [], tag = ch => `${id}#${chunks.indexOf(ch)}`, toks = tokens(q), flat = t => fold(t).replace(/\W+/g, ' ');
+    // Never a passage the report already has, nor an exam's own question.
+    const there = flat(r.sections.flatMap(s => s.blocks.map(textOf)).join(' ')), asks = /^(Viết|Cho|Tìm|Hãy|Write|Find|Given)\s/;
+    const ranked = chunks.filter(ch => !r.used.includes(tag(ch)) && !asks.test(ch.text.trim()) && !there.includes(flat(ch.text).slice(0, 60)) && vnText(ch.text.replace(docTitle(d), '')) === (r.lang === 'vi'))
       .map(ch => { const low = fold(ch.text); return [ch, toks.filter(t => low.includes(t)).length]; }).sort((a, b) => b[1] - a[1]);
     const ch = ranked[0] && (ranked[0][1] >= 2 || any) ? ranked[0][0] : null;
     if (!ch) return null;
@@ -361,7 +348,7 @@ HAVING COUNT(d.MaSV) < l.SiSo;
     if (parts.length) return parts.map(para);
     return [para(gapOf(r, r.evidence.length
       ? (vi ? `nội dung cho mục “${s.title}” — các tài liệu đang dùng chưa nói đến` : `content for “${s.title}” — the documents in use don’t cover it`)
-      : (vi ? `nội dung cho mục “${s.title}” — chưa có tài liệu nào để viết; thêm tài liệu rồi bấm Viết lại` : `content for “${s.title}” — there is no document to write it from; add one, then choose Write again`)))];
+      : (vi ? `nội dung cho mục “${s.title}” — chưa có tài liệu nào để viết; thêm tài liệu rồi nhờ viết lại` : `content for “${s.title}” — there is no document to write it from; add one, then ask again`)))];
   }
   /** The summary: what the report holds, from its own outline; what it found is the student's to say. */
   function writeSummary(w, r) {
@@ -392,7 +379,7 @@ HAVING COUNT(d.MaSV) < l.SiSo;
     const mark = html => { const el = $('#rp-saved'); if (el) el.innerHTML = html; };
     mark(`${spinner('sm')}<span>Saving…</span>`);
     clearTimeout(typing);
-    typing = setTimeout(() => { keep(w, note); persist(); mark(`${ic('check', 'i-sm')}<span>Saved</span>`); }, 700);
+    typing = setTimeout(() => { keep(w, note); persist(); mark(savedMark); }, 700);
   }
 
   /* ═══════════════ The run ═══════════════
@@ -476,22 +463,14 @@ HAVING COUNT(d.MaSV) < l.SiSo;
   /** Continue writing: only the sections still empty (the server's `Write: empty`). */
   A['rp-continue'] = el => {
     const w = W(el.dataset.id), r = rep(w); if (!r || !mine(w) || w.status === 'generating') return;
-    closeEdit(w);
     delete r.halt;
     Object.assign(w, { status: 'generating', gen: { pct: 0, started: Date.now(), steps: [], fail: S.pageState === 'error' }, updated: Date.now() });
     persist(); refresh(); run(w);
   };
 
   /* ═══════════════ Inline text ═══════════════ */
-  /** A block's text as HTML: gaps marked by their words and a tint, citations as their number, references to a figure or
-      a table as its label, bold / italic / code. A citation or a reference that points nowhere stays visible as typed. */
-  function inline(w, r, num, text, plain) {
-    return esc(text)
-      .replace(/\[(?:CẦN BỔ SUNG|TO ADD):[^\]]*\]/g, m => `<mark class="rp-gap">${m}</mark>`)
-      .replace(/\[@([A-Za-z0-9_-]{1,40})\]/g, (m, key) => { const n = num.cites.indexOf(key) + 1; return !r.refs.some(x => x.key === key) ? `<mark class="rp-gap">${m}</mark>` : plain ? `[${n}]` : `<button type="button" class="cite" data-act="rp-cite" data-id="${w.id}" data-key="${key}" aria-label="${esc(`Reference ${n}`)}">${n}</button>`; })
-      .replace(/\[#([^\]\s]+)\]/g, (m, name) => (num.names.has(name) ? esc(num.names.get(name)) : `<mark class="rp-gap">${m}</mark>`))
-      .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<i>$2</i>').replace(/`([^`]+)`/g, '<code>$1</code>');
-  }
+  /** A block's text as print and files have it: gaps marked by their words, citations and mentions as their numbers. */
+  const inline = (num, text) => X.editor.inline(text, { num, plain: true });
   /** A cover or reference value: a gap stays marked, an empty one says what is needed. */
   const filled = (r, value, need) => (String(value || '').trim() ? esc(value).replace(/\[(?:CẦN BỔ SUNG|TO ADD):[^\]]*\]/g, m => `<mark class="rp-gap">${m}</mark>`) : `<mark class="rp-gap">${esc(gapOf(r, need))}</mark>`);
 
@@ -508,9 +487,9 @@ HAVING COUNT(d.MaSV) < l.SiSo;
     return `<nav class="rp-toc" aria-label="${CONTENTS()}"><ul class="rp-toc__list">
       <li class="rp-toc__item"><button type="button" class="rp-toc__btn" data-act="rp-goto" data-id="${w.id}" data-to="cover"><span class="rp-toc__name">Cover</span>${stateMark(coverGaps(r).length ? 'gap' : '')}</button></li>
       ${r.front.map(k => row('f:' + k, t.front[k], frontState(w, r, k), 'rp-toc__item--front')).join('')}
-      ${r.sections.map((s, i) => row('s:' + s.id, s.title, stateOf(w, r, i), `rp-toc__item--l${s.level}`, headNum(r, num, s))).join('')}
+      ${r.sections.map((s, i) => row('s:' + s.id, titled(r, s.title), stateOf(w, r, i), `rp-toc__item--l${s.level}`, headNum(r, num, s))).join('')}
       ${row('refs', t.refs, refsBad ? 'gap' : '', 'rp-toc__item--l1')}
-    </ul></nav>`;
+    </ul><p class="rp-toc__count">${plural(wordsOf(r), 'word')}</p></nav>`;
   }
   /** The cover in short: what it will say, with what is still needed marked. The form is the Cover panel. */
   function coverSummary(w, r) {
@@ -535,177 +514,170 @@ HAVING COUNT(d.MaSV) < l.SiSo;
     return { contents: 'Made from the headings, with page numbers.', figures: figs ? `${plural(figs, 'figure')}, listed with page numbers.` : 'No figure yet. The list fills in as you add figures.', tables: tabs ? `${plural(tabs, 'table')}, listed with page numbers.` : 'No table yet. The list fills in as you add tables.',
       assignments: 'A table of who did what, from the students on the cover.', supervisor_comments: 'A page left blank for your lecturer.' }[k];
   }
-  /** Front parts: the pages before the first chapter. Those with the student's words are edited here; the rest are made
+  /** Front parts: the pages before the first chapter. Those with the student's words are typed in place; the rest are made
       from the report. Which ones are in is the type's default, changed from the menu. */
-  function frontHtml(w, r, num) {
-    const t = L[r.lang], can = canEdit(w), u = ru(w);
-    const part = k => {
-      const head = `<h3 class="rp-front__name" translate="no">${esc(t.front[k])}</h3>`;
-      let body;
-      if (FRONT_TEXT.includes(k) || k === 'abbreviations') {
-        const value = k === 'abbreviations' ? r.abbr : r.text[k], editing = u.edit?.front === k;
-        if (w.gen?.cur === '@' + k) body = writingHtml();
-        else if (editing) body = `<div class="rp-block is-editing">${textarea({ id: 'rp-edit-in', bind: `rp:${w.id}.edit.text`, value: u.edit.text, rows: 3, cls: 'rp-edit', attrs: `data-input="rp-type" data-esc="rp-edit-done" data-id="${w.id}" aria-label="${esc(t.front[k])}"` })}
-            <div class="rp-edit__row">${k === 'abbreviations' ? '<span class="rp-edit__hint">One per line, for example: CSDL: Cơ sở dữ liệu</span>' : ''}<span class="grow"></span>${btn('Done', { v: 'primary', size: 'sm', act: 'rp-edit-done', data: { id: w.id } })}</div></div>`;
-        else {
-          const shown = k === 'abbreviations' ? (value.trim() ? `<dl class="rp-abbr" translate="no">${abbrOf(r).map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl>` : '<p class="rp-front__note">None yet. Add the short forms the report uses.</p>')
-            : `<p class="rp-p" translate="no">${value.trim() ? inline(w, r, num, value) : `<mark class="rp-gap">${esc(gapOf(r, t.front[k].toLowerCase()))}</mark>`}</p>`;
-          body = `<div class="rp-block" ${can ? `data-act="rp-edit" data-id="${w.id}" data-front="${k}"` : ''}>${shown}${can ? editBtn(w, { front: k }, `Edit ${t.front[k]}`) : ''}</div>`;
-        }
-      } else body = `<p class="rp-front__note">${esc(frontNote(r, k, num))}</p>`;
-      return `<li class="rp-front__part" id="rp-f-${k}">${head}${body}</li>`;
-    };
+  function frontHtml(w, r, num, ed) {
+    const t = L[r.lang];
+    const part = k => `<li class="rp-front__part" id="rp-f-${k}"><h3 class="rp-front__name" translate="no">${esc(t.front[k])}</h3>${typedFront(k) ? (w.gen?.cur === '@' + k ? writingHtml() : X.editor.host(ed, 'f:' + k, t.front[k])) : `<p class="rp-front__note">${esc(frontNote(r, k, num))}</p>`}</li>`;
     return `<section class="rp-front" aria-labelledby="rp-front-h">
-      <div class="rp-front__head"><h2 class="rp-front__title" id="rp-front-h">Front parts</h2><span class="rp-front__meta">Before the first chapter, pages i, ii, iii</span><span class="grow"></span>${can ? btn('Change', { v: 'ghost', size: 'sm', icon: 'sliders', menu: 'rp-front', data: { id: w.id } }) : ''}</div>
+      <div class="rp-front__head"><h2 class="rp-front__title" id="rp-front-h">Front parts</h2><span class="rp-front__meta">Before the first chapter, pages i, ii, iii</span><span class="grow"></span>${canEdit(w) ? btn('Change', { v: 'ghost', size: 'sm', icon: 'sliders', menu: 'rp-front', data: { id: w.id } }) : ''}</div>
       ${r.front.length ? `<ul class="rp-front__list">${r.front.map(part).join('')}</ul>` : '<p class="rp-front__note">No front part. The report starts with its first chapter.</p>'}
     </section>`;
   }
+  /** Front parts typed on the page: the student's own words, and the abbreviations (one per line). */
+  const typedFront = k => FRONT_TEXT.includes(k) || k === 'abbreviations';
   const abbrOf = r => r.abbr.split('\n').map(l => l.split(/:\s*(.*)/)).filter(x => x[0].trim()).map(x => [x[0].trim(), (x[1] || '').trim()]);
   const writingHtml = () => `<div class="rp-writing" aria-hidden="true"><span class="skeleton skeleton--line" style="width:96%"></span><span class="skeleton skeleton--line" style="width:88%"></span><span class="skeleton skeleton--line" style="width:62%"></span></div>`;
-  /** The keyboard's way into a block (a pointer clicks the text itself). */
-  const editBtn = (w, data, label) => `<button type="button" class="rp-block__edit" data-act="rp-edit" ${dataAttrs({ id: w.id, ...data })} aria-label="${esc(label)}" data-tip="Edit">${ic('pencil', 'i-sm')}</button>`;
-  const KIND = { p: 'paragraph', list: 'list', table: 'table', figure: 'figure', code: 'code' };
-  const tableHtml = (w, r, num, b, plain) => `<table class="rp-table" translate="no"><thead><tr>${(b.rows[0] || []).map(c => `<th>${inline(w, r, num, c, plain)}</th>`).join('')}</tr></thead><tbody>${b.rows.slice(1).map(row => `<tr>${row.map(c => `<td>${inline(w, r, num, c, plain)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  const paras = text => String(text || '').split('\n').filter(l => l.trim());
+  const tableHtml = (num, b) => `<table class="rp-table" translate="no"><thead><tr>${(b.rows[0] || []).map(c => `<th>${inline(num, c)}</th>`).join('')}</tr></thead><tbody>${b.rows.slice(1).map(row => `<tr>${row.map(c => `<td>${inline(num, c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
   /** A caption with its computed label ("Bảng 1.1. …"); one without words yet is a gap. */
-  const captionHtml = (w, r, num, b, plain) => `<span class="rp-cap__label">${esc(num.cap.get(b.id))}.</span> ${b.caption.trim() ? inline(w, r, num, b.caption, plain) : `<mark class="rp-gap">${esc(gapOf(r, r.lang === 'vi' ? 'tên chú thích' : 'caption'))}</mark>`}`;
-  /** One block as the document shows it. `plain`: print view and the downloaded file (no controls). */
-  function blockBody(w, r, num, b, plain) {
-    if (b.kind === 'p') return `<p class="rp-p" translate="no">${inline(w, r, num, b.text, plain)}</p>`;
-    if (b.kind === 'list') { const tag = b.ordered ? 'ol' : 'ul'; return `<${tag} class="rp-list" translate="no">${b.text.split('\n').filter(l => l.trim()).map(l => `<li>${inline(w, r, num, l, plain)}</li>`).join('')}</${tag}>`; }
+  const captionHtml = (r, num, b) => `<span class="rp-cap__label">${esc(num.cap.get(b.id))}.</span> ${b.caption.trim() ? inline(num, b.caption) : `<mark class="rp-gap">${esc(gapOf(r, r.lang === 'vi' ? 'tên chú thích' : 'caption'))}</mark>`}`;
+  /** One block as print view and the downloaded file have it. */
+  function blockBody(r, num, b) {
+    if (b.kind === 'p') return `<p class="rp-p" translate="no">${inline(num, b.text)}</p>`;
+    if (b.kind === 'list') { const tag = b.ordered ? 'ol' : 'ul'; return `<${tag} class="rp-list" translate="no">${b.text.split('\n').filter(l => l.trim()).map(l => { const lv = l.match(/^ */)[0].length >> 1; return `<li${lv ? ` style="margin-left:${lv * 1.6}em"` : ''}>${inline(num, l.trim())}</li>`; }).join('')}</${tag}>`; }
     if (b.kind === 'code') return `<pre class="rp-code" translate="no">${esc(b.text)}</pre>`;
-    if (b.kind === 'table') return `<figure class="rp-fig"><figcaption class="rp-cap" translate="no">${captionHtml(w, r, num, b, plain)}</figcaption>${tableHtml(w, r, num, b, plain)}</figure>`;
-    const pic = b.file ? `<span class="rp-pic">${pictures.get(b.id) ? `<img src="${pictures.get(b.id)}" alt="">` : `${ic('image', 'i-lg')}<span translate="no">${esc(b.file)}</span>`}</span>` : `<span class="rp-pic rp-pic--none">${ic('image', 'i-lg')}<span>No picture yet</span></span>`;
-    return `<figure class="rp-fig">${pic}<figcaption class="rp-cap" translate="no">${captionHtml(w, r, num, b, plain)}</figcaption></figure>`;
+    if (b.kind === 'table') return `<figure class="rp-fig"><figcaption class="rp-cap" translate="no">${captionHtml(r, num, b)}</figcaption>${tableHtml(num, b)}</figure>`;
+    const src = X.editor.pictures.get(b.id), pic = b.file ? `<span class="rp-pic">${src ? `<img src="${src}" alt="">` : `${ic('image', 'i-lg')}<span translate="no">${esc(b.file)}</span>`}</span>` : `<span class="rp-pic rp-pic--none">${ic('image', 'i-lg')}<span>No picture yet</span></span>`;
+    return `<figure class="rp-fig">${pic}<figcaption class="rp-cap" translate="no">${captionHtml(r, num, b)}</figcaption></figure>`;
   }
-  /** Pictures chosen in this session, by block id (the prototype keeps the file's name, not its bytes). */
-  const pictures = new Map();
-  /** A paragraph's assistant actions: [what the button says, what the changed paragraph says, the version's note]. */
-  const ASSIST = { rewrite: ['Rewrite', 'Rewritten', 'Rewrote a paragraph'], shorten: ['Shorter', 'Shortened', 'Shortened a paragraph'], expand: ['Longer', 'Made longer', 'Made a paragraph longer'], cite: ['Add a citation', 'Citation added', 'Added a citation'] };
-  function blockHtml(w, r, num, s, b) {
-    const u = ru(w), can = canEdit(w), data = { id: w.id, s: s.id, b: b.id };
-    if (u.busy?.bid === b.id) return `<div class="rp-block is-busy" id="rp-b-${b.id}" aria-busy="true">${blockBody(w, r, num, b)}<p class="rp-block__wait" role="status">${spinner('sm')}<span>The assistant is working on this paragraph…</span></p></div>`;
-    if (can && u.edit?.bid === b.id) return editHtml(w, r, num, s, b);
-    // The assistant's version waits for a decision: keep it, or go back to the student's own words.
-    const pending = b.prev != null && can ? `<div class="rp-pending" role="group" aria-label="${esc(ASSIST[b.changed]?.[1] || 'Changed')}"><span class="rp-pending__label">${ic('bot', 'i-sm')}<span>${esc(ASSIST[b.changed]?.[1] || 'Changed')}</span></span><span class="grow"></span>${btn('Keep', { v: 'primary', size: 'sm', icon: 'check', act: 'rp-keep', data })}${btn('Restore mine', { v: 'secondary', size: 'sm', icon: 'undo', act: 'rp-restore-mine', data })}</div>` : '';
-    return `<div class="${cx('rp-block', b.prev != null && 'is-changed')}" id="rp-b-${b.id}" ${can ? `data-act="rp-edit" ${dataAttrs(data)}` : ''}>${blockBody(w, r, num, b)}${can ? editBtn(w, { s: s.id, b: b.id }, `Edit this ${KIND[b.kind]}`) : ''}</div>${pending}`;
+
+  /* ═══════════════ What a report gives the editor (features/editor.js) ═══════════════ */
+  /** The report's text as the editor's parts: the body (headings and blocks in one list) and each front part typed in place. */
+  function toParts(r) {
+    const lines = text => paras(text).map(l => ({ id: uid('b'), kind: 'p', text: l }));
+    return {
+      body: r.sections.flatMap(s => [...(s.lead ? [] : [{ id: s.id, kind: 'h', level: s.level, text: s.title, numbered: s.numbered }]), ...clone(s.blocks)]),
+      ...Object.fromEntries(r.front.filter(typedFront).map(k => ['f:' + k, lines(k === 'abbreviations' ? r.abbr : r.text[k])])),
+    };
   }
-  /** A block open for editing: its text (the report's own marks stay as typed), then what can be done with it. */
-  function editHtml(w, r, num, s, b) {
-    const e = ru(w).edit, data = { id: w.id, s: s.id, b: b.id }, bind = k => `rp:${w.id}.edit.${k}`, live = `data-input="rp-type" data-id="${w.id}"`;
-    let form;
-    if (b.kind === 'table') {
-      const cols = e.rows[0].length;
-      form = `${field({ id: 'rp-edit-in', label: 'Caption', control: input({ id: 'rp-edit-in', bind: bind('caption'), value: e.caption, attrs: live, placeholder: 'What the table shows' }) })}
-        <div class="rp-tedit" role="group" aria-label="Table cells" style="grid-template-columns:repeat(${cols},minmax(72px,1fr))">${e.rows.map((row, i) => row.map((c, j) => input({ id: `rp-c-${i}-${j}`, bind: bind(`rows.${i}.${j}`), value: c, size: 'sm', cls: i ? '' : 'rp-tedit__head', attrs: `${live} aria-label="${esc(i ? `Row ${i}, column ${j + 1}` : `Column ${j + 1} heading`)}"` })).join('')).join('')}</div>
-        <div class="rp-edit__row">${btn('Add row', { v: 'ghost', size: 'sm', icon: 'plus', act: 'rp-table', data: { ...data, op: 'row' } })}${btn('Add column', { v: 'ghost', size: 'sm', icon: 'plus', act: 'rp-table', data: { ...data, op: 'col' } })}${e.rows.length > 2 ? btn('Remove last row', { v: 'ghost', size: 'sm', icon: 'minus', act: 'rp-table', data: { ...data, op: '-row' } }) : ''}${cols > 1 ? btn('Remove last column', { v: 'ghost', size: 'sm', icon: 'minus', act: 'rp-table', data: { ...data, op: '-col' } }) : ''}</div>`;
-    } else if (b.kind === 'figure') {
-      form = `${field({ id: 'rp-edit-in', label: 'Caption', control: input({ id: 'rp-edit-in', bind: bind('caption'), value: e.caption, attrs: live, placeholder: 'What the figure shows' }) })}
-        <div class="rp-edit__row"><span class="rp-edit__file">${ic('image', 'i-sm')}<span translate="no">${b.file ? esc(b.file) : ''}</span>${b.file ? '' : '<span>No picture yet</span>'}</span>${btn(b.file ? 'Choose another picture' : 'Choose picture', { v: 'secondary', size: 'sm', icon: 'upload', act: 'rp-pic', data })}<input type="file" id="rp-pic-in" class="sr-only" accept="image/png,image/jpeg,image/gif,image/webp" data-change="rp-pic-picked" ${dataAttrs(data)} tabindex="-1" aria-hidden="true"></div>`;
-    } else {
-      const label = b.kind === 'list' ? 'List items, one per line' : b.kind === 'code' ? inLang('Code', 'Mã nguồn') : 'Paragraph text';
-      form = textarea({ id: 'rp-edit-in', bind: bind('text'), value: e.text, rows: 3, cls: cx('rp-edit', b.kind === 'code' && 'rp-edit--code'), attrs: `${live} data-esc="rp-edit-done" aria-label="${label}"` });
-      if (b.kind === 'list') form += `<div class="rp-edit__row"><span class="rp-edit__hint">One item per line.</span>${seg({ value: b.ordered ? 'n' : 'b', act: 'rp-list', data, label: 'List style', size: 'sm', options: [['b', 'Bullets'], ['n', 'Numbers']] })}</div>`;
-    }
-    // A paragraph's assistant actions: each changes this paragraph only; the result waits for Keep or Restore mine.
-    const assist = b.kind === 'p' ? `<div class="rp-assist" role="group" aria-label="Ask the assistant">${ic('bot', 'i-sm rp-assist__icon')}${Object.entries(ASSIST).map(([k, [name]]) => btn(name, { v: 'ghost', size: 'sm', act: 'rp-assist', data: { ...data, kind: k } })).join('')}</div>` : '';
-    const refer = b.kind === 'p' && numbering(r).cap.size ? btn('Refer to', { v: 'ghost', size: 'sm', icon: 'link', menu: 'rp-xref', data, tip: 'Mention a figure or a table by its number' }) : '';
-    return `<div class="rp-block is-editing" id="rp-b-${b.id}">${form}${assist}
-      <div class="rp-edit__row rp-edit__row--end">${refer}${btn('Add after', { v: 'ghost', size: 'sm', icon: 'plus', menu: 'rp-add', data })}${btn('Delete', { v: 'ghost', size: 'sm', icon: 'trash', act: 'rp-del-block', data })}<span class="grow"></span>${btn('Done', { v: 'primary', size: 'sm', act: 'rp-edit-done', data: { id: w.id } })}</div>
-    </div>`;
+  /** And back: sections with their blocks; an empty paragraph is a place to type, not text, so it is not kept. */
+  function fromParts(r, parts) {
+    const was = new Map(r.sections.map(s => [s.id, s])), out = [];
+    parts.body.forEach(b => {
+      if (b.kind === 'h') { out.push({ ...was.get(b.id), id: b.id, level: b.level, title: b.text.trim(), numbered: b.numbered !== false, blocks: [] }); return; }
+      if (['p', 'list', 'code'].includes(b.kind) && !b.text.trim()) return;
+      if (!out.length) out.push({ id: 'lead', level: 1, title: '', numbered: false, lead: true, blocks: [] });
+      out.at(-1).blocks.push({ ...b, ...(b.kind === 'p' ? { text: b.text.trim() } : b.kind === 'list' ? { text: b.text.split('\n').filter(l => l.trim()).join('\n') } : {}) });
+    });
+    r.sections = out;
+    Object.keys(parts).filter(k => k.startsWith('f:')).forEach(k => { const text = parts[k].map(b => b.text.trim()).filter(Boolean).join('\n'); if (k === 'f:abbreviations') r.abbr = text; else r.text[k.slice(2)] = text; });
   }
-  function sectionHtml(w, r, num, s) {
-    const i = r.sections.indexOf(s), u = ru(w), can = canEdit(w), st = stateOf(w, r, i), n = headNum(r, num, s), tag = `h${s.level + 1}`, data = { id: w.id, s: s.id };
-    const title = can && u.rename === s.id
-      ? `<input class="input rp-h__input" id="rp-rename-in" value="${esc(s.title)}" maxlength="160" data-enter="rp-rename-done" data-blur="rp-rename-done" data-esc="rp-rename-cancel" ${dataAttrs(data)} aria-label="Heading" autocomplete="off" translate="no">`
-      : can ? `<button type="button" class="rp-h__btn" data-act="rp-rename" ${dataAttrs(data)} data-tip="Rename"><span translate="no">${esc(s.title)}</span><span class="sr-only">Rename</span></button>` : `<span translate="no">${esc(s.title)}</span>`;
-    const more = can ? iconBtn('more', 'Section actions', { size: 'sm', menu: 'rp-sec', data, cls: 'rp-head__more' }) : '';
-    let body = s.blocks.map(b => blockHtml(w, r, num, s, b)).join('');
-    if (st === 'writing') body += writingHtml();
-    else if (st === 'empty') body += `<div class="rp-empty"><span>Not written yet.</span>${can ? `${btn('Write this section', { v: 'secondary', size: 'sm', icon: 'pencil', act: 'rp-write', data })}${btn('Add', { v: 'ghost', size: 'sm', icon: 'plus', menu: 'rp-add', data })}` : ''}</div>`;
-    else if (can && s.blocks.length && !u.edit) body += `<div class="rp-more">${btn('Add', { v: 'ghost', size: 'sm', icon: 'plus', menu: 'rp-add', data, tip: 'Add a paragraph, a list, a table or a figure here' })}</div>`;
-    return `<section class="rp-sec rp-sec--l${s.level}" id="rp-s-${s.id}" aria-labelledby="rp-h-${s.id}">
-      <div class="rp-head"><${tag} class="rp-h rp-h--${s.level}" id="rp-h-${s.id}" tabindex="-1">${n ? `<span class="rp-h__num" translate="no">${esc(n)}</span> ` : ''}${title}</${tag}>${more}</div>${body}
-    </section>`;
+  const revOf = r => JSON.stringify([r.sections, r.text, r.abbr, r.front]);
+  const specs = new Map();
+  /** A report's words, numbers, references and writer. Another kind of document gives its own; the editor stays the same. */
+  function specOf(w) {
+    const r = rep(w), t = L[r.lang];
+    if (!specs.has(w.id)) specs.set(w.id, {
+      number: () => { const x = rep(w), n = numbering(x); return { ...n, head: new Map(x.sections.map(s => [s.id, headNum(x, n, s)])) }; },
+      refs: () => { const x = rep(w); return refOrder(x, numbering(x)).map(y => ({ key: y.ref.key, n: y.n, label: y.ref.text.replace(/\[[^\]]*\]\.?\s*/g, '').trim() || y.ref.key })); },
+      openRef: key => openTab(w, 'refs', () => focusRef(key)), newRef: () => openTab(w, 'refs', () => A['rp-ref-add']({ dataset: { id: w.id } })),
+      addRefs: list => { const x = rep(w), fresh = list.filter(y => !x.refs.some(z => z.key === y.key)); x.refs.push(...clone(fresh)); return fresh; },
+      dropRefs: keys => { const x = rep(w); x.refs = x.refs.filter(y => !keys.includes(y.key)); },
+      assists: () => (D.templates.find(x => x.kind === 'DRAFT' && x.key === rep(w).type)?.assists || []).map(a => ({ scope: a.scope, label: a.label[S.lang], instruction: a.instruction[rep(w).lang] })),
+      writing: id => w.gen?.cur === id,
+      change: parts => { const x = rep(w); fromParts(x, parts); touch(w); soon(w); return revOf(x); },
+      suggest: (req, at, on) => suggest(w, req, at, on),
+    });
+    const gap = k => gapOf(r, t.front[k].toLowerCase());
+    return Object.assign(specs.get(w.id), {
+      words: { styles: [[0, inLang('Paragraph', 'Đoạn văn')], [1, inLang('Chapter', 'Chương')], [2, inLang('Section', 'Mục')], [3, inLang('Subsection', 'Tiểu mục')]], ask: 'What do you want to change?', gap: gapOf(r, r.lang === 'vi' ? 'điều cần thêm' : 'what is missing') },
+      parts: { ...Object.fromEntries(FRONT_TEXT.map(k => ['f:' + k, { plain: true, ph: gap(k) }])), 'f:abbreviations': { plain: true, ph: tr('One per line, for example: CSDL: Cơ sở dữ liệu') ?? 'One per line, for example: CSDL: Cơ sở dữ liệu' } },
+    });
   }
+  const editorOf = w => X.editor.open('rp:' + w.id, specOf(w), toParts(rep(w)), revOf(rep(w)), canEdit(w));
+  /** What stands around the text follows it at a pause: the contents, the reference list, the open panel, the count. Never the
+      text itself, nor a field someone is typing in. */
+  let later = 0;
+  function soon(w) { clearTimeout(later); later = setTimeout(() => { if (curWork() === w && ru(w).view === 'edit') around(w); }, 250); }
+  function around(w) {
+    const r = rep(w), num = numbering(r), idle = el => el && !el.contains(document.activeElement);
+    const rail = $('.rp-rail'), refs = $('#rp-refs'), side = $('.rp-panel'), foot = $('.rp-mbar');
+    if (idle(rail)) rail.innerHTML = contents(w, r, num);
+    if (idle(refs)) refs.outerHTML = refsHtml(w, r, num);
+    if (idle(side)) { const top = $('#rp-pane')?.scrollTop || 0; if (side.closest('#layer')) side.innerHTML = tools(w); else side.innerHTML = tools(w); const p = $('#rp-pane'); if (p) p.scrollTop = top; }
+    if (idle(foot)) foot.outerHTML = footBar(w);
+  }
+
   /** The reference list as it prints; its text is edited in the References panel. */
-  function refsHtml(w, r, num, plain) {
+  function refsHtml(w, r, num) {
     const list = refOrder(r, num), t = L[r.lang];
     const rows = list.map(x => `<li class="rp-ref" translate="no"><span class="rp-ref__n">${x.n ? `[${x.n}]` : '–'}</span><span>${filled(r, x.ref.text, r.lang === 'vi' ? 'thông tin tài liệu' : 'reference details')}</span></li>`).join('');
     return `<section class="rp-sec rp-sec--l1" id="rp-refs" aria-labelledby="rp-refs-h">
-      <div class="rp-head"><h2 class="rp-h rp-h--1" id="rp-refs-h" tabindex="-1" translate="no">${esc(t.refs)}</h2>${!plain && canEdit(w) ? btn('Edit', { v: 'ghost', size: 'sm', icon: 'pencil', act: 'rp-open', data: { id: w.id, tab: 'refs' } }) : ''}</div>
+      <div class="rp-head"><h2 class="rp-h rp-h--1" id="rp-refs-h" tabindex="-1" translate="no">${esc(t.refs)}</h2>${canEdit(w) ? btn('Edit', { v: 'ghost', size: 'sm', icon: 'pencil', act: 'rp-open', data: { id: w.id, tab: 'refs' } }) : ''}</div>
       ${rows ? `<ol class="rp-refs">${rows}</ol>` : '<p class="rp-front__note">No reference yet. They are added as sections cite documents, or by you in References.</p>'}
     </section>`;
   }
   /** A layout font as a CSS family (single quotes: the value sits inside a style attribute). */
   const fontOf = layout => (layout.font === 'Arial' ? 'Arial, Helvetica, sans-serif' : "'Times New Roman', Times, serif");
-  function documentHtml(w, r, num) {
-    const main = r.sections.filter((s, i) => !inAppendix(r, i)), app = r.sections.filter((s, i) => inAppendix(r, i)), t = L[r.lang];
-    const ai = r.ai.on ? `<section class="rp-sec rp-sec--l1" id="rp-ai"><div class="rp-head"><h2 class="rp-h rp-h--1" translate="no">${esc(t.ai)}</h2></div><p class="rp-p" translate="no">${esc(r.ai.text)}</p></section>` : '';
+  function documentHtml(w, r, num, ed) {
+    const t = L[r.lang];
+    const ai = r.ai.on ? `<section class="rp-sec" id="rp-ai"><div class="rp-head"><h2 class="rp-h" translate="no">${esc(t.ai)}</h2></div><p class="rp-p" translate="no">${esc(r.ai.text)}</p></section>` : '';
     return `<article class="rp-doc" id="rp-doc" style="--rp-font:${fontOf(r.layout)};--rp-line:${r.layout.line}">
-      ${coverSummary(w, r)}${frontHtml(w, r, num)}
-      <div class="rp-body">${main.map(s => sectionHtml(w, r, num, s)).join('')}${refsHtml(w, r, num)}${app.map(s => sectionHtml(w, r, num, s)).join('')}${ai}</div>
+      ${coverSummary(w, r)}${frontHtml(w, r, num, ed)}
+      <div class="rp-body">${X.editor.body(ed, 'Report text')}${refsHtml(w, r, num)}${ai}</div>
     </article>`;
   }
   /** Appendices (an H1 named "Phụ lục …" / "Appendix …" and what is under it) are printed after the references. */
   const inAppendix = (r, i) => { for (let j = i; j >= 0; j--) if (r.sections[j].level === 1) return isAppendix(r.sections[j]); return false; };
 
-  /** The line over the document: what the run is doing (with Stop), what is left to write (with Continue writing), or
-      how the report stands; saving shows at its end. */
-  function bar(w, r) {
-    const u = ru(w), g = w.gen, left = queue(r).length;
-    let lead;
-    if (u.view === 'print') lead = `<span class="rp-bar__text">${ic('eye', 'i-sm')}<span>How the Word and PDF files are laid out. Page breaks are close, not final.</span></span>`;
-    else if (w.status === 'generating') {
+  /** The one row over the document. While a run writes: what it is doing, with Stop (editing waits). Else the editor's tools, with
+      the columns' switch and how the saving stands at the end; a line under them only when something is left to do: sections
+      not written yet, or a run that failed. Print view: what this view is. */
+  function bar(w, r, ed) {
+    const g = w.gen, left = queue(r).length, line = html => `<div class="ed-bar"><div class="ed-bar__note">${html}</div></div>`;
+    if (ru(w).view === 'print') return line(`${ic('eye', 'i-sm')}<span>How the Word and PDF files are laid out. Page breaks are close, not final.</span>`);
+    if (w.status === 'generating') {
       const step = X.flow.current(g?.steps);
-      lead = `<span class="rp-bar__text rp-bar__text--live">${X.flow.THINK}<span class="rp-bar__now">${step ? X.flow.labelHtml(step) : '<span>Writing the report</span>'}</span>${step ? `<span class="rp-bar__count">${X.flow.countHtml(step)}</span>` : ''}</span>${mine(w) ? btn('Stop', { v: 'secondary', size: 'sm', icon: 'stop', act: 'work-stop', data: { id: w.id } }) : ''}`;
-    } else if (r.halt === 'failed') lead = `<span class="rp-bar__text rp-bar__text--bad" role="alert">${ic('alert-circle', 'i-sm')}<span>Writing stopped: something went wrong on our side. What is written is kept.</span></span>${mine(w) ? btn('Try again', { v: 'primary', size: 'sm', icon: 'retry', act: 'rp-continue', data: { id: w.id } }) : ''}`;
-    else if (left) lead = `<span class="rp-bar__text">${ic('circle-dashed', 'i-sm')}<span>${esc(leftLine(left))}</span></span>${mine(w) ? btn('Continue writing', { v: 'primary', size: 'sm', icon: 'pencil', act: 'rp-continue', data: { id: w.id } }) : ''}`;
-    else lead = `<span class="rp-bar__text rp-bar__text--quiet"><span>${plural(wordsOf(r), 'word')}</span></span>`;
-    const save = mine(w) && u.view !== 'print' ? `<span class="rp-saved" id="rp-saved" aria-live="polite">${w.status === 'generating' ? '<span>Editing waits until the writing ends</span>' : `${ic('check', 'i-sm')}<span>Saved</span>`}</span>` : '';
-    return `<div class="rp-bar">${lead}${save}</div>`;
+      return line(`<span class="rp-live">${X.flow.THINK}<span class="rp-live__now">${step ? X.flow.labelHtml(step) : '<span>Writing the report</span>'}</span>${step ? X.flow.countHtml(step) : ''}</span>${mine(w) ? `<span class="rp-saved">Editing waits until the writing ends</span>${btn('Stop', { v: 'secondary', size: 'sm', icon: 'stop', act: 'work-stop', data: { id: w.id } })}` : ''}`);
+    }
+    if (!ed.can) return '';
+    const go = label => btn(label, { v: 'secondary', size: 'sm', icon: label === 'Try again' ? 'retry' : 'quill', act: 'rp-continue', data: { id: w.id } });
+    const note = r.halt === 'failed' ? `<div class="ed-bar__note is-bad" role="alert">${ic('alert-circle', 'i-sm')}<span class="grow">Writing stopped: something went wrong on our side. What is written is kept.</span>${go('Try again')}</div>`
+      : left ? `<div class="ed-bar__note">${ic('circle-dashed', 'i-sm')}<span class="grow">${esc(leftLine(left))}</span>${go('Continue writing')}</div>` : '';
+    const side = wide() ? iconBtn('panel-right', ru(w).cols ? 'Hide the side columns' : 'Show the side columns', { size: 'sm', act: 'rp-cols', data: { id: w.id }, aria: `aria-pressed="${ru(w).cols}"`, cls: 'rp-cols' }) : '';
+    return X.editor.toolbar(ed, { note, end: `${side}<span class="rp-saved" id="rp-saved" role="status">${savedMark}</span>` });
   }
+  const savedMark = `${ic('check', 'i-sm')}<span>Saved</span>`;
+  /** Hide or show the columns: the text alone in the middle, or with its contents and its panel. */
+  A['rp-cols'] = el => { const w = W(el.dataset.id); if (!w) return; ru(w).cols = !ru(w).cols; refresh(); $('.rp-cols')?.focus({ preventScroll: true }); };
   /** Under 1280 px: one bar at the foot of the page — Contents, Check n, Download. */
   function footBar(w) {
     const n = checks(w).length;
     return `<div class="rp-mbar" role="group" aria-label="Report tools">${btn(CONTENTS(), { v: 'ghost', size: 'sm', icon: 'list-tree', act: 'rp-drawer', data: { id: w.id, what: 'contents' } })}<button type="button" class="button button--ghost button--sm" data-act="rp-drawer" data-id="${w.id}" data-what="panel" data-tab="check">${ic('check-circle')}<span>Check</span>${n ? `<span class="badge badge--accent" aria-label="${esc(needLine(n))}">${n}</span>` : ''}</button>${btn('Download', { v: 'primary', size: 'sm', icon: 'download', act: 'rp-download', data: { id: w.id } })}</div>`;
   }
-  function render(w, ctx) {
+  function render(w) {
     const r = rep(w), num = numbering(r), u = ru(w);
     // A report that arrives with no saved version (sample data) starts its history where it stands.
     if (!r.versions.length && w.status !== 'generating') keep(w, 'First draft');
     if (u.view === 'print') return `<div class="rp rp--print">${bar(w, r)}${printHtml(w, r, num)}</div>`;
-    const big = wide();
-    return `<div class="${cx('rp', big && 'rp--wide')}">${big ? `<aside class="rp-rail">${contents(w, r, num)}</aside>` : ''}<div class="rp-main">${bar(w, r)}${documentHtml(w, r, num)}</div></div>${big ? '' : footBar(w)}`;
+    const ed = editorOf(w), side = cols(w);
+    return `<div class="${cx('rp', side && 'rp--cols')}">${bar(w, r, ed)}${side ? `<aside class="rp-rail">${contents(w, r, num)}</aside>` : ''}<div class="rp-main">${documentHtml(w, r, num, ed)}</div></div>${wide() ? '' : footBar(w)}`;
   }
 
   /* ═══════════════ The panel: Check · Cover · Layout · References · Versions ═══════════════ */
   const TABS = [['check', 'Check'], ['cover', 'Cover'], ['layout', inLang('Layout', 'Định dạng')], ['refs', 'References'], ['versions', 'Versions']];
   function tools(w) {
     const r = rep(w), u = ru(w), tab = TABS.some(t => t[0] === u.tab) ? u.tab : 'check', n = checks(w).length;
-    const tabsHtml = `<div class="tabs tabs--secondary rp-tabs" data-overflow><div class="tabs__list" role="tablist" aria-label="Report tools">${TABS.map(([id]) => { const label = TABS_LABEL()[id]; return `<button type="button" role="tab" class="tabs__tab rp-tab" id="rp-tab-${id}" aria-selected="${id === tab}" aria-controls="rp-pane" tabindex="${id === tab ? 0 : -1}" data-act="rp-tab" data-id="${w.id}" data-tab="${id}"><span>${esc(label)}</span>${id === 'check' && n ? `<span class="badge badge--accent" aria-label="${esc(needLine(n))}">${n}</span>` : ''}</button>`; }).join('')}</div></div>`;
+    const tabsHtml = `<div class="tabs tabs--secondary rp-tabs" data-overflow><div class="tabs__list" role="tablist" aria-label="Report tools">${TABS.filter(([id]) => id !== 'versions' || id === tab).map(([id]) => { const label = TABS_LABEL()[id]; return `<button type="button" role="tab" class="tabs__tab rp-tab" id="rp-tab-${id}" aria-selected="${id === tab}" aria-controls="rp-pane" tabindex="${id === tab ? 0 : -1}" data-act="rp-tab" data-id="${w.id}" data-tab="${id}"><span>${esc(label)}</span>${id === 'check' && n ? `<span class="badge badge--accent" aria-label="${esc(needLine(n))}">${n}</span>` : ''}</button>`; }).join('')}</div></div>`;
     const body = { check: checkPane, cover: coverPane, layout: layoutPane, refs: refsPane, versions: versionsPane }[tab](w, r);
     return `${tabsHtml}<div class="rp-pane" id="rp-pane" role="tabpanel" aria-labelledby="rp-tab-${tab}" data-keep-scroll>${body}</div>`;
   }
   /** Tab names in the interface language at render time (Layout is a homograph: here it is the page layout). */
   const TABS_LABEL = () => ({ check: 'Check', cover: inLang('Cover', 'Bìa'), layout: inLang('Layout', 'Định dạng'), refs: inLang('References', 'Tham khảo'), versions: 'Versions' });
   function panel(w) {
-    if (!rep(w) || ru(w).view === 'print' || !wide()) return '';
+    if (!rep(w) || ru(w).view === 'print' || !cols(w)) return '';
     return `<aside class="split__panel rp-panel" aria-label="Report tools">${tools(w)}</aside>`;
   }
-  /** Check: what still needs the student, each going to its place; then what is always kept right. */
-  function checkPane(w, r) {
-    const list = checks(w);
-    const head = list.length ? `<h2 class="rp-pane__title">${esc(needLine(list.length))}</h2><p class="rp-pane__lead">Select one to go to its place. None of them stops you from downloading.</p>`
-      : `<h2 class="rp-pane__title">Nothing needs you</h2><p class="rp-pane__lead">Every part is written and no detail is missing.</p>`;
-    const items = list.map((c, i) => `<li><button type="button" class="rp-check" data-act="rp-check" data-id="${w.id}" data-i="${i}">${ic(c.icon, 'i-sm rp-check__icon')}<span class="rp-check__body"><span class="rp-check__title">${checkTitle(c)}</span><span class="rp-check__detail"${c.own ? ' translate="no"' : ''}>${esc(c.detail)}</span><span class="rp-check__go">${esc(c.action)}${ic('arrow-right', 'i-xs')}</span></span></button></li>`).join('');
-    const kept = ['Contents match the headings', 'Chapters, figures and tables are numbered in order', 'Citations are numbered as they first appear', 'Header and page numbers follow the layout'];
-    return `${head}${items ? `<ul class="rp-checks">${items}</ul>` : ''}<h3 class="rp-pane__sub">Always kept right for you</h3><ul class="rp-kept">${kept.map(k => `<li>${ic('check', 'i-sm')}<span>${k}</span></li>`).join('')}</ul>`;
-  }
-  /** A check's title: the sentence is the interface's, the name inside it is the document's (never translated). */
-  function checkTitle(c) {
-    if (!c.name) return esc(c.title);
-    const [before, after] = c.title.split(c.name);
-    return `<span>${esc(before.replace(/“$/, ''))}</span><span translate="no">${esc(before.endsWith('“') ? `“${c.name}”` : c.name)}</span><span>${esc(after.replace(/^”/, ''))}</span>`;
+  /** Check: what still needs the student, by the part it is in, one line each; a line goes to its place. */
+  function checkPane(w) {
+    const list = checks(w), groups = [];
+    list.forEach((c, i) => { let g = groups.find(x => x.at.key === c.at.key); if (!g) groups.push(g = { at: c.at, rows: [] }); g.rows.push([c, i]); });
+    const words = c => c.line.map(x => (x.own ? x.s : tr(x.s) ?? x.s)).join(' ');
+    const row = ([c, i]) => `<li><button type="button" class="rp-check" data-act="rp-check" data-id="${w.id}" data-i="${i}" title="${esc(words(c))}">${ic(c.icon, 'i-sm rp-check__icon')}<span class="rp-check__line">${c.line.map(x => `<span${x.own ? ' translate="no"' : ''}>${esc(x.s)}</span>`).join(' ')}</span></button></li>`;
+    const group = (g, k) => `<section class="rp-group" aria-labelledby="rp-g-${k}"><h3 class="rp-group__head" id="rp-g-${k}"><span class="rp-group__name"${g.at.own ? ' translate="no"' : ''}>${esc(g.at.name)}</span><span class="rp-group__n num">${g.rows.length}</span></h3><ul class="rp-checks">${g.rows.map(row).join('')}</ul></section>`;
+    if (!list.length) return `<h2 class="rp-pane__title">Nothing needs you</h2><p class="rp-pane__lead">Every part is written and no detail is missing.</p>`;
+    return `<h2 class="rp-pane__title">${esc(needLine(list.length))}</h2><p class="rp-pane__lead">You can download before they are all done.</p>${groups.map(group).join('')}`;
   }
   /** The cover as an A4 page (the Cover panel's live preview, print view's first page, the downloaded file). */
   function coverPage(r) {
@@ -753,16 +725,16 @@ HAVING COUNT(d.MaSV) < l.SiSo;
   /** References: numbered as cited (uncited ones after, unnumbered). The text is the student's to complete; the source
       opens the document it came from. */
   function refsPane(w, r) {
-    const num = numbering(r), list = refOrder(r, num), can = canEdit(w), u = ru(w), open = u.edit?.bid && r.sections.find(s => s.id === u.edit.sid)?.blocks.find(b => b.id === u.edit.bid)?.kind === 'p';
+    const num = numbering(r), list = refOrder(r, num), can = canEdit(w);
     const rows = list.map(({ ref: x, n }) => {
       const bad = !x.text.trim() || hasGap(x.text), doc = x.source && docById(x.source), data = { id: w.id, key: x.key };
       return `<li class="${cx('rp-refrow', bad && 'is-bad')}" id="rp-ref-${x.key}">
         <div class="rp-refrow__head"><span class="rp-refrow__n num">${n ? `[${n}]` : '–'}</span>${bad ? `<span class="rp-refrow__state">${ic('alert-circle', 'i-sm')}<span>Incomplete</span></span>` : ''}${n ? '' : '<span class="rp-refrow__state rp-refrow__state--quiet">Not cited in the text</span>'}<span class="grow"></span>${can ? iconBtn('trash', 'Delete reference', { size: 'sm', act: 'rp-ref-del', data }) : ''}</div>
         ${textarea({ id: 'rp-ref-in-' + x.key, value: x.text, rows: 3, cls: 'rp-refrow__text', attrs: `data-input="rp-ref" ${dataAttrs(data)} aria-label="${esc(n ? `Reference ${n}` : 'Reference')}" ${can ? '' : 'disabled'} placeholder="Author. “Title”. Year, publisher."` })}
-        <div class="rp-refrow__foot">${doc && X.work.readable(doc.id) ? `<button type="button" class="link-button rp-refrow__src" data-act="doc-preview" data-id="${doc.id}">${fileIcon(doc.type, 'sm')}<span class="truncate" translate="no">${esc(docTitle(doc))}</span></button>` : ''}<span class="grow"></span>${can && open ? btn('Cite in the open paragraph', { v: 'ghost', size: 'sm', icon: 'quote', act: 'rp-ref-cite', data }) : ''}</div>
+        <div class="rp-refrow__foot">${doc && X.work.readable(doc.id) ? `<button type="button" class="link-button rp-refrow__src" data-act="doc-preview" data-id="${doc.id}">${fileIcon(doc.type, 'sm')}<span class="truncate" translate="no">${esc(docTitle(doc))}</span></button>` : ''}<span class="grow"></span>${can ? btn('Cite at the cursor', { v: 'ghost', size: 'sm', icon: 'quote', act: 'rp-ref-cite', data }) : ''}</div>
       </li>`;
     }).join('');
-    return `<h2 class="rp-pane__title">References</h2><p class="rp-pane__lead">Numbered in the order they are first cited. To cite one, open a paragraph, then choose it here.</p>
+    return `<h2 class="rp-pane__title">References</h2><p class="rp-pane__lead">Numbered in the order they are first cited.</p>
       ${rows ? `<ol class="rp-reflist">${rows}</ol>` : '<p class="rp-pane__empty">No reference yet.</p>'}
       ${can ? `<div>${btn('Add reference', { v: 'secondary', size: 'sm', icon: 'plus', act: 'rp-ref-add', data: { id: w.id } })}</div>` : ''}`;
   }
@@ -782,13 +754,13 @@ HAVING COUNT(d.MaSV) < l.SiSo;
   function printHtml(w, r, num) {
     const t = L[r.lang], upper = s => s.toLocaleUpperCase(r.lang);
     const h = (s, level) => `<p class="rp-ph rp-ph--${level}" ${level === 1 ? 'data-break' : ''} data-sid="${s.id}" data-head="${esc(s.title)}" translate="no">${esc(level === 1 ? upper(headText(r, num, s)) : headText(r, num, s))}</p>`;
-    const blocks = s => s.blocks.map(b => `<div class="rp-pb" ${b.kind === 'table' || b.kind === 'figure' ? `data-cap="${b.id}"` : ''}>${blockBody(w, r, num, b, true)}</div>`).join('');
+    const blocks = s => s.blocks.map(b => `<div class="rp-pb" ${b.kind === 'table' || b.kind === 'figure' ? `data-cap="${b.id}"` : ''}>${blockBody(r, num, b)}</div>`).join('');
     const body = list => list.map(s => h(s, s.level) + blocks(s)).join('');
     const tocLine = (label, key, level = 1) => `<p class="rp-tl rp-tl--${level}" translate="no"><span class="rp-tl__name">${esc(label)}</span><span class="rp-tl__dots" aria-hidden="true"></span><span class="rp-tl__n num" data-page-of="${key}"></span></p>`;
     const caps = kind => r.sections.flatMap(s => s.blocks.filter(b => b.kind === kind)).map(b => tocLine(`${num.cap.get(b.id)}. ${b.caption}`, 'cap:' + b.id)).join('');
     const title = k => `<p class="rp-ph rp-ph--1" translate="no">${esc(upper(t.front[k]))}</p>`;
     const front = k => {
-      if (FRONT_TEXT.includes(k)) return `${title(k)}<div class="rp-pb"><p class="rp-p" translate="no">${r.text[k].trim() ? inline(w, r, num, r.text[k], true) : `<mark class="rp-gap">${esc(gapOf(r, t.front[k].toLowerCase()))}</mark>`}</p></div>`;
+      if (FRONT_TEXT.includes(k)) return `${title(k)}${(r.text[k].trim() ? paras(r.text[k]).map(l => inline(num, l)) : [`<mark class="rp-gap">${esc(gapOf(r, t.front[k].toLowerCase()))}</mark>`]).map(x => `<div class="rp-pb"><p class="rp-p" translate="no">${x}</p></div>`).join('')}`;
       if (k === 'contents') return title(k) + r.sections.map((s, i) => (inAppendix(r, i) ? '' : tocLine(headText(r, num, s), 's:' + s.id, s.level))).join('') + tocLine(t.refs, 'refs') + r.sections.map((s, i) => (inAppendix(r, i) ? tocLine(headText(r, num, s), 's:' + s.id, s.level) : '')).join('');
       if (k === 'figures' || k === 'tables') return title(k) + caps(k === 'figures' ? 'figure' : 'table');
       if (k === 'abbreviations') return title(k) + `<div class="rp-pb"><table class="rp-table rp-table--plain" translate="no"><tbody>${abbrOf(r).map(([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join('')}</tbody></table></div>`;
@@ -852,17 +824,19 @@ HAVING COUNT(d.MaSV) < l.SiSo;
     if (S.drawer) closeDrawer();
     requestAnimationFrame(() => { const el = $(sel); if (!el) return; el.scrollIntoView({ block: 'start', behavior: smooth() }); ($(focus) || el).focus?.({ preventScroll: true }); });
   }
+  /** A heading or a block in the text: the caret goes with the page (`pick`: on its gap, selected to be typed over). */
+  function inText(id, pick) { if (S.drawer) closeDrawer(); requestAnimationFrame(() => X.editor.reveal(id, true, pick)); }
   A['rp-goto'] = el => {
     const to = el.dataset.to;
     if (to === 'cover') reveal('#rp-cover');
     else if (to === 'refs') reveal('#rp-refs', '#rp-refs-h');
     else if (to.startsWith('f:')) reveal('#rp-f-' + to.slice(2));
-    else reveal('#rp-s-' + to.slice(2), '#rp-h-' + to.slice(2));
+    else inText(to.slice(2));
   };
   /** One panel: beside the document when there is room, else a drawer. */
   function openTab(w, tab, then) {
     const u = ru(w); u.tab = tab; if (u.view === 'print') u.view = 'edit';
-    if (wide()) { refresh(); then?.(); return; }
+    if (cols(w)) { refresh(); then?.(); return; }
     if (S.drawer?.name === 'rp-panel') refreshLayer(); else openDrawer('rp-panel', { id: w.id });
     then?.();
   }
@@ -884,222 +858,100 @@ HAVING COUNT(d.MaSV) < l.SiSo;
     const go = c.go;
     if (go.tab === 'cover') openTab(w, 'cover', () => requestAnimationFrame(() => $('#rp-pane input:not([disabled]), #rp-pane textarea:not([disabled])')?.focus()));
     else if (go.tab === 'refs') openTab(w, 'refs', () => focusRef(go.ref));
-    else if (go.front) reveal('#rp-f-' + go.front, `#rp-f-${go.front} .rp-block__edit`);
-    else if (go.b) reveal('#rp-b-' + go.b, `#rp-b-${go.b} .rp-block__edit`);
-    else reveal('#rp-s-' + go.s, '#rp-h-' + go.s);
+    else if (go.front) reveal('#rp-f-' + go.front, `#rp-f-${go.front} .ed-host`);
+    else inText(go.b || go.s, go.gap && 'gap');
   };
   const focusRef = key => requestAnimationFrame(() => { const t = $('#rp-ref-in-' + CSS.escape(key)); t?.scrollIntoView({ block: 'nearest' }); t?.focus(); });
-  /** A citation in the text opens its reference. */
-  A['rp-cite'] = el => { const w = W(el.dataset.id); if (w) openTab(w, 'refs', () => focusRef(el.dataset.key)); };
 
-  /* ═══════════════ Editing blocks ═══════════════ */
-  const secOf = (w, id) => rep(w).sections.find(s => s.id === id);
-  const blockOf = (w, sid, bid) => secOf(w, sid)?.blocks.find(b => b.id === bid);
-  /** Close the open block: an emptied paragraph, list or code block goes; the change becomes a version. */
-  function closeEdit(w) {
-    const u = ru(w), e = u.edit; if (!e) return;
-    u.edit = null;
-    if (e.bid) { const s = secOf(w, e.sid), b = s?.blocks.find(x => x.id === e.bid); if (b && ['p', 'list', 'code'].includes(b.kind) && !b.text.trim()) s.blocks.splice(s.blocks.indexOf(b), 1); }
-    clearTimeout(typing); w.updated = Date.now(); keep(w, 'Your edits'); persist();
-  }
-  function openEdit(w, at) {
-    closeEdit(w);
-    const r = rep(w), u = ru(w);
-    if (at.front) u.edit = { front: at.front, text: at.front === 'abbreviations' ? r.abbr : r.text[at.front] };
-    else { const b = blockOf(w, at.sid, at.bid); if (!b) return; u.edit = { sid: at.sid, bid: at.bid, text: b.text || '', caption: b.caption || '', rows: b.rows ? clone(b.rows) : null }; }
-    u.rename = null; refresh();
-    requestAnimationFrame(() => { const t = $('#rp-edit-in'); if (!t) return; grow(t); t.focus({ preventScroll: true }); if (t.setSelectionRange) t.setSelectionRange(t.value.length, t.value.length); t.scrollIntoView({ block: 'nearest', behavior: smooth() }); });
-  }
-  const grow = t => { if (t?.tagName !== 'TEXTAREA') return; t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; };
-  A['rp-edit'] = el => {
-    const w = W(el.dataset.id); if (!w || !canEdit(w) || getSelection()?.toString()) return;
-    openEdit(w, el.dataset.front ? { front: el.dataset.front } : { sid: el.dataset.s, bid: el.dataset.b });
-  };
-  /** Typing goes into the report at once (nothing typed is lost when the page redraws); storing waits for the pause. */
-  A['rp-type'] = el => {
-    const w = W(el.dataset.id), u = w && ru(w), e = u?.edit; if (!e) return;
-    const r = rep(w);
-    if (e.front) { if (e.front === 'abbreviations') r.abbr = e.text; else r.text[e.front] = e.text; }
-    else { const b = blockOf(w, e.sid, e.bid); if (!b) return; if (b.kind === 'table') { b.caption = e.caption; b.rows = clone(e.rows); } else if (b.kind === 'figure') b.caption = e.caption; else b.text = e.text; }
-    grow(el); touch(w);
-  };
-  A['rp-edit-done'] = el => { const w = W(el.dataset.id) || curWork(); if (!w || !ru(w).edit) return; const at = ru(w).edit; closeEdit(w); refresh(); requestAnimationFrame(() => (at.front ? $(`#rp-f-${at.front} .rp-block__edit`) : $(`#rp-b-${at.bid} .rp-block__edit`))?.focus({ preventScroll: true })); };
-  A['rp-list'] = el => { const w = W(el.dataset.id), b = w && blockOf(w, el.dataset.s, el.dataset.b); if (!b) return; b.ordered = el.dataset.value === 'n'; touch(w); refresh(); };
-  A['rp-table'] = el => {
-    const w = W(el.dataset.id), b = w && blockOf(w, el.dataset.s, el.dataset.b), e = w && ru(w).edit; if (!b || !e?.rows) return;
-    const op = el.dataset.op, cols = e.rows[0].length;
-    if (op === 'row') e.rows.push(Array(cols).fill('')); else if (op === 'col') e.rows.forEach(row => row.push('')); else if (op === '-row') e.rows.pop(); else e.rows.forEach(row => row.pop());
-    b.rows = clone(e.rows); touch(w); refresh();
-    if (op === 'row') requestAnimationFrame(() => $(`#rp-c-${e.rows.length - 1}-0`)?.focus()); else if (op === 'col') requestAnimationFrame(() => $(`#rp-c-0-${cols}`)?.focus());
-  };
-  A['rp-pic'] = () => $('#rp-pic-in')?.click();
-  /** A picture: its name is kept with the figure; the image itself shows for this session. */
-  A['rp-pic-picked'] = el => {
-    const w = W(el.dataset.id), b = w && blockOf(w, el.dataset.s, el.dataset.b), file = el.files?.[0]; el.value = '';
-    if (!b || !file) return;
-    if (!/^image\//.test(file.type)) { toast('Choose a picture: PNG, JPEG, GIF or WebP.', { tone: 'danger' }); return; }
-    pictures.set(b.id, URL.createObjectURL(file)); b.file = file.name;
-    saved(w, 'Your edits');
-  };
-  const BLANK = { p: () => ({ kind: 'p', text: '' }), list: () => ({ kind: 'list', text: '', ordered: false }), table: () => ({ kind: 'table', caption: '', name: '', rows: [['', ''], ['', '']] }), figure: () => ({ kind: 'figure', caption: '', name: '', file: '' }) };
-  MENUS['rp-add'] = el => [['p', 'Paragraph', 'file-text'], ['list', 'List', 'list'], ['table', 'Table', 'table'], ['figure', 'Figure', 'image']].map(([kind, label, icon]) => ({ label, icon, run: () => addBlock(W(el.dataset.id), el.dataset.s, el.dataset.b, kind) }));
-  /** A new block after `after` (or at the section's end), open for editing. A figure or a table gets a name of its own,
-      so the text can refer to it by number. */
-  function addBlock(w, sid, after, kind) {
-    if (!w || !canEdit(w)) return;
-    closeEdit(w);
-    const s = secOf(w, sid); if (!s) return;
-    const b = { id: uid('b'), ...BLANK[kind]() };
-    if ('name' in b) b.name = uid(kind === 'table' ? 'bang' : 'hinh');
-    const i = s.blocks.findIndex(x => x.id === after);
-    s.blocks.splice(i < 0 ? s.blocks.length : i + 1, 0, b);
-    openEdit(w, { sid, bid: b.id });
-  }
-  A['rp-del-block'] = el => {
-    const w = W(el.dataset.id), s = w && secOf(w, el.dataset.s); if (!s || !canEdit(w)) return;
-    const i = s.blocks.findIndex(b => b.id === el.dataset.b); if (i < 0) return;
-    ru(w).edit = null;
-    const [b] = s.blocks.splice(i, 1);
-    saved(w, 'Your edits');
-    requestAnimationFrame(() => $('#rp-h-' + s.id)?.focus({ preventScroll: true }));
-    toast(`Deleted the ${KIND[b.kind]}`, { action: { label: 'Undo', run: () => { if (secOf(w, s.id)) { s.blocks.splice(Math.min(i, s.blocks.length), 0, b); saved(w, 'Your edits'); } } } });
-  };
-  /** Mention a figure or a table: its number is written where the cursor is, and follows it if things move. */
-  MENUS['rp-xref'] = el => {
-    const w = W(el.dataset.id), r = rep(w), num = numbering(r);
-    return r.sections.flatMap(s => s.blocks).filter(b => num.cap.has(b.id)).map(b => ({ html: `<span class="grow truncate" translate="no">${esc(`${num.cap.get(b.id)}. ${b.caption}`)}</span>`, run: () => { b.name ||= uid(b.kind === 'table' ? 'bang' : 'hinh'); insertAtCaret(w, `[#${b.name}]`); } }));
-  };
-  function insertAtCaret(w, text) {
-    const e = ru(w).edit, t = $('#rp-edit-in'), b = e?.bid && blockOf(w, e.sid, e.bid); if (!b || b.kind !== 'p') return;
-    const at = t && document.activeElement === t ? t.selectionStart : e.text.length, lead = at && !/\s$/.test(e.text.slice(0, at)) ? ' ' : '';
-    e.text = e.text.slice(0, at) + lead + text + e.text.slice(at); b.text = e.text;
-    touch(w); refresh();
-    requestAnimationFrame(() => { const n = $('#rp-edit-in'); if (!n) return; grow(n); n.focus({ preventScroll: true }); const p = at + lead.length + text.length; n.setSelectionRange(p, p); });
-  }
-
-  /* ── A paragraph's assistant actions (the server's `Paragraph: N.B` + `Action:`): this paragraph only. Simulated with
-     the documents at hand — a shorter cut of its sentences, one more cited passage, a citation of the passage that
-     supports it, another passage in its place — never new facts. The result waits for Keep or Restore mine. ── */
+  /* ═══════════════ The assistant's writer for the editor (what SuggestArtifactEdit does; simulated) ═══════════════
+     `req` is the server's request (text · before · after · inline · action · instruction · draft); `on` gets its events: steps,
+     the text as it is written (marks whole), the end with the references it brings. Simulated with the documents at hand — a
+     shorter cut of its own sentences, plainer words, one more cited passage, a citation of the passage that supports it — never
+     new facts: what no document holds is a gap. Nothing is written into the report: that is the person's to take. */
   const SENT = /(?<=[.!?…](?:\s\[@[A-Za-z0-9_-]+\])*)\s+(?=[A-ZÀ-Ỵ“"[])/;
-  const evidenceFor = (r, s) => [...new Set([s.doc, ...r.evidence].filter(Boolean))];
-  function assistResult(w, r, s, b, kind) {
-    const vi = r.lang === 'vi', text = b.text.trim(), q = `${text} ${s.title}`;
-    if (kind === 'shorten') {
-      const parts = text.split(SENT);
-      if (parts.length > 1) return { text: parts.slice(0, Math.ceil(parts.length / 2)).join(' ') };
-      const cut = text.lastIndexOf(', ', Math.floor(text.length * 0.6));
-      return text.length > 140 && cut > 60 ? { text: text.slice(0, cut).replace(/\s*\[@[^\]]+\]$/, '') + '.' } : { note: 'This paragraph is already as short as it can be.' };
-    }
-    if (kind === 'expand') {
-      const more = evidenceFor(r, s).map(id => passage(r, id, q, id === s.doc)).find(Boolean);
-      return { text: `${text} ${more || gapOf(r, vi ? 'ý cần triển khai thêm — tài liệu đang dùng không còn đoạn nào phù hợp' : 'what to develop here — the documents in use hold nothing more on it')}` };
-    }
-    if (kind === 'cite') {
-      const hit = evidenceFor(r, s).map(id => ({ id, ch: X.cite.best(docById(id), text) })).filter(x => x.ch && tokens(text).filter(t => fold(x.ch.text).includes(t)).length >= 2).find(x => !text.includes(`[@${keyOf(x.id)}]`));
-      return hit ? { text: `${text.replace(/[.…]$/, '')} [@${refFor(r, hit.id).key}].` } : { note: 'No passage in your documents supports this paragraph. Add a document, or add the reference yourself.' };
-    }
-    // Rewrite: a cited paragraph is drawn again from its document; the student's own words are tidied into sentences.
-    const cited = (text.match(/\[@([A-Za-z0-9_-]+)\]/) || [])[1], source = cited && r.refs.find(x => x.key === cited)?.source;
-    const again = source && passage(r, source, q, true);
-    if (again) return { text: again };
-    const tidy = text.replace(/\s+/g, ' ').replace(/;\s+(\S)/g, (m, c) => `. ${c.toLocaleUpperCase(r.lang)}`).replace(/\s+([,.;:!?])/g, '$1').replace(/([^.!?…\]])$/, '$1.');
-    return tidy !== text ? { text: tidy } : { note: 'Nothing to rewrite: this paragraph already reads as plain sentences.' };
+  const secOf = (w, id) => rep(w).sections.find(s => s.id === id);
+  const evidenceFor = (r, s) => [...new Set([s?.doc, ...r.evidence].filter(Boolean))];
+  const lower = (r, s) => s.charAt(0).toLocaleLowerCase(r.lang) + s.slice(1);
+  /** Fewer words: the first half of its sentences, or one long sentence up to a comma. Null when it can't be cut. */
+  function shortened(text) {
+    const parts = text.split(SENT); if (parts.length > 1) return parts.slice(0, Math.ceil(parts.length / 2)).join(' ');
+    const at = text.lastIndexOf(', ', Math.floor(text.length * 0.6));
+    return text.length > 140 && at > 60 ? text.slice(0, at).replace(/\s*\[@[^\]]+\]$/, '') + '.' : null;
   }
-  A['rp-assist'] = async el => {
-    const w = W(el.dataset.id), r = rep(w), s = w && secOf(w, el.dataset.s), b = s?.blocks.find(x => x.id === el.dataset.b), u = w && ru(w);
-    if (!b || !canEdit(w) || u.busy) return;
-    if (!b.text.trim()) { toast('Write something first, then ask the assistant.', { tone: 'warning' }); $('#rp-edit-in')?.focus(); return; }
-    closeEdit(w);
-    const busy = (u.busy = { sid: s.id, bid: b.id, kind: el.dataset.kind }); refresh();
-    await sleep(1100);
-    if (u.busy !== busy) return;
-    u.busy = null;
-    const out = blockOf(w, s.id, b.id) ? assistResult(w, r, s, b, busy.kind) : null;
-    if (!out) { refresh(); return; }
-    if (out.note) { refresh(); toast(out.note, { tone: 'warning' }); return; }
-    b.prev = b.text; b.changed = busy.kind; b.text = out.text;
-    saved(w, ASSIST[busy.kind][2]);
-    srAnnounce('The assistant changed the paragraph. Keep it, or restore yours.');
-    requestAnimationFrame(() => $(`#rp-b-${b.id} + .rp-pending .button`)?.focus({ preventScroll: true }));
+  /** Plainer or tighter words for common phrases, the sentences left as they are; `turn` takes another set. */
+  const PHRASES = {
+    vi: [['và liên quan tới', 'và có sự tham gia của'], ['bị ghi lại nhiều lần và dễ lệch nhau', 'bị lặp lại ở nhiều nơi và dễ sai khác'], ['Khi dữ liệu được lưu trong', 'Nếu dữ liệu nằm trong'], ['để loại bỏ dư thừa', 'nhằm loại bỏ dữ liệu dư thừa'], ['Phạm vi gồm', 'Phạm vi báo cáo gồm'], ['trong đó', 'trong số đó'], ['tóm tắt điều kiện', 'tổng hợp điều kiện'], ['nhưng có thể không', 'song chưa chắc'], ['phải đặt trong', 'cần được đặt trong'], ['Truy vấn sau', 'Truy vấn dưới đây'], ['Báo cáo đã trình bày các nội dung', 'Báo cáo đã lần lượt trình bày'], ['Báo cáo này', 'Bài báo cáo này'], ['sau mỗi lần sửa', 'sau mỗi lần cập nhật'], ['học phần, dùng', 'học phần, sử dụng']],
+    en: [['is related to', 'involves'], ['in order to', 'to'], ['This report is about', 'This report studies'], ['It has', 'It is organised in'], ['however', 'yet'], ['a number of', 'several'], ['because', 'since'], ['shows', 'sets out'], ['uses', 'relies on'], ['many', 'numerous']],
   };
-  A['rp-keep'] = el => { const w = W(el.dataset.id), b = w && blockOf(w, el.dataset.s, el.dataset.b); if (!b) return; delete b.prev; delete b.changed; saved(w, 'Kept the assistant’s paragraph'); requestAnimationFrame(() => $(`#rp-b-${b.id} .rp-block__edit`)?.focus({ preventScroll: true })); };
-  A['rp-restore-mine'] = el => { const w = W(el.dataset.id), b = w && blockOf(w, el.dataset.s, el.dataset.b); if (!b || b.prev == null) return; b.text = b.prev; delete b.prev; delete b.changed; saved(w, 'Restored your paragraph'); requestAnimationFrame(() => $(`#rp-b-${b.id} .rp-block__edit`)?.focus({ preventScroll: true })); };
-
-  /* ═══════════════ Headings: rename, write again, move, delete, add, numbered ═══════════════ */
-  A['rp-rename'] = el => { const w = W(el.dataset.id); if (!w || !canEdit(w)) return; closeEdit(w); ru(w).rename = el.dataset.s; refresh(); requestAnimationFrame(() => { const t = $('#rp-rename-in'); t?.focus(); t?.select(); }); };
-  A['rp-rename-cancel'] = el => { const w = W(el.dataset.id); if (!w || !ru(w).rename) return; const id = ru(w).rename; ru(w).rename = null; refresh(); requestAnimationFrame(() => $(`#rp-h-${id} .rp-h__btn`)?.focus()); };
-  /** Enter or leaving the field applies it (an empty name keeps the old one). Runs twice on Enter, so it is idempotent. */
-  A['rp-rename-done'] = el => {
-    const w = W(el.dataset.id), u = w && ru(w); if (!u?.rename) return;
-    const s = secOf(w, u.rename), name = el.value.trim().replace(/\s+/g, ' ');
-    u.rename = null;
-    if (s && name && name !== s.title) { s.title = name; saved(w, 'Renamed a heading'); } else refresh();
-  };
-  MENUS['rp-sec'] = el => {
-    const w = W(el.dataset.id), r = rep(w), i = r.sections.findIndex(s => s.id === el.dataset.s), s = r.sections[i]; if (!s) return [];
-    const [up, down] = siblings(r, i), leaf = !((r.sections[i + 1]?.level || 0) > s.level);
-    return [
-      ...(leaf ? [{ label: s.blocks.length ? 'Write again' : 'Write this section', icon: 'pencil', run: () => writeAgain(w, s.id) }, { sep: true }] : []),
-      { label: 'Move up', icon: 'arrow-up', disabled: up < 0, run: () => move(w, s.id, -1) },
-      { label: 'Move down', icon: 'arrow-down', disabled: down < 0, run: () => move(w, s.id, 1) },
-      { sep: true },
-      { label: s.level === 1 ? 'Add section' : 'Add section below', icon: 'plus', run: () => addSection(w, s.id, false) },
-      { label: 'Add chapter below', icon: 'plus', run: () => addSection(w, s.id, true) },
-      { label: 'Numbered', icon: 'list', checked: s.numbered, run: () => { s.numbered = !s.numbered; saved(w, 'Changed the numbering'); } },
-      { sep: true },
-      { label: 'Delete', icon: 'trash', danger: true, run: () => delSection(w, s.id) },
-    ];
-  };
-  /** The headings a section can change places with: the one before and the one after at its level, under the same parent. */
-  function siblings(r, i) {
-    const lv = r.sections[i].level; let up = -1, down = -1;
-    for (let j = i - 1; j >= 0 && r.sections[j].level >= lv; j--) if (r.sections[j].level === lv) { up = j; break; }
-    const end = endOf(r, i); if (r.sections[end]?.level === lv) down = end;
-    return [up, down];
+  function reworded(r, text, turn) { let n = 0; const out = PHRASES[r.lang].reduce((s, [a, b], i) => (s.includes(a) && (turn ? i % 2 === turn % 2 : true) && n++ < 5 ? s.replace(a, b) : s), text); return out; }
+  /** Spacing, a capital after a semicolon list, the full stop at the end. */
+  const proofread = (r, text, whole = true) => { const s = text.replace(/\s+/g, ' ').replace(/\s+([,.;:!?])/g, '$1').replace(/([,;:])(?=\p{L})/gu, '$1 '); return whole ? s.replace(/([^.!?…:\]])$/, '$1.') : s; };
+  /** What was asked in one's own words, as an action. */
+  function intent(text) {
+    const q = fold(text || '');
+    return /(ngan|gon|rut|short|brief|concise|trim)/.test(q) ? 'SHORTEN' : /(nguon|trich dan|can cu|cite|source|reference)/.test(q) ? 'CITE' : /(chinh ta|loi go|spelling|typo|grammar)/.test(q) ? 'PROOFREAD'
+      : /(cac buoc|steps)/.test(q) ? 'STEPS' : /(lap bang|thanh bang|bang so sanh|bang yeu cau|table)/.test(q) ? 'TABLE' : /(chi tiet|dai hon|them|bo sung|viet mot doan|add |more|longer|detail|write a short)/.test(q) ? 'EXPAND' : 'IMPROVE';
   }
-  const focusHead = id => requestAnimationFrame(() => { const el = $('#rp-s-' + id); el?.scrollIntoView({ block: 'nearest', behavior: smooth() }); $(`#rp-s-${id} .rp-head__more`)?.focus({ preventScroll: true }); });
-  function move(w, sid, dir) {
-    const r = rep(w), i = r.sections.findIndex(s => s.id === sid), [up, down] = siblings(r, i); if ((dir < 0 ? up : down) < 0) return;
-    closeEdit(w);
-    const part = r.sections.splice(i, endOf(r, i) - i);
-    const at = dir < 0 ? up : endOf(r, i);   // after the cut, the next sibling sits at i: land behind its subtree
-    r.sections.splice(at, 0, ...part);
-    saved(w, 'Moved a section'); focusHead(sid);
+  const used = new Map();   // passages a box has already drawn on, so "Write again" finds others
+  /** The new text for a request ({ text }), or why there is none ({ note }). `r` is a copy whose references may grow. */
+  function compose(w, r, req, at, turn) {
+    const vi = r.lang === 'vi', s = r.sections.find(x => x.id === at.section), base = (req.draft ?? req.text).trim(), ask = req.instruction || '', kind = req.action || intent(ask), head = `${s?.title || ''} ${r.cover.title}`;
+    const more = q => evidenceFor(r, s).map(id => passage(r, id, q, id === s?.doc)).find(Boolean);
+    if (at.part.startsWith('f:') && !base) return at.part === 'f:summary' ? { text: writeSummary(w, r) } : { note: 'Only you can write this part.' };
+    if (!base) {
+      const next = X.editor.parse(req.after)[0];
+      if (/(câu dẫn|introduces the figure)/.test(ask) && next?.name) return { text: vi ? `[#${next.name}] ${next.kind === 'table' ? 'trình bày' : 'minh họa'} ${lower(r, next.caption || 'nội dung của mục này')}.` : `[#${next.name}] ${next.kind === 'table' ? 'sets out' : 'shows'} ${lower(r, next.caption || 'what this section covers')}.` };
+      if (s && !s.blocks.length && !turn) return { text: X.editor.textOf(writeSection(w, r, s)) };
+      return { text: more(`${ask} ${req.before.slice(-400)} ${head}`) || gapOf(r, ask || (vi ? `nội dung tiếp theo cho mục “${s?.title || ''}”` : `what comes next in “${s?.title || ''}”`)) };
+    }
+    if (req.inline) {
+      const cut = kind === 'SHORTEN' ? shortened(base) || base.replace(/,\s[^,]*$/, '') : kind === 'EXPAND' ? `${base} ${more(`${base} ${head}`) || gapOf(r, ask || (vi ? 'ý cần nói rõ thêm' : 'what to say in more detail'))}` : kind === 'CITE' ? cited(r, s, base) : kind === 'PROOFREAD' ? proofread(r, base, false) : reworded(r, base, turn);
+      return cut && cut !== base ? { text: cut } : { note: NOTHING[kind] || NOTHING.IMPROVE };
+    }
+    const blocks = X.editor.parse(base), ps = blocks.filter(b => b.kind === 'p' && b.text.trim()), words = blocks.filter(b => b.kind === 'p' || b.kind === 'list');
+    if (kind === 'STEPS') { const lines = words.flatMap(b => (b.kind === 'list' ? b.text.split('\n') : b.text.split(SENT))).map(l => l.trim()).filter(Boolean); return { text: lines.map(l => `1. ${l}`).join('\n') }; }
+    if (kind === 'TABLE') {
+      const lines = words.flatMap(b => (b.kind === 'list' ? b.text.split('\n') : b.text.split(SENT))).map(l => l.trim().replace(/\|/g, '/')).filter(Boolean), g = x => gapOf(r, x), name = uid('bang');
+      return { text: `${base}\n\n[#${name}] ${vi ? 'tổng hợp các ý trên' : 'gathers the points above'}.\n\n${vi ? 'Bảng: Các ý chính' : 'Table: Main points'} {#${name}}\n${vi ? '| STT | Nội dung | Ghi chú |' : '| No. | Point | Note |'}\n|---|---|---|\n${lines.map((l, i) => `| ${i + 1} | ${l} | ${g(vi ? 'ghi chú' : 'note')} |`).join('\n')}` };
+    }
+    if (kind === 'EXPAND') { const z = ps.at(-1) || words.at(-1), add = more(`${z?.text || ''} ${ask} ${head}`) || gapOf(r, ask ? lower(r, ask.replace(/[.:;].*$/, '')) : vi ? 'ý cần triển khai thêm; tài liệu đang dùng không còn đoạn nào phù hợp' : 'what to develop here; the documents in use hold nothing more on it'); if (z?.kind === 'p') z.text += ` ${add}`; else blocks.push(para(add)); return { text: X.editor.textOf(blocks) }; }
+    ps.forEach(b => {
+      if (kind === 'SHORTEN') b.text = shortened(b.text) || b.text; else if (kind === 'CITE') b.text = cited(r, s, b.text) || b.text; else if (kind === 'PROOFREAD') b.text = proofread(r, b.text);
+      else {
+        // Another version of a cited paragraph may be drawn again from its document; the student's own words are only reworded.
+        const key = turn % 2 && (b.text.match(/\[@([A-Za-z0-9_-]+)\]/) || [])[1], source = key && r.refs.find(x => x.key === key)?.source;
+        b.text = (source && passage(r, source, `${b.text} ${head}`, true)) || reworded(r, b.text, turn) || b.text;
+      }
+    });
+    if (kind !== 'SHORTEN' && kind !== 'CITE') blocks.filter(b => b.kind === 'list').forEach(b => { b.text = b.text.split('\n').map(l => l.replace(/\s+$/, '')).join('\n'); });
+    const text = X.editor.textOf(blocks);
+    return text !== base ? { text } : { note: NOTHING[kind] || NOTHING.IMPROVE };
   }
-  function delSection(w, sid) {
-    const r = rep(w), i = r.sections.findIndex(s => s.id === sid); if (i < 0) return;
-    closeEdit(w);
-    const part = r.sections.splice(i, endOf(r, i) - i), name = part[0].title;
-    saved(w, 'Deleted a section');
-    requestAnimationFrame(() => $('#rp-doc')?.focus?.());
-    toast(`Deleted “${name}”`, { action: { label: 'Undo', run: () => { r.sections.splice(Math.min(i, r.sections.length), 0, ...part); saved(w, 'Restored a section'); focusHead(sid); } } });
+  const NOTHING = { SHORTEN: 'This is already as short as it can be.', CITE: 'No passage in your documents supports this. Add a document, or add the reference yourself.', PROOFREAD: 'No spelling mistake found.', IMPROVE: 'Nothing to rewrite here. Say what you want changed.' };
+  /** The same words with the passage that supports them cited at the end; null when no document does. */
+  function cited(r, s, text) {
+    const hit = evidenceFor(r, s).map(id => ({ id, ch: X.cite.best(docById(id), text) })).filter(x => x.ch && tokens(text).filter(t => fold(x.ch.text).includes(t)).length >= 2).find(x => !text.includes(`[@${keyOf(x.id)}]`));
+    return hit ? `${text.replace(/[.…]$/, '')} [@${refFor(r, hit.id).key}]${/[.…]$/.test(text) ? '.' : ''}` : null;
   }
-  /** Add section: after this one at its level (a chapter gets it as its last section). Add chapter: after this chapter.
-      The new heading opens for its name. */
-  function addSection(w, sid, chapter) {
-    const r = rep(w), i = r.sections.findIndex(s => s.id === sid), s = r.sections[i], t = L[r.lang]; if (!s) return;
-    closeEdit(w);
-    let top = i; while (r.sections[top].level > 1 && top > 0) top--;
-    const fresh = chapter ? sec(1, t.newCh) : sec(Math.max(2, s.level), t.newSec);
-    r.sections.splice(chapter ? endOf(r, top) : endOf(r, i), 0, fresh);
-    keep(w, chapter ? 'Added a chapter' : 'Added a section'); ru(w).rename = fresh.id; w.updated = Date.now(); persist(); refresh();
-    requestAnimationFrame(() => { const el = $('#rp-rename-in'); el?.scrollIntoView({ block: 'center', behavior: smooth() }); el?.focus({ preventScroll: true }); el?.select(); });
+  /** Plays a request as the stream does; returns how to stop it. */
+  function suggest(w, req, at, on) {
+    const own = rep(w), mine_ = used.get(at.box) || { passages: [...own.used], turn: 0 }, r = { ...own, refs: clone(own.refs), used: mine_.passages }, fail = S.pageState === 'error';
+    used.set(at.box, mine_); let live = true;
+    const kind = req.action || intent(req.instruction), looks = !['SHORTEN', 'PROOFREAD', 'IMPROVE', 'STEPS', 'TABLE'].includes(kind) || !req.text;
+    (async () => {
+      const wait = async ms => { await sleep(ms); return live; };
+      if (!(await wait(250))) return;
+      if (looks) { on({ step: { kind: 'SEARCH', items: evidenceFor(r, null).map(id => docTitle(docById(id))) } }); if (!(await wait(1100))) return; }
+      if (fail) { on({ error: true }); return; }
+      const out = compose(w, r, req, at, mine_.turn++);
+      if (out.note) { if (await wait(400)) on({ note: out.note }); return; }
+      on({ step: { kind: 'WRITE', items: [] } }); if (!(await wait(450))) return;
+      const bits = out.text.match(/\[[^\]]*\][.,;]?\s*|\S+\s*|\s+/g) || [], n = Math.max(1, Math.ceil(bits.length / 60));
+      for (let i = 0; i < bits.length; i += n) { on({ delta: bits.slice(i, i + n).join('') }); if (!(await wait(36))) return; }
+      on({ done: { text: out.text, refs: r.refs.filter(x => !own.refs.some(y => y.key === x.key) && out.text.includes(`[@${x.key}]`)) } });
+    })();
+    return () => { live = false; };
   }
-  /** Write again (the server's `Write: N`): this section's own text only, on its own short run. */
-  async function writeAgain(w, sid) {
-    const r = rep(w), s = secOf(w, sid), u = ru(w); if (!s || !canEdit(w) || u.busy) return;
-    closeEdit(w);
-    const before = s.blocks, busy = (u.busy = { sid, kind: 'write' });
-    s.blocks = []; refresh(); srAnnounce(`Writing ${headText(r, numbering(r), s)}`);
-    await sleep(1300);
-    if (u.busy !== busy) return;
-    u.busy = null;
-    if (!secOf(w, sid)) { refresh(); return; }
-    s.blocks = writeSection(w, r, s);
-    saved(w, `Wrote again ${s.title}`); focusHead(sid);
-    if (before.length) toast(`Wrote “${s.title}” again`, { action: { label: 'Undo', run: () => { if (secOf(w, sid)) { s.blocks = before; saved(w, 'Restored a section'); } } } });
-  }
-  A['rp-write'] = el => { const w = W(el.dataset.id); if (w) writeAgain(w, el.dataset.s); };
 
   /* ═══════════════ Changes asked for in the conversation (ReviseArtifact through `revise_artifact`) ═══════════════
      The student-report skill's lines — `Paragraph: N.B` + `Action: shorten` for each paragraph of a section, `Write: N`
@@ -1115,15 +967,14 @@ HAVING COUNT(d.MaSV) < l.SiSo;
   /** A section shorter: its first half of written paragraphs kept (at least one), each of those cut to its first
       sentences where it can be. `{ texts, drop }`, or null when nothing can be cut. Never adds anything. */
   function shorter(w, sid) {
-    const r = rep(w), s = secOf(w, sid); if (!s) return null;
+    const s = secOf(w, sid); if (!s) return null;
     const ps = s.blocks.filter(b => b.kind === 'p' && b.text.trim()), keepN = Math.max(1, Math.ceil(ps.length / 2));
-    const texts = ps.slice(0, keepN).map(b => [b.id, assistResult(w, r, s, b, 'shorten').text]).filter(x => x[1]), drop = ps.slice(keepN).map(b => b.id);
+    const texts = ps.slice(0, keepN).map(b => [b.id, shortened(b.text.trim())]).filter(x => x[1]), drop = ps.slice(keepN).map(b => b.id);
     return texts.length || drop.length ? { texts, drop } : null;
   }
   /** Applies a change: { sid, kind: 'shorten', texts } · { sid, kind: 'write' } · { kind: 'empty' } (a new run). */
   function revise(w, change) {
     const r = rep(w); if (!r || w.status === 'generating') return false;
-    closeEdit(w);
     if (change.kind === 'empty') { delete r.halt; Object.assign(w, { status: 'generating', gen: { pct: 0, started: Date.now(), steps: [], fail: S.pageState === 'error' }, updated: Date.now() }); persist(); run(w); return true; }
     const s = secOf(w, change.sid); if (!s) return false;
     if (change.kind === 'shorten') { change.texts.forEach(([id, text]) => { const b = s.blocks.find(x => x.id === id); if (b) b.text = text; }); s.blocks = s.blocks.filter(b => !change.drop.includes(b.id)); }
@@ -1135,7 +986,7 @@ HAVING COUNT(d.MaSV) < l.SiSo;
   /** Front parts in or out (the menu stays a list of what the report can open with). */
   MENUS['rp-front'] = el => {
     const w = W(el.dataset.id), r = rep(w), t = L[r.lang];
-    return FRONT.map(k => ({ html: `<span class="grow truncate" translate="no">${esc(t.front[k])}</span>`, checked: r.front.includes(k), run: () => { closeEdit(w); r.front = FRONT.filter(x => (x === k ? !r.front.includes(k) : r.front.includes(x))); saved(w, 'Changed the front parts'); } }));
+    return FRONT.map(k => ({ html: `<span class="grow truncate" translate="no">${esc(t.front[k])}</span>`, checked: r.front.includes(k), run: () => { r.front = FRONT.filter(x => (x === k ? !r.front.includes(k) : r.front.includes(x))); saved(w, 'Changed the front parts'); } }));
   };
 
   /* ═══════════════ Cover, layout, references, versions ═══════════════ */
@@ -1171,7 +1022,7 @@ HAVING COUNT(d.MaSV) < l.SiSo;
   };
   A['rp-sample'] = el => { const w = W(el.dataset.id); if (!w) return; ru(w).sample = true; refresh(); requestAnimationFrame(() => $('.rp-pane [data-act="rl-pick"]')?.focus()); };
   A['rp-standard'] = el => { const w = W(el.dataset.id), r = rep(w); if (!r || !canEdit(w)) return; const was = r.layout; r.layout = { ...X.reportLayout.STANDARD }; Object.assign(ru(w), { sample: false, marginErr: null }); X.reportLayout.reset(w.id); saved(w, 'Changed the layout'); toast('Back to the standard layout', { action: { label: 'Undo', run: () => { r.layout = was; saved(w, 'Changed the layout'); } } }); };
-  A['rp-ref'] = el => { const w = W(el.dataset.id), x = rep(w)?.refs.find(y => y.key === el.dataset.key); if (!x || !canEdit(w)) return; x.text = el.value; touch(w, 'Changed the references'); };
+  A['rp-ref'] = el => { const w = W(el.dataset.id), x = rep(w)?.refs.find(y => y.key === el.dataset.key); if (!x || !canEdit(w)) return; x.text = el.value; touch(w, 'Changed the references'); soon(w); };
   A['rp-ref-add'] = el => {
     const w = W(el.dataset.id), r = rep(w); if (!r || !canEdit(w)) return;
     let n = r.refs.length + 1; while (r.refs.some(x => x.key === 'ref-' + n)) n++;
@@ -1185,20 +1036,18 @@ HAVING COUNT(d.MaSV) < l.SiSo;
     saved(w, 'Changed the references');
     toast('Deleted the reference', { action: { label: 'Undo', run: () => { r.refs.splice(Math.min(i, r.refs.length), 0, gone); saved(w, 'Changed the references'); } } });
   };
-  A['rp-ref-cite'] = el => { const w = W(el.dataset.id); if (!w) return; if (S.drawer) closeDrawer(); insertAtCaret(w, `[@${el.dataset.key}]`); };
+  A['rp-ref-cite'] = el => { if (S.drawer) closeDrawer(); X.editor.insert(`[@${el.dataset.key}]`); };
   A['rp-ver'] = el => {
     const w = W(el.dataset.id), r = rep(w), v = r?.versions.find(x => x.id === el.dataset.v); if (!v || !canEdit(w)) return;
-    closeEdit(w);
     Object.assign(r, JSON.parse(v.snap));
     saved(w, 'Restored an earlier version');
     toast('Version restored');
   };
 
   /* ═══════════════ Print view and download ═══════════════ */
-  A['rp-view'] = el => { const w = curWork(); if (!w) return; closeEdit(w); ru(w).view = el.dataset.value; refresh(); $('#work-scroll')?.scrollTo({ top: 0 }); };
+  A['rp-view'] = el => { const w = curWork(); if (!w) return; ru(w).view = el.dataset.value; refresh(); $('#work-scroll')?.scrollTo({ top: 0 }); };
   A['rp-download'] = el => {
     const w = W(el.dataset.id), r = rep(w); if (!r) return;
-    closeEdit(w);
     S.ui.rpDl = { format: 'word', ai: r.ai.on, text: r.ai.text };
     openModal('rp-download', { id: w.id });
   };
@@ -1241,8 +1090,8 @@ HAVING COUNT(d.MaSV) < l.SiSo;
     const r = rep(w), num = numbering(r), t = L[r.lang], l = r.layout, br = '<br clear="all" style="page-break-before:always">';
     const text = html => html.replace(/<mark class="rp-gap">/g, '<span style="background:#ffe9a8">').replace(/<\/mark>/g, '</span>').replace(/ translate="no"| class="[^"]*"/g, '');
     const head = (s, tag) => `<${tag}>${esc(headText(r, num, s))}</${tag}>`;
-    const sections = list => list.map(s => (s.level === 1 ? br : '') + head(s, `h${s.level}`) + s.blocks.map(b => text(blockBody(w, r, num, b, true))).join('')).join('');
-    const front = r.front.map(k => `${br}<h1>${esc(t.front[k])}</h1>${FRONT_TEXT.includes(k) ? `<p>${text(r.text[k].trim() ? inline(w, r, num, r.text[k], true) : `<mark class="rp-gap">${esc(gapOf(r, t.front[k].toLowerCase()))}</mark>`)}</p>` : k === 'abbreviations' ? `<table>${abbrOf(r).map(([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join('')}</table>` : ''}`).join('');
+    const sections = list => list.map(s => (s.level === 1 ? br : '') + head(s, `h${s.level}`) + s.blocks.map(b => text(blockBody(r, num, b))).join('')).join('');
+    const front = r.front.map(k => `${br}<h1>${esc(t.front[k])}</h1>${FRONT_TEXT.includes(k) ? (r.text[k].trim() ? paras(r.text[k]).map(l => inline(num, l)) : [`<mark class="rp-gap">${esc(gapOf(r, t.front[k].toLowerCase()))}</mark>`]).map(x => `<p>${text(x)}</p>`).join('') : k === 'abbreviations' ? `<table>${abbrOf(r).map(([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join('')}</table>` : ''}`).join('');
     const refs = `${br}<h1>${esc(t.refs)}</h1>${refOrder(r, num).map(x => `<p>${x.n ? `[${x.n}] ` : ''}${text(filled(r, x.ref.text, r.lang === 'vi' ? 'thông tin tài liệu' : 'reference details'))}</p>`).join('')}`;
     const main = r.sections.filter((s, i) => !inAppendix(r, i)), app = r.sections.filter((s, i) => inAppendix(r, i));
     return `<!doctype html><html lang="${r.lang}"><head><meta charset="utf-8"><title>${esc(r.cover.title || w.title)}</title><style>@page{margin:${l.top}cm ${l.right}cm ${l.bottom}cm ${l.left}cm}body{font-family:${fontOf(l)};font-size:${l.size}pt;line-height:${l.line}}h1{text-align:center;text-transform:uppercase;font-size:${l.size + 1}pt}h2,h3{font-size:${l.size}pt}p{text-align:justify}table{border-collapse:collapse;width:100%}td,th{border:1px solid #000;padding:4pt}pre{border:1px solid #000;padding:6pt;font-size:10pt}</style></head><body>${text(coverPage(r))}${front}${sections(main)}${refs}${sections(app)}${r.ai.on ? `${br}<h1>${esc(t.ai)}</h1><p>${esc(r.ai.text)}</p>` : ''}</body></html>`;
@@ -1258,7 +1107,7 @@ HAVING COUNT(d.MaSV) < l.SiSo;
       s.blocks.forEach(b => {
         if (b.kind === 'table') out.push(`${num.cap.get(b.id)}. ${b.caption}`, ...b.rows.map(row => row.join(' | ')), '');
         else if (b.kind === 'figure') out.push(`${num.cap.get(b.id)}. ${b.caption}`, '');
-        else if (b.kind === 'list') out.push(...b.text.split('\n').flatMap(l => wrap('- ' + plain(l))), '');
+        else if (b.kind === 'list') out.push(...b.text.split('\n').flatMap(l => wrap('- ' + plain(l.trim()))), '');
         else out.push(...(b.kind === 'code' ? b.text.split('\n') : wrap(plain(b.text))), '');
       });
     });
@@ -1277,8 +1126,7 @@ HAVING COUNT(d.MaSV) < l.SiSo;
   }
   function after(w) {
     if (!rep(w)) return;
-    if (ru(w).view === 'print') paginate();
-    grow($('#rp-edit-in'));
+    if (ru(w).view === 'print') paginate(); else X.editor.mount('rp:' + w.id);
   }
   /* Crossing 1280 px swaps the columns for drawers (and back); print view measures its pages again at the new width. */
   let wasWide = null, resized = 0;
@@ -1286,9 +1134,6 @@ HAVING COUNT(d.MaSV) < l.SiSo;
     clearTimeout(resized);
     resized = setTimeout(() => { const w = curWork(), now = wide(); if (w && (now !== wasWide || ru(w).view === 'print')) { if (now && S.drawer?.name?.startsWith('rp-')) S.drawer = null; refresh(); } wasWide = now; }, 120);
   });
-  /* Escape leaves the open block (its text is already kept). */
-  A['esc-page'] = (prev => () => { const w = curWork(); if (w && (ru(w).edit || ru(w).rename)) { const u = ru(w); if (u.edit) A['rp-edit-done']({ dataset: { id: w.id } }); else { u.rename = null; refresh(); } return true; } return prev ? prev() : false; })(A['esc-page']);
-
   const typeLine = w => { const r = rep(w), o = w.options.report; return TYPES[r?.type || o.type]?.[0] || 'Auto type'; };
   const kind = {
     label: 'Report', icon: 'graduation', noun: 'report', what: 'report', ownDownload: true,
@@ -1299,9 +1144,9 @@ HAVING COUNT(d.MaSV) < l.SiSo;
     request: w => [typeLine(w), w.options.report.layout?.from ? 'Department sample' : 'Standard layout', w.options.report.draft ? 'Continue from my file' : ''],
     // Until the outline is saved the run is a chat turn (work.js genState); then the report itself, filling in. Stop
     // cancels the operation: once the outline is saved the report stays as it stands (halt).
-    run, live: (w, ctx) => (rep(w) ? render(w, ctx) : ''),
+    run, live: w => (rep(w) ? render(w) : ''),
     // A report kept from before reports had a page of their own holds no text to show: it is started again.
-    render: (w, ctx) => (rep(w) ? render(w, ctx) : emptyState({ icon: 'graduation', title: 'This report was started in an earlier version', desc: 'Start it again from its topic and files: it is written at once.', actions: ctx.isOwner ? btn('Start again', { v: 'primary', icon: 'retry', act: 'work-setup', data: { id: w.id } }) : '', boxed: true })),
+    render: (w, ctx) => (rep(w) ? render(w) : emptyState({ icon: 'graduation', title: 'This report was started in an earlier version', desc: 'Start it again from its topic and files: it is written at once.', actions: ctx.isOwner ? btn('Start again', { v: 'primary', icon: 'retry', act: 'work-setup', data: { id: w.id } }) : '', boxed: true })),
     panel, actions, after, showNext: () => false,
     summary: w => { const r = rep(w); return r ? `${TYPES[r.type][0]} · ${plural(wordsOf(r), 'word')}` : 'Report'; },
     menu: w => (rep(w) ? [{ label: 'Version history', icon: 'history', run: () => openTab(w, 'versions') }] : []),

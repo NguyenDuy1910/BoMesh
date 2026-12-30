@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -24,7 +25,7 @@ from api.dto.conversations import CitationMessage, citation_message
 from api.dto.operations import register_response_message
 from bomesh import etag as etags
 from bomesh.db.models import Artifact, Item
-from bomesh.errors import InvalidArgument
+from bomesh.errors import InvalidArgument, rpc_status
 from bomesh.services.artifacts.artifact_store import ARTIFACT_STATE, artifact_name
 from bomesh.services.artifacts.artifacts import KIND
 from bomesh.services.artifacts.quiz import LETTERS
@@ -39,6 +40,15 @@ from bomesh.services.artifacts.records import (
     ReviewEntry,
     Revise,
     RevisionRecord,
+)
+from bomesh.services.artifacts.report_plan import AssistScope
+from bomesh.services.artifacts.suggesting import (
+    EditAction,
+    EditRequest,
+    SuggestionDelta,
+    SuggestionDone,
+    SuggestionEvent,
+    SuggestionStep,
 )
 from bomesh.services.artifacts.support import revision_name
 from bomesh.services.artifacts.templates import TEMPLATE_KINDS, ArtifactTemplate, TemplateKind
@@ -176,6 +186,14 @@ class OutlineMessage(ProtoMessage):
     chapters: ChapterRange
 
 
+class ArtifactTemplateAssistMessage(ProtoMessage):
+    """``ArtifactTemplateAssist``: a quick request of a document type."""
+
+    label: dict[str, str]
+    instruction: dict[str, str]
+    scope: AssistScope
+
+
 class ArtifactTemplateMessage(ProtoMessage):
     """``ArtifactTemplate``. Output only."""
 
@@ -190,6 +208,7 @@ class ArtifactTemplateMessage(ProtoMessage):
     tone: str | None = None
     outline: OutlineMessage | None = None
     options: dict[str, str] | None = None
+    assists: list[ArtifactTemplateAssistMessage] | None = None
 
 
 class ListArtifactTemplatesResponse(ProtoMessage):
@@ -219,6 +238,13 @@ def artifact_template_message(workspace_id: UUID, template: ArtifactTemplate) ->
             else None
         ),
         options=dict(template.options) if template.options is not None else None,
+        assists=[
+            ArtifactTemplateAssistMessage(
+                label=dict(assist.label), instruction=dict(assist.instruction), scope=assist.scope
+            )
+            for assist in template.assists
+        ]
+        or None,
     )
 
 
@@ -429,6 +455,73 @@ class ReviseArtifactRequest(ProtoMessage):
             instructions=self.instructions,
             cells=tuple(CellKey(cell.option, cell.criterion) for cell in self.cells or []),
         )
+
+
+class SuggestArtifactEditRequest(ProtoMessage):
+    text: str = Field(default="", max_length=20_000)
+    before: str = Field(default="", max_length=6_000)
+    after: str = Field(default="", max_length=3_000)
+    inline: bool = False
+    action: EditAction | None = None
+    instruction: str = Field(default="", max_length=2_000)
+    draft: str = Field(default="", max_length=20_000)
+
+    def request(self) -> EditRequest:
+        return EditRequest(
+            text=self.text,
+            before=self.before,
+            after=self.after,
+            inline=self.inline,
+            action=self.action,
+            instruction=self.instruction,
+            draft=self.draft,
+        )
+
+
+class SuggestionStepMessage(ProtoMessage):
+    """Data of ``suggestion.step``."""
+
+    kind: str
+    items: list[str]
+
+
+class SuggestionDeltaMessage(ProtoMessage):
+    """Data of ``suggestion.delta``."""
+
+    text: str
+
+
+class SuggestedReferenceMessage(ProtoMessage):
+    key: str
+    text: str
+    source: str
+
+
+class SuggestionMessage(ProtoMessage):
+    """Data of ``suggestion.done``: ``ArtifactEditSuggestion``."""
+
+    text: str
+    references: list[SuggestedReferenceMessage]
+
+
+def suggestion_event_frame(sequence: int, event: SuggestionEvent) -> str:
+    """One Server-Sent Event of SuggestArtifactEdit; ``id`` is its sequence on the connection."""
+    if isinstance(event, SuggestionStep):
+        name, data = "step", SuggestionStepMessage(kind=event.kind, items=list(event.items)).model_dump_json()
+    elif isinstance(event, SuggestionDelta):
+        name, data = "delta", SuggestionDeltaMessage(text=event.text).model_dump_json()
+    elif isinstance(event, SuggestionDone):
+        message = SuggestionMessage(
+            text=event.text,
+            references=[
+                SuggestedReferenceMessage(key=entry.key, text=entry.text, source=entry.source)
+                for entry in event.references
+            ],
+        )
+        name, data = "done", message.model_dump_json()
+    else:
+        name, data = "error", json.dumps(rpc_status(event.error), ensure_ascii=False)
+    return f"id: {sequence}\nevent: suggestion.{name}\ndata: {data}\n\n"
 
 
 class CommitArtifactRequest(ProtoMessage):
@@ -680,6 +773,7 @@ __all__ = [
     "QuizPaperMessage",
     "ReviseArtifactRequest",
     "RollbackArtifactRequest",
+    "SuggestArtifactEditRequest",
     "UndeleteArtifactRequest",
     "View",
     "artifact_filters",

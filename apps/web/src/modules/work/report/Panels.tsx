@@ -7,7 +7,6 @@ import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { EmptyState, IconButton, LinkButton, SectionTabs } from "@/components/ui";
 import {
   AlertIcon,
-  ArrowRightIcon,
   CheckCircleIcon,
   FileTextIcon,
   type IconComponent,
@@ -23,6 +22,7 @@ import {
 import { reportText } from "@/i18n/messages/report";
 import { workText } from "@/i18n/messages/work";
 import { activeLang } from "@/lib/i18n";
+import { GAP } from "@/modules/editor/grammar";
 
 import { VersionList } from "../components/VersionList";
 import { DocxLayoutError, LAYOUT_LIMITS, REPORT_FONTS, layoutFromSample, readSampleFile, type LayoutNote, type PageNumber, type ReportHeader } from "../docx-layout";
@@ -31,7 +31,6 @@ import { CoverPage } from "./Document";
 import {
   COVER_TEXTS,
   FRONT_PARTS,
-  GAP,
   MAX_REFERENCES,
   MAX_STUDENTS,
   STANDARD,
@@ -85,77 +84,88 @@ const CHECK_ICON: Record<Check["code"], IconComponent> = {
   name_duplicate: ImageIcon,
 };
 
-/** The computed list of what still needs the person; each item goes to its place. */
+/**
+ * What still needs the person, one line each, gathered under the part it is in. A line goes to its place: a gap comes
+ * selected, ready to be typed over.
+ */
 function CheckPanel() {
-  const { t, jump, setUi } = useTools();
+  const { t, jump, reveal, setUi } = useTools();
   const { labels } = useLayout();
   const { checks, citationNumbers, references } = useReview();
   const c = t.check;
   const coverField = (key: string) => (key === "title" ? t.cover.reportTitle : key === "logo" ? t.doc.logo : key in t.cover ? String(t.cover[key as CoverText]) : key);
-  const sectionName = (check: PlacedCheck) => (check.where ? c.section(check.where.number, check.where.title) : t.doc.preamble);
-  const describe = (check: PlacedCheck): { title: string; text?: string; action: string; go: () => void } => {
-    const toPlace = () => {
-      if (check.place) jump(check.place);
-    };
+  const describe = (check: PlacedCheck): { text: string; go: () => void } => {
+    const place = { section: check.section, block: check.block };
     switch (check.code) {
       case "cover_gap":
-        return { title: check.key === "students" ? c.coverStudents : c.coverGap(coverField(check.key ?? "")), action: c.fillCover, go: () => setUi({ tab: "cover", drawer: "panel", focus: check.key ?? undefined }) };
+        return { text: check.key === "students" ? c.students : coverField(check.key ?? ""), go: () => setUi({ tab: "cover", drawer: "panel", focus: check.key ?? undefined }) };
       case "front_gap":
-        return { title: c.frontGap(labels.front[check.key as keyof typeof labels.front] ?? check.key ?? ""), action: c.go, go: () => jump(anchors.front(check.key ?? "")) };
+        return { text: labels.front[check.key as keyof typeof labels.front] ?? check.key ?? "", go: () => jump(anchors.front(check.key ?? "")) };
       case "section_empty":
-        return { title: c.sectionEmpty(sectionName(check)), action: c.go, go: toPlace };
+        return { text: c.empty, go: () => reveal(place) };
       case "section_gap":
-        return { title: c.sectionGap(sectionName(check)), text: check.detail.replace(/^\[|\]$/g, "") || c.sectionGapText, action: c.go, go: toPlace };
+        return { text: check.detail.replace(/^\[[^:\]]*:?\s*|\]$/g, "") || c.gap, go: () => reveal({ ...place, gap: check.detail }) };
       case "reference_incomplete":
         return {
-          title: c.referenceIncomplete(citationNumbers.get(check.key ?? "") ?? references.findIndex((r) => r.reference.key === check.key) + 1),
-          action: c.editReference,
+          text: c.incomplete(citationNumbers.get(check.key ?? "") ?? references.findIndex((r) => r.reference.key === check.key) + 1),
           go: () => setUi({ tab: "references", drawer: "panel", focus: check.key ?? undefined }),
         };
       case "citation_unknown":
-        return { title: c.citationUnknown(check.key ?? ""), text: sectionName(check), action: c.go, go: toPlace };
+        return { text: c.citation, go: () => reveal(place) };
       case "crossref_unknown":
-        return { title: c.crossrefUnknown(check.key ?? ""), text: sectionName(check), action: c.go, go: toPlace };
+        return { text: c.crossref, go: () => reveal(place) };
       case "caption_unmentioned":
-        return { title: c.captionUnmentioned(check.detail || t.table.untitled), text: c.captionUnmentionedText, action: c.go, go: toPlace };
+        return { text: c.unmentioned(check.detail || t.table.untitled), go: () => reveal(place) };
       case "figure_missing_file":
-        return { title: c.figureMissing(check.detail || t.figure.untitled), action: c.go, go: toPlace };
+        return { text: c.picture(check.detail || t.figure.untitled), go: () => reveal(place) };
       case "name_duplicate":
-        return { title: c.nameDuplicate(check.key ?? ""), text: check.detail, action: c.go, go: toPlace };
+        return { text: c.duplicate(check.detail || (check.key ?? "")), go: () => reveal(place) };
     }
   };
   if (!checks.length) return <EmptyState icon={CheckCircleIcon} title={c.clearTitle} description={c.clearText} compact />;
+  const groups: { key: string; title: string; checks: PlacedCheck[] }[] = [];
+  for (const check of checks) {
+    const [key, title] =
+      check.code === "cover_gap"
+        ? ["cover", t.contents.cover]
+        : check.code === "front_gap"
+          ? ["front", c.front]
+          : check.code === "reference_incomplete"
+            ? ["references", labels.references]
+            : check.where
+              ? [`s${check.where.index}`, `${check.where.number} ${check.where.title}`.trim()]
+              : ["start", t.doc.preamble];
+    const group = groups.find((g) => g.key === key);
+    if (group) group.checks.push(check);
+    else groups.push({ key, title, checks: [check] });
+  }
   return (
     <>
       <h3 className="rp-panel__title">{c.title(checks.length)}</h3>
-      <p className="rp-panel__lead">{c.text}</p>
-      <ul className="rp-checks">
-        {checks.map((check, i) => {
-          const d = describe(check);
-          const Icon = CHECK_ICON[check.code];
-          return (
-            <li key={i}>
-              <button type="button" className="rp-check" onClick={d.go}>
-                <Icon className="i rp-check__icon" aria-hidden />
-                <span className="grow">
-                  <span className="rp-check__title" translate="no">
-                    {d.title}
-                  </span>
-                  {d.text ? (
+      {groups.map((group) => (
+        <section key={group.key} className="rp-checks" aria-label={group.title}>
+          <h4 className="rp-checks__part" translate="no">
+            <span className="grow truncate">{group.title}</span>
+            <span className="rp-checks__n num">{group.checks.length}</span>
+          </h4>
+          <ul>
+            {group.checks.map((check, i) => {
+              const d = describe(check);
+              const Icon = CHECK_ICON[check.code];
+              return (
+                <li key={i}>
+                  <button type="button" className="rp-check" onClick={d.go}>
+                    <Icon className="i i-sm rp-check__icon" aria-hidden />
                     <span className="rp-check__text" translate="no">
                       {d.text}
                     </span>
-                  ) : null}
-                  <span className="rp-check__go">
-                    {d.action}
-                    <ArrowRightIcon className="i i-sm" aria-hidden />
-                  </span>
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
     </>
   );
 }
@@ -530,7 +540,6 @@ function VersionsPanel() {
           artifact={artifact}
           canEdit={canEdit}
           beforeRestore={async () => {
-            doc.close();
             await doc.flush();
           }}
           onRestored={(next) => refresh(next)}
@@ -549,7 +558,8 @@ export const ReportPanel = memo(function ReportPanel() {
   const ui = useUi();
   const { canEdit } = useLayout();
   const { checks } = useReview();
-  const tabs: ReportTab[] = canEdit ? ["check", "cover", "layout", "references", "versions"] : ["check", "versions"];
+  // Versions are opened from the page's ⋯: a tab only while they are being read.
+  const tabs: ReportTab[] = canEdit ? ["check", "cover", "layout", "references", ...(ui.tab === "versions" ? (["versions"] as const) : [])] : ["check", "versions"];
   const tab = tabs.includes(ui.tab) ? ui.tab : "check";
   const root = usePanelFocus();
   return (

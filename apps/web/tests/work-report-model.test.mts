@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import type { Block, Header, ReportText } from "../src/modules/work/report/model.ts";
+import type { Block } from "../src/modules/editor/grammar.ts";
+import type { Header, ReportText } from "../src/modules/work/report/model.ts";
 
 // Resolves the modules' aliased imports; the modules below must load after it.
 import "./support/register-aliases.mjs";
 
-const m = await import("../src/modules/work/report/model.ts");
+const m = { ...(await import("../src/modules/editor/grammar.ts")), ...(await import("../src/modules/work/report/model.ts")) };
 const { readYaml, scalar, YamlError } = await import("../src/modules/work/report/yaml.ts");
 
 /* The fixtures are shared with the server's package (`tests/bomesh/services/artifacts/test_report_text.py` writes the
@@ -174,161 +175,6 @@ const spliced = (body: string, start: number, end: number, text: string) => body
 const standard = () => report("standard");
 const sectionTitled = (r: ReportText, title: string) => m.sectionsOf(r).find((s) => s.title === title)!;
 
-test("replaceBlock and replaceSectionText change one place and refuse a change of outline", () => {
-  const r = standard();
-  const s = sectionTitled(r, "Mô hình quan hệ");
-  const next = m.replaceBlock(r, s.index, 1, "\n\nĐoạn mới [@codd].\r\n\n");
-  assert.equal(next.body, spliced(r.body, s.blocks[0]!.start, s.blocks[0]!.end, "Đoạn mới [@codd]."));
-  assert.equal(next.headerSource, r.headerSource);
-  assert.throws(() => m.replaceBlock(r, s.index, 1, "# Chương lạ"), /change the outline/);
-  assert.throws(() => m.replaceBlock(r, s.index, 1, "```\nmã chưa đóng"), /change the outline/);
-  assert.throws(() => m.replaceBlock(r, s.index, 9, "x"), /there is no block 9/);
-  assert.throws(() => m.replaceSectionText(r, 99, "x"), /there is no section 99/);
-
-  const cleared = m.replaceSectionText(r, s.index, "");
-  assert.equal(m.sectionsOf(cleared)[s.index - 1]!.empty, true);
-  assert.equal(m.sectionMarkdown(cleared, s.index), "");
-  const filled = m.replaceSectionText(cleared, s.index, m.sectionMarkdown(r, s.index));
-  assert.equal(filled.body, r.body, "clearing then writing the same text back gives the same body");
-  assert.equal(m.replaceSectionText(cleared, s.index, "  \n"), cleared);
-
-  const last = m.sectionsOf(r).at(-1)!;
-  const emptied = m.replaceSectionText(r, last.index, "");
-  assert.ok(emptied.body.endsWith(`${last.heading.text}\n`));
-  assert.ok(m.replaceSectionText(emptied, last.index, "Hết.").body.endsWith(`${last.heading.text}\n\nHết.\n`));
-});
-
-test("removing a block takes the blank lines after it, or before it at the end of the body", () => {
-  const r = standard();
-  const s = sectionTitled(r, "Phụ thuộc hàm và dạng chuẩn");
-  const [first, table] = s.blocks;
-  const without = m.replaceBlock(r, s.index, 1, "");
-  assert.equal(without.body, spliced(r.body, first!.start, table!.start, ""));
-  const end = m.sectionsOf(r).at(-1)!;
-  const cut = m.replaceBlock(r, end.index, end.blocks.length, "");
-  assert.ok(cut.body.endsWith(`${end.blocks.length > 1 ? end.blocks.at(-2)!.text : end.heading.text}\n`));
-  assert.equal(m.deleteBlockAt(r, first!.start).body, without.body);
-});
-
-test("citations, names and captions survive edits made elsewhere", () => {
-  let r = standard();
-  const table = m.blocksOf(r).find((b) => b.name === "dang-chuan")!;
-  const figure = m.blocksOf(r).find((b) => b.kind === "figure")!;
-  const before = { table: table.text, figure: figure.text, numbering: m.numberingOf(r) };
-  r = m.renameHeading(r, sectionTitled(r, "Mô hình quan hệ").index, "Mô hình dữ liệu quan hệ");
-  r = m.setNumbered(r, sectionTitled(r, "Kết luận").index, true);
-  r = m.insertAfter(r, m.sectionsOf(r)[0]!.blocks[0]!.start, "Một đoạn mới ở phần mở đầu.").report;
-  r = m.setCover(r, { class_code: "DBSY230184" });
-  r = m.setLayout(r, { line: 1.2, left: 3.5 });
-  r = m.toggleFront(r, "declaration");
-  r = m.addReference(r, "C. J. Date, An Introduction to Database Systems, 2003.").report;
-  const blocks = m.blocksOf(r);
-  assert.equal(blocks.find((b) => b.name === "dang-chuan")!.text, before.table);
-  assert.equal(blocks.find((b) => b.kind === "figure")!.text, before.figure);
-  const now = m.numberingOf(r);
-  assert.deepEqual([...now.captions], [...before.numbering.captions]);
-  assert.deepEqual(now.citations, before.numbering.citations);
-  assert.deepEqual(m.parseReport(m.serializeReport(r)).header, r.header);
-  assert.equal(r.header.front[0], "declaration", "a part turned on takes its usual place");
-  assert.equal(r.header.references.at(-1)!.key, "date2003");
-});
-
-test("each structural edit touches only its own place", () => {
-  const r = standard();
-  const s = sectionTitled(r, "Yêu cầu nghiệp vụ");
-  const [paragraph, list] = s.blocks;
-
-  const renamed = m.renameHeading(r, s.index, "  Yêu cầu   của nghiệp vụ {-} ");
-  assert.equal(renamed.body, spliced(r.body, s.heading.start, s.heading.end, "## Yêu cầu của nghiệp vụ"));
-  assert.equal(m.renameHeading(r, s.index, "   "), r);
-
-  const off = m.setNumbered(r, s.index, false);
-  assert.equal(off.body, spliced(r.body, s.heading.end, s.heading.end, " {-}"));
-  assert.equal(m.setNumbered(off, s.index, true).body, r.body);
-  assert.equal(m.renameHeading(off, s.index, "Yêu cầu").body.includes("## Yêu cầu {-}\n"), true, "a rename keeps the numbering mark");
-
-  const moved = m.moveBlockAt(r, paragraph!.start, 1);
-  assert.equal(moved.report.body.length, r.body.length);
-  assert.equal(m.sectionsOf(moved.report)[s.index - 1]!.blocks.map((b) => b.kind).join(), "list,paragraph");
-  assert.equal(moved.report.body.slice(moved.start, moved.start + paragraph!.text.length), paragraph!.text);
-  assert.equal(m.moveBlockAt(moved.report, moved.start, -1).report.body, r.body);
-  assert.equal(m.canMoveBlock(m.blocksOf(r), paragraph!.start, -1), false, "a heading is not a neighbour to swap with");
-  assert.equal(m.canMoveBlock(m.blocksOf(r), list!.start, 1), false);
-  assert.equal(m.moveBlockAt(r, list!.start, 1).report, r);
-
-  const added = m.insertAfter(r, list!.start, "Đoạn thêm.");
-  assert.equal(added.report.body, spliced(r.body, list!.end, list!.end, "\n\nĐoạn thêm."));
-  assert.equal(added.report.body.slice(added.start, added.start + 10), "Đoạn thêm.");
-  const under = m.insertAfter(r, s.heading.start, "Ngay dưới tiêu đề.");
-  assert.equal(m.sectionsOf(under.report)[s.index - 1]!.blocks[0]!.text, "Ngay dưới tiêu đề.");
-  assert.deepEqual(m.locateBlock(under.report, under.start), { section: s.index, block: 1 });
-  const top = m.insertAfter(r, null, "Trước mọi tiêu đề.");
-  assert.equal(m.unsectionedOf(top.report)[0]!.text, "Trước mọi tiêu đề.");
-  assert.deepEqual(m.sectionsOf(top.report).map((x) => x.heading.text), m.sectionsOf(r).map((x) => x.heading.text));
-});
-
-test("a section is added where a heading of its level belongs", () => {
-  const r = standard();
-  const titles = (x: ReportText) => m.sectionsOf(x).map((s) => `${"#".repeat(s.level)}${s.number ? ` ${s.number}` : ""} ${s.title}`);
-  const schema = sectionTitled(r, "Lược đồ quan hệ"); // 2.3, with 2.3.1 and 2.3.2 under it
-  const same = m.insertSection(r, schema.index, { level: 2, title: "Mục mới", numbered: true });
-  assert.equal(titles(same.report)[same.index - 1], "## 2.4 Mục mới");
-  assert.equal(same.index, schema.index + 3, "after everything under it");
-  const child = m.insertSection(r, schema.index, { level: 3, title: "Mục con", numbered: true });
-  assert.equal(titles(child.report)[child.index - 1], "### 2.3.3 Mục con");
-  const chapter = m.insertSection(r, schema.index, { level: 1, title: "Chương mới", numbered: true });
-  assert.equal(titles(chapter.report)[chapter.index - 1], "# 3 Chương mới");
-  assert.equal(titles(chapter.report)[chapter.index], "# 4 Cài đặt và đánh giá");
-  const end = m.insertSection(r, m.sectionsOf(r).length, { level: 1, title: "Phụ lục A", numbered: true });
-  assert.ok(end.report.body.endsWith("\n\n# Phụ lục A\n"));
-  assert.equal(m.sectionsOf(end.report).at(-1)!.appendix, true);
-  const first = m.insertSection(r, 0, { level: 1, title: "Lời nói đầu", numbered: false });
-  assert.equal(first.index, 1);
-  assert.ok(first.report.body.startsWith("\n# Lời nói đầu {-}\n\n# Mở đầu {-}\n"));
-  for (const x of [same, child, chapter, end, first]) {
-    assert.equal(m.sectionsOf(x.report).length, m.sectionsOf(r).length + 1);
-    assert.equal(m.sectionsOf(x.report)[x.index - 1]!.empty, true);
-    assert.equal(m.deleteSection(x.report, x.index).body, r.body, "deleting it again restores the body");
-  }
-  assert.throws(() => m.insertSection(r, 1, { level: 2, title: " ", numbered: true }), /a title is required/);
-});
-
-test("numbers follow a move: a chapter moves with everything under it", () => {
-  const r = standard();
-  const theory = sectionTitled(r, "Cơ sở lý thuyết");
-  const design = sectionTitled(r, "Phân tích và thiết kế");
-  assert.equal(theory.number, "1");
-  const moved = m.moveSection(r, theory.index, 1);
-  const after = m.sectionsOf(moved.report);
-  assert.equal(sectionTitled(moved.report, "Phân tích và thiết kế").number, "1");
-  assert.equal(sectionTitled(moved.report, "Cơ sở lý thuyết").number, "2");
-  assert.equal(sectionTitled(moved.report, "Phụ thuộc hàm và dạng chuẩn").number, "2.2");
-  assert.equal(after[moved.index - 1]!.title, "Cơ sở lý thuyết");
-  const numbers = m.numberingOf(moved.report);
-  assert.equal(numbers.captions.get("erd"), "Hình 1.1");
-  assert.equal(numbers.captions.get("dang-chuan"), "Bảng 2.1");
-  assert.equal(numbers.captions.get("luoc-do"), "Bảng 1.1");
-  assert.deepEqual(numbers.citations, ["codd", "slide", "elmasri"].filter((k) => numbers.citations.includes(k)).sort((a, b) => numbers.citations.indexOf(a) - numbers.citations.indexOf(b)));
-  assert.equal(moved.report.body.length, r.body.length);
-  assert.deepEqual([...moved.report.body].sort().join(""), [...r.body].sort().join(""), "the same characters, in another order");
-  const back = m.moveSection(moved.report, moved.index, -1);
-  assert.equal(back.report.body, r.body);
-  assert.equal(back.index, theory.index);
-  assert.equal(design.index > theory.index, true);
-
-  // Subsections swap inside their parent only; the edges do nothing.
-  const initial = sectionTitled(r, "Lược đồ ban đầu");
-  assert.equal(m.siblingOf(m.sectionsOf(r), initial.index, -1), null);
-  const swapped = m.moveSection(r, initial.index, 1);
-  assert.equal(sectionTitled(swapped.report, "Lược đồ ban đầu").number, "2.3.2");
-  assert.equal(m.moveSection(r, initial.index, -1).report, r);
-  const lastChapter = m.sectionsOf(r).at(-1)!;
-  assert.equal(m.moveSection(r, lastChapter.index, 1).report, r);
-  const up = m.moveSection(r, lastChapter.index, -1);
-  assert.ok(up.report.body.endsWith("\n"), "the body still ends with one line feed");
-  assert.equal(m.moveSection(up.report, up.index, 1).report.body, r.body);
-});
-
 test("deleting a section takes its subsections and leaves the rest as it was", () => {
   const r = standard();
   const design = sectionTitled(r, "Phân tích và thiết kế");
@@ -433,7 +279,6 @@ test("every check says where it is", () => {
     "reference_incomplete|-.-|trong|",
   ]);
   assert.equal(m.placesToFill(m.checksOf(r)), 11);
-  assert.equal(m.gapCount("a [CẦN BỔ SUNG] b [TO ADD: x] [CẦN BỔ SUNG : y]"), 3);
   // The parts written one by one are the sections with no section under them (the chapter's own lines are its
   // opening); the empty section inside the chapter comes before the introduction, as the assistant writes.
   assert.deepEqual(m.progressOf(m.sectionsOf(r)), { total: 2, written: 0, next: m.sectionsOf(r)[2] });
@@ -496,60 +341,6 @@ test("a version's stored summary is read into what made it", () => {
 
 /* ── Tables, figures and names ── */
 
-test("a table is edited as a grid and written back as the same kind of block", () => {
-  const r = standard();
-  const block = m.blocksOf(r).find((b) => b.name === "dang-chuan")!;
-  const table = m.tableOf(block);
-  assert.equal(table.caption, "Điều kiện của các dạng chuẩn dùng trong báo cáo");
-  assert.equal(table.name, "dang-chuan");
-  assert.deepEqual(table.rows[0], ["Dạng chuẩn", "Điều kiện", "Loại bỏ"]);
-  assert.equal(table.rows.length, 5);
-  const written = m.tableMarkdown({ ...table, rows: [...table.rows, ["4NF", "Không có phụ thuộc đa trị | không tầm thường", ""]] }, "vi");
-  const next = m.replaceBlockAt(r, block.start, written);
-  const again = m.blocksOf(next).find((b) => b.name === "dang-chuan")!;
-  assert.equal(again.kind, "table");
-  assert.deepEqual(m.tableOf(again).rows.at(-1), ["4NF", "Không có phụ thuộc đa trị | không tầm thường", ""]);
-  assert.deepEqual(m.tableOf(again).rows.slice(0, 5), table.rows);
-  assert.equal(m.numberingOf(next).captions.get("dang-chuan"), "Bảng 1.1");
-  assert.equal(m.tableMarkdown({ caption: null, name: null, rows: [["A", "B"], ["1", "2"]] }, "vi"), "| A | B |\n|---|---|\n| 1 | 2 |");
-  assert.equal(m.tableMarkdown({ caption: "Notation", name: null, rows: [["A"]] }, "en"), "Table: Notation\n\n| A |\n|---|");
-  const plain = m.parseBlocks("| A | B |\n|---|---|\n| 1 | 2 |")[0]!;
-  assert.deepEqual(m.tableOf(plain), { caption: null, name: null, rows: [["A", "B"], ["1", "2"]] });
-});
-
-test("a figure, its name and the sentences that point to it", () => {
-  const r = standard();
-  const figure = m.blocksOf(r).find((b) => b.kind === "figure")!;
-  assert.equal(m.figureMarkdown({ caption: figure.caption!, name: figure.name!, src: figure.src! }), figure.text);
-  assert.equal(m.figureMarkdown({ caption: "Sơ đồ", name: null, src: "" }), "![Sơ đồ]()");
-  assert.equal(m.parseBlocks("![]()")[0]!.kind, "figure");
-  assert.equal(m.captionName("Sơ đồ ERD của nghiệp vụ đăng ký học phần", []), "so-do-erd-cua");
-  assert.equal(m.captionName("Sơ đồ ERD", ["so-do-erd"]), "so-do-erd-2");
-  assert.equal(m.cleanName(" Lược Đồ_1 !"), "luoc-do_1");
-  const renamed = m.renameMentions(r, "erd", "so-do");
-  assert.equal(renamed.body, r.body.replace("[#erd]", "[#so-do]"));
-  assert.equal(m.renameMentions(r, "erd", "erd"), r);
-  const twice = m.parseReport("---\nreport: 1\ntype: course\n---\n\n# A\n\nXem [#a] và `[#a]`, rồi [#a].\n");
-  assert.equal(m.renameMentions(twice, "a", "hinh-mot").body, "\n# A\n\nXem [#hinh-mot] và `[#a]`, rồi [#hinh-mot].\n");
-});
-
-test("a new report is its header and empty sections", () => {
-  const r = m.newReport({ ...standard().header, references: [], abbreviations: [] }, [
-    { level: 1, title: "Mở đầu", numbered: false },
-    { level: 1, title: "Tổng quan", numbered: true },
-    { level: 2, title: "Bối cảnh", numbered: true },
-  ]);
-  assert.equal(r.body, "\n# Mở đầu {-}\n\n# Tổng quan\n\n## Bối cảnh\n");
-  assert.deepEqual(m.sectionsOf(r).map((s) => [s.number, s.empty]), [["", true], ["1", false], ["1.1", true]]);
-  assert.equal(m.isReport(m.serializeReport(r)), true);
-  assert.throws(() => m.newReport(r.header, [{ level: 1, title: "A {-}", numbered: true }]), /cannot be written as a heading/);
-  assert.equal(m.gapText("vi", "tên giảng viên"), "[CẦN BỔ SUNG: tên giảng viên]");
-  assert.equal(m.gapText("en"), "[TO ADD]");
-  assert.equal(m.newHeadingTitle("vi", 1), "Chương mới");
-});
-
-/* ── What keeps typing on a long report fluent: nothing read twice, nothing drawn again that did not change ── */
-
 test("a body is read once: the same body gives the same blocks, whatever the header", () => {
   const r = standard();
   const blocks = m.blocksOf(r);
@@ -571,32 +362,7 @@ test("a body is read once: the same body gives the same blocks, whatever the hea
   assert.deepEqual(m.blocksOf(r), blocks);
   // The shared result is never changed by an edit that reads it (renaming walks the blocks backwards).
   const before = blocks.map((b) => b.start);
-  m.renameMentions(r, "khong-co", "van-khong-co");
-  m.renameMentions(r, [...m.numberingOf(r).captions.keys()][0] ?? "x", "ten-moi");
   assert.deepEqual(m.blocksOf(r).map((b) => b.start), before);
-});
-
-test("a block or a section is the same when its own text is at the same place", () => {
-  const r = standard();
-  const again = m.parseReport(m.serializeReport(r) + " ");
-  const [a, b] = [m.sectionsOf(r), m.sectionsOf(again)];
-  assert.notEqual(a, b);
-  assert.ok(a.length > 1);
-  // Every section but the last one (whose text now ends in a blank) is the same, block for block.
-  a.slice(0, -1).forEach((s, i) => assert.equal(m.sameSection(s, b[i]!), true, s.title));
-  a.forEach((s, i) => s.blocks.slice(0, -1).forEach((block, j) => assert.equal(m.sameBlock(block, b[i]!.blocks[j]!), true)));
-  // Text put in above moves what follows: the same words at another place are not the same block.
-  const first = m.blocksOf(r).find((x) => x.kind === "paragraph")!;
-  const grown = m.replaceBlockAt(r, first.start, `${first.text} Thêm một câu.`);
-  const moved = m.sectionsOf(grown);
-  const at = a.findIndex((s) => s.blocks.includes(first));
-  assert.equal(m.sameSection(a[at]!, moved[at]!), false);
-  assert.equal(m.sameBlock(first, m.blocksOf(grown).find((x) => x.start === first.start)!), false);
-  if (a[at + 1]) assert.equal(m.sameSection(a[at + 1]!, moved[at + 1]!), false);
-  for (let i = 0; i < at; i++) assert.equal(m.sameSection(a[i]!, moved[i]!), true);
-  // A heading renumbered is another section even with the same words.
-  const unnumbered = m.sectionsOf(m.setNumbered(r, a.find((s) => s.level === 1 && s.numbered)!.index, false));
-  assert.equal(a.some((s, i) => s.number !== unnumbered[i]!.number && !m.sameSection(s, unnumbered[i]!)), true);
 });
 
 /* ── A refused header says why in the reader's language ── */
@@ -623,7 +389,6 @@ test("a refusal carries its code, its place and what it names; the line of the t
   assert.deepEqual(refusalOf("front: [contents, contents]"), { code: "listedTwice", path: "front", line: null, detail: "contents" });
   assert.throws(() => m.parseReport("Không phải báo cáo."), (e: unknown) => e instanceof m.ReportError && e.refusal?.code === "notReport" && /^not a report: /.test(e.message));
   // An edit that no longer applies is not a refusal of the text.
-  assert.throws(() => m.deleteBlockAt(standard(), 999_999), (e: unknown) => e instanceof m.ReportError && e.refusal === null);
 });
 
 test("every refusal is worded in Vietnamese and in English, with its line or its key", () => {
@@ -646,4 +411,18 @@ test("every refusal is worded in Vietnamese and in English, with its line or its
   assert.equal(m.refusalWords({ code: "notReport", path: "not a report", line: null, detail: "" }, en), "The text does not open with a header holding the line report: 1.");
   // The Vietnamese never falls back to the reader's English.
   for (const code of codes) assert.notEqual(vi.reasons[code as keyof typeof vi.reasons]("5"), en.reasons[code as keyof typeof en.reasons]("5"), code);
+});
+
+test("references an accepted text brought follow it through undo and redo; others stay", () => {
+  const r = standard();
+  const brought = [{ key: "nguon-moi", text: "Nguồn mới, 2024", source: "/doc/x" }];
+  const own = r.header.references.map((x) => x.key);
+  const keysOf = (x: { header: { references: readonly { key: string }[] } }) => x.header.references.map((y) => y.key);
+  const cited = m.withBody(r, `${r.body}\nThêm một ý [@nguon-moi].\n`);
+  const added = m.followCitations(cited, brought);
+  assert.deepEqual(keysOf(added), [...own, "nguon-moi"]);
+  // Another key that only starts the same is not a citation of this one.
+  const undone = m.followCitations(m.withBody(added, `${r.body}\nÝ khác [@nguon-moi-2].\n`), brought);
+  assert.deepEqual(keysOf(undone), own);
+  assert.equal(m.followCitations(r, brought), r);
 });

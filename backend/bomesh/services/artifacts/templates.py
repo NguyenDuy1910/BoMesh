@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from bomesh.services.artifacts.report_plan import (
     ICON_PATTERN,
     TONES,
+    Assist,
     Profile,
     Tone,
     front_matter,
@@ -61,6 +62,8 @@ class ArtifactTemplate:
     tone: Tone | None = None
     outline: Outline | None = None
     options: Mapping[str, str] | None = None
+    #: The quick requests offered while a document of the type is edited (its profile's).
+    assists: tuple[Assist, ...] = ()
 
     @property
     def id(self) -> str:
@@ -95,6 +98,7 @@ def _draft_template(profile: Profile) -> ArtifactTemplate:
         icon=profile.icon,
         tone=profile.tone,
         outline=Outline(cover=profile.cover, front=profile.front, chapters=profile.chapters),
+        assists=profile.assists,
     )
 
 

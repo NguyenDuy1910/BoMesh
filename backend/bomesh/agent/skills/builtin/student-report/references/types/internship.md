@@ -17,6 +17,27 @@ examples:
 cover: [school, faculty, title, supervisor, students, place_date]
 front: [acknowledgements, supervisor_comments, contents, figures, tables, abbreviations]
 chapters: [3, 4]
+assists:
+  - scope: SECTION
+    label: {vi: "Mô tả công việc theo tuần", en: "Describe the work by week"}
+    instruction:
+      vi: "Lập bảng công việc thực tập theo tuần: tuần, công việc, công cụ sử dụng, kết quả. Chỉ dùng điều đã có trong báo cáo, ô nào chưa có thông tin thì để chỗ cần bổ sung."
+      en: "Make a table of the internship work by week: week, task, tools, result. Use only what the report already says and leave a gap in every cell without information."
+  - scope: PASSAGE
+    label: {vi: "Nêu rõ vai trò của em", en: "State my own role"}
+    instruction:
+      vi: "Viết lại đoạn này để thấy rõ phần việc sinh viên trực tiếp làm và phần việc của nhóm hoặc đơn vị; điều gì chưa rõ thì để chỗ cần bổ sung."
+      en: "Rewrite this passage so that what the student did in person is clear from what the team or the organisation did; leave a gap where it is not clear."
+  - scope: PASSAGE
+    label: {vi: "Rút ra bài học", en: "Draw the lesson"}
+    instruction:
+      vi: "Thêm hai đến ba câu rút ra bài học và kỹ năng từ công việc vừa mô tả, chỉ dựa trên những gì đoạn này nói."
+      en: "Add two or three sentences on the lesson and the skills this work brought, only from what the passage says."
+  - scope: PASSAGE
+    label: {vi: "Liên hệ kiến thức đã học", en: "Relate to the studies"}
+    instruction:
+      vi: "Thêm một đến hai câu liên hệ công việc trong đoạn này với kiến thức hoặc môn học ở trường có liên quan."
+      en: "Add one or two sentences relating the work in this passage to the relevant theory or course from the studies."
 ---
 
 # Internship report

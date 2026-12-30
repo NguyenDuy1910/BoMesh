@@ -68,7 +68,7 @@ const reason = async (work: Promise<unknown>) => {
 
 test("every sample file reads with all its values", async () => {
   const expected: Record<string, SampleLayout> = {
-    // Rendered from reference/report.md: every look lives in a style.
+    // Every look lives in a style.
     "bao-cao-mau.docx": { font: "Times New Roman", size: 13, line: 1.5, top: 2.5, bottom: 2.5, left: 3, right: 2, pageNumber: "bottom-center", header: { kind: "chapter" } },
     // Formatted by hand over the theme's font, with an Arial cover section and a Courier table.
     "mau-bao-cao-mon-hoc.docx": { font: "Times New Roman", size: 13, line: 1.2, top: 3, bottom: 3.5, left: 3.5, right: 2, pageNumber: "bottom-right", header: { kind: "none" } },

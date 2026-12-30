@@ -1,0 +1,140 @@
+/* The document editor (features/editor.js; docs/DESIGN_SYSTEM.md › Document editor). Prefix ed-.
+   One row of tools over the page, the text typed in place in the document's own look (`--rp-font`, `--rp-line` from the page
+   that holds it), one ⋯ in the left margin, one box for the assistant in the flow under its target. What goes is struck, what
+   comes is tinted: each has its own element (del, ins), so a change never rests on colour alone. */
+
+/* ───── The row of tools ───── */
+.ed-bar { position: sticky; top: 0; z-index: 4; min-width: 0; border-radius: var(--radius-2xl); background: var(--overlay); box-shadow: inset 0 0 0 1px var(--card-border), var(--surface-shadow); font-size: var(--text-sm); line-height: var(--leading-sm); }
+.ed-bar__row { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 8px; }
+.ed-bar__tools { display: flex; align-items: center; flex: 1 1 auto; gap: 10px; min-width: 0; padding: 6px 2px; overflow-x: auto; scrollbar-width: none; }
+.ed-bar__tools::-webkit-scrollbar { display: none; }
+.ed-bar__set { display: inline-flex; flex: none; gap: 2px; }
+.ed-bar__end { display: flex; align-items: center; flex: none; gap: 6px; }
+.ed-bar .button { flex: none; }
+.ed-bar .button--ghost { padding: 0 10px; }
+.ed-bar .button--icon-only { padding: 0; }
+.ed-bar__style { justify-content: space-between; min-width: 112px; }
+.ed-bar [aria-pressed="true"]:not(.rp-cols) { --button-bg: var(--default); }
+.ed-bar__more { display: none; }
+.ed-bar__note { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; min-height: 44px; padding: 6px 8px 6px 16px; }
+.ed-bar__row + .ed-bar__note { border-top: 1px solid var(--separator); }
+.ed-bar__note > .i { flex: none; color: var(--muted); }
+.ed-bar__note.is-bad, .ed-bar__note.is-bad > .i { color: var(--danger-soft-foreground); }
+
+/* ───── The text ───── */
+.ed-body { position: relative; min-width: 0; }
+.ed-host { min-width: 0; outline: none; white-space: pre-wrap; overflow-wrap: anywhere; caret-color: var(--foreground); }
+.ed-host > :first-child, .ed-lock > :first-child { margin-top: 0; }
+.ed-host > * { scroll-margin-top: 72px; }
+.ed-h { margin: 0 0 .5em; font-weight: var(--weight-semibold); text-wrap: wrap; }
+.ed-h--1 { margin-top: 2em; font-size: 20px; line-height: 28px; text-align: center; text-transform: uppercase; }
+.ed-h--2 { margin-top: 1.4em; font-size: 17px; line-height: 26px; }
+.ed-h--3 { margin-top: 1.1em; font-size: 16px; line-height: 24px; font-style: italic; }
+/* A heading's number is computed: it is drawn, never typed. */
+.ed-h[data-n]::before { content: attr(data-n) " "; }
+.ed-h.is-empty::before { content: attr(data-ph); color: var(--muted); font-weight: var(--weight-regular); }
+.ed-h[data-n].is-empty::before { content: attr(data-n) " " attr(data-ph); }
+.ed-p { margin: 0 0 .6em; text-align: justify; text-indent: 1.5em; text-wrap: wrap; }
+.ed-p:has(> .ed-gap:only-child) { text-indent: 0; text-align: left; }
+.ed-p.is-empty { text-indent: 0; }
+.ed-p.is-empty.is-here::before, .ed-p--start.is-empty::before { content: attr(data-ph); float: left; height: 0; color: var(--muted); pointer-events: none; }
+.ed-list { margin: 0 0 .6em; padding-left: 2em; }
+ul.ed-list { list-style: disc; }
+ol.ed-list { list-style: decimal; }
+.ed-list > li[data-lv="1"] { margin-left: 1.6em; list-style-type: circle; }
+.ed-list > li[data-lv="2"] { margin-left: 3.2em; list-style-type: square; }
+ol.ed-list > li[data-lv="1"] { list-style-type: lower-alpha; }
+ol.ed-list > li[data-lv="2"] { list-style-type: lower-roman; }
+.ed-code { margin: 0 0 .8em; padding: 10px 12px; border: 1px solid var(--border-secondary); border-radius: var(--radius-sm); font-family: var(--font-mono); font-size: 13px; line-height: 19px; white-space: pre; overflow-x: auto; }
+.ed-fig { display: flex; flex-direction: column; gap: 6px; min-width: 0; margin: .4em 0 1em; }
+.ed-cap { font-size: .94em; font-style: italic; text-align: center; }
+.ed-cap__text { outline: none; border-radius: var(--radius-sm); }
+.ed-cap__text.is-empty { display: inline-block; min-width: 9em; text-align: left; }
+.ed-cap__text.is-empty::before { content: attr(data-ph); float: left; height: 0; color: var(--muted); pointer-events: none; }
+.ed-tw { min-width: 0; overflow-x: auto; }
+.ed-table { width: 100%; border-collapse: collapse; font-size: .92em; line-height: 1.4; }
+.ed-table th, .ed-table td { min-width: 72px; padding: 6px 8px; border: 1px solid var(--border-secondary); text-align: left; vertical-align: top; outline: none; }
+.ed-table th { background: var(--surface-secondary); font-weight: var(--weight-semibold); text-align: center; }
+.ed-table [contenteditable]:focus { box-shadow: inset 0 0 0 2px var(--focus); }
+.ed-pic { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 120px; padding: 16px; border-radius: var(--radius-md); background: var(--surface-secondary); color: var(--muted); font-family: var(--font-sans); font-size: var(--text-sm); }
+.ed-pic img { max-width: 100%; max-height: 360px; }
+.ed-pic--none { background: var(--warning-soft); color: var(--warning-soft-foreground); }
+.ed-frac { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; font-size: .8em; line-height: 1.15; }
+.ed-frac > :first-child { padding: 0 .2em; border-bottom: 1px solid currentColor; }
+/* Marks. A gap is marked by its words and a tint; a click selects it whole, typing takes its place. */
+.ed-gap { padding: 1px 4px; border-radius: var(--radius-sm); background: var(--warning-soft); color: var(--warning-soft-foreground); cursor: text; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.ed-cite, .ed-xref, .ed-math { border-radius: var(--radius-sm); text-indent: 0; cursor: pointer; transition: background-color var(--dur-fast); }
+.ed-cite, .ed-xref { padding: 0 2px; background: var(--default-soft); }
+.ed-cite:hover, .ed-xref:hover, .ed-math:hover { background: var(--default); }
+.ed-math { font-style: italic; }
+.ed-math sup, .ed-math sub { line-height: 0; }
+:is(.ed-cite, .ed-xref).is-bad { background: var(--danger-soft); color: var(--danger-soft-foreground); }
+:is(.ed-cite, .ed-xref, .ed-math):focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.is-found { animation: ed-found 1.4s var(--ease-out); border-radius: var(--radius-sm); }
+@keyframes ed-found { 0%, 40% { background-color: var(--highlight); } }
+/* A front part or another short text: paragraphs only, in its row. */
+.ed-host--plain .ed-p { margin: 0 0 .3em; text-indent: 0; text-align: left; }
+.ed-start { margin: 0 0 1em; font-family: var(--font-sans); }
+.ed-p:not(.is-empty) + .ed-start { display: none; }
+.ed-wait { display: flex; flex-direction: column; gap: 10px; padding: 8px 0 12px; }
+
+/* ───── One ⋯ in the left margin, beside the block under the pointer or the caret ───── */
+.ed-handle { position: absolute; left: -38px; z-index: 1; display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--radius-md); color: var(--muted); transition: background-color var(--dur-fast), color var(--dur-fast); }
+.ed-handle:hover, .ed-handle[aria-expanded="true"] { background: var(--default); color: var(--foreground); }
+.ed-handle:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+/* ───── The change, in place ───── */
+.ed-lock { border-radius: var(--radius-sm); }
+.ed-target { background: var(--highlight); box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.ed-later { color: var(--muted); opacity: .7; }
+.ed-ins { background: color-mix(in oklab, var(--success) 20%, transparent); text-decoration: none; border-radius: 2px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.ed-del { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 1px; }
+.ed-lock .ed-fig, .ed-lock :is(.ed-cite, .ed-xref, .ed-math) { pointer-events: none; }
+
+/* ───── The assistant's box: ask · working · proposal. Flat, a faint line, in the flow: it never covers text ───── */
+.ed-box { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 16px; padding: 8px; border-radius: var(--radius-2xl); background: var(--surface-secondary); font-family: var(--font-sans); font-size: var(--text-sm); line-height: var(--leading-sm); font-style: normal; text-align: left; text-indent: 0; white-space: normal; cursor: default; scroll-margin: 72px 0 80px; animation: rise var(--dur) var(--ease-out); }
+.ed-box--working, .ed-box--proposal { animation: none; }
+.ed-ask { display: flex; align-items: flex-end; gap: 6px; padding: 4px 4px 4px 12px; border-radius: var(--radius-xl); background: var(--field-background); box-shadow: inset 0 0 0 1px var(--field-border); }
+.ed-ask:focus-within { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 24%, transparent); }
+.ed-ask__in { flex: 1 1 auto; min-width: 0; max-height: 140px; padding: 6px 0; border: 0; background: none; outline: none; resize: none; font: inherit; font-size: var(--text-md); line-height: 20px; color: var(--foreground); }
+.ed-ask__in::placeholder { color: var(--field-placeholder); }
+.ed-box__chips, .ed-box__row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.ed-box__chips .button { height: 28px; padding: 0 10px; --button-bg: var(--surface); --button-bg-hover: var(--surface-hover); }
+.ed-box__cmp { margin-left: auto; }
+.ed-box__cmp[aria-pressed="true"] { --button-bg: var(--default); }
+.ed-box__work, .ed-box__bad { display: flex; align-items: center; gap: 10px; min-height: 32px; padding-left: 8px; --think-a: oklch(calc(var(--accent-l) + 14%) calc(var(--accent-c) * 0.7) calc(var(--accent-h) - 85)); --think-b: var(--accent); }
+.ed-box__work > .chat-think { --d: 8px; }
+.ed-box__now { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ed-box__item { color: var(--muted); }
+.ed-box__bad { color: var(--danger-soft-foreground); }
+.ed-box__note { margin: 0; padding: 0 8px; color: var(--muted); }
+
+/* ───── Over the selection, and "/" ───── */
+.ed-sel { position: absolute; z-index: var(--z-popover); display: flex; align-items: center; gap: 2px; max-width: calc(100% - 16px); padding: 4px; border-radius: var(--radius-3xl); background: var(--foreground); color: var(--background); box-shadow: var(--overlay-shadow); }
+.ed-sel .button--ghost { --button-fg: var(--background); --button-bg-hover: color-mix(in oklab, var(--background) 14%, transparent); flex: none; }
+.ed-sel .button:focus-visible { box-shadow: inset 0 0 0 2px var(--background); }
+.ed-sel__marks { display: inline-flex; flex: none; margin-left: 6px; }
+.ed-sel--dock { left: 0; right: 0; max-width: none; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); border-radius: 0; overflow-x: auto; scrollbar-width: none; }
+.ed-slash { position: absolute; width: 220px; max-height: 320px; animation: none; }
+.ed-slash .menu-item { min-height: 34px; }
+.ed-slash .menu-item.is-on { background: var(--default); }
+.ed-slash .menu-item.is-on .i { color: var(--foreground); }
+.ed-mathbox { display: flex; flex-direction: column; gap: 8px; }
+
+@container app (max-width: 679px) {
+  .ed-bar__row { gap: 6px; padding: 0 6px; }
+  .ed-bar__more { display: inline-flex; }
+  .ed-bar__style { min-width: 0; }
+  .ed-bar__ask { width: var(--control-sm); padding: 0; }
+  .ed-bar__ask > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ed-handle { display: none; }
+  .ed-h--1 { font-size: 18px; line-height: 26px; }
+  .ed-p { text-align: left; }
+  .ed-table { width: max-content; min-width: 100%; }
+  .ed-table th, .ed-table td { max-width: 200px; }
+  .ed-ask__in { font-size: 16px; }
+  .ed-box { margin-inline: -8px; }
+  /* The quick requests in one row, moved sideways: the text above stays on screen. */
+  .ed-box__chips { flex-wrap: nowrap; margin: 0 -8px; padding: 0 8px; overflow-x: auto; scrollbar-width: none; }
+}
+@media (prefers-reduced-motion: reduce) { .ed-handle, .ed-cite, .ed-xref, .ed-math { transition: none; } .ed-box, .is-found { animation: none; } }

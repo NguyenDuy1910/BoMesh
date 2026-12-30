@@ -33,6 +33,27 @@ const vi = {
   dismiss: "Bỏ qua",
   /** A row's one call to action. */
   cta: { review: "Duyệt", revise: "Sửa đổi", reply: "Trả lời" },
+  /** What the server writes (`NotificationPublisher.publish` callers), by its English sentence: titles, then bodies. */
+  server: {
+    "New request": "Có yêu cầu mới",
+    "New message on a request": "Có tin nhắn mới trong một yêu cầu",
+    "Request approved": "Yêu cầu đã được phê duyệt",
+    "Request denied": "Yêu cầu bị từ chối",
+    "Request answered": "Yêu cầu đã được trả lời",
+    "Request needs info": "Yêu cầu cần thêm thông tin",
+    "Request closed": "Yêu cầu đã đóng",
+    "Request withdrawn": "Yêu cầu đã được rút lại",
+    "A contribution is waiting for review": "Có tài liệu đang chờ duyệt",
+    "Your contribution was approved": "Tài liệu bạn gửi đã được duyệt",
+    "Your contribution was rejected": "Tài liệu bạn gửi đã bị từ chối",
+    "Your contribution was changes requested": "Tài liệu bạn gửi cần chỉnh sửa",
+    "A request has a new message.": "Một yêu cầu có tin nhắn mới.",
+    "Collection access": "Quyền truy cập kho tài liệu",
+    "Space membership": "Tham gia cộng đồng",
+    Connector: "Trình kết nối",
+    Service: "Dịch vụ",
+    Question: "Câu hỏi",
+  } as Record<string, string>,
 };
 
 export const inboxText = defineMessages(vi, {
@@ -63,4 +84,11 @@ export const inboxText = defineMessages(vi, {
   reconnect: "Reconnect",
   dismiss: "Dismiss",
   cta: { review: "Review", revise: "Revise", reply: "Reply" },
+  server: {
+    "Request needs info": "Request needs more information",
+    "A contribution is waiting for review": "A document is waiting for review",
+    "Your contribution was approved": "Your document was approved",
+    "Your contribution was rejected": "Your document was declined",
+    "Your contribution was changes requested": "Your document needs changes",
+  },
 });

@@ -75,6 +75,30 @@ Tone = Literal["blue", "orange", "green", "purple", "red", "pink", "teal", "ambe
 TONES: tuple[Tone, ...] = ("blue", "orange", "green", "purple", "red", "pink", "teal", "amber")
 #: A template's icon: a name from the client's icon set (``graduation-cap``, ``book-open``, …).
 ICON_PATTERN = r"^[a-z][a-z0-9-]{0,31}$"
+#: What a quick request of a type is about: the section the caret is in, or the passage pointed to.
+AssistScope = Literal["SECTION", "PASSAGE"]
+
+
+class Assist(BaseModel):
+    """A quick request of a document type: what its button says and what it asks the assistant.
+
+    Shown beside the text being written; ``instruction`` is sent as the person's
+    own words (SuggestArtifactEdit). Both are maps by language, Vietnamese and
+    English always.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    label: dict[str, str]
+    instruction: dict[str, str]
+    scope: AssistScope
+
+    @field_validator("label", "instruction")
+    @classmethod
+    def _in_both_languages(cls, texts: dict[str, str]) -> dict[str, str]:
+        if any(not texts.get(language, "").strip() for language in ("vi", "en")):
+            raise ValueError("needs a text in vi and en")
+        return texts
 
 
 class Profile(BaseModel):
@@ -86,6 +110,7 @@ class Profile(BaseModel):
     sentence: when to use the type) and ``examples`` (topics, verbatim) are
     what the app shows as the type's template; both are maps by language.
     ``icon`` and ``tone`` are the look of that template (both optional).
+    ``assists`` are the quick requests offered while such a document is edited.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -102,6 +127,7 @@ class Profile(BaseModel):
     order: int | None = None
     icon: str | None = Field(default=None, pattern=ICON_PATTERN)
     tone: Tone | None = None
+    assists: tuple[Assist, ...] = ()
 
     @field_validator("examples")
     @classmethod
@@ -435,7 +461,7 @@ def section_text(
     paragraph becomes the cross-reference to it.
     """
     names = {
-        block.id.strip().casefold(): _name(block.caption or block.id, wording.names)
+        block.id.strip().casefold(): caption_name(block.caption or block.id, wording.names)
         for block in blocks
         if block.type == "table" and block.id.strip() and _table_rows(block)
     }
@@ -559,7 +585,7 @@ def _table(
     if not rows:
         return ""
     caption = cited(one_line(plain(block.caption)).rstrip("."), keys) or wording.table
-    name = names.get(block.id.strip().casefold()) or _name(caption, wording.names)
+    name = names.get(block.id.strip().casefold()) or caption_name(caption, wording.names)
     lines = [f"{wording.table}: {caption} {{#{name}}}", ""]
     lines.append("| " + " | ".join(rows[0]) + " |")
     lines.append("|" + "---|" * len(rows[0]))
@@ -567,7 +593,7 @@ def _table(
     return "\n".join(lines)
 
 
-def _name(text: str, taken: set[str]) -> str:
+def caption_name(text: str, taken: set[str]) -> str:
     """A free name for a caption: its words in ASCII, at most 32 characters."""
     base = slug(text)[:32].strip("-") or "bang"
     name, number = base, 2
@@ -614,9 +640,10 @@ def reference_text(
     return " ".join(parts).replace(", ”", ",”")
 
 
-def reference_key(title: str, taken: Collection[str]) -> str:
-    """A citation key for a document: its title in ASCII, at most 24 characters, free."""
-    base = slug(title)[:24].strip("-") or "nguon"
+def reference_key(title: str, taken: Collection[str], *, mark: str = "") -> str:
+    """A citation key for a document: its title in ASCII (and ``mark``), at most 24 characters, free."""
+    base = slug(title)[: 24 - len(mark) - 1 if mark else 24].strip("-") or "nguon"
+    base = f"{base}-{mark}" if mark else base
     key, number = base, 2
     while key in taken:
         key, number = f"{base[:21]}-{number}", number + 1
@@ -934,6 +961,8 @@ def _imported_table(node: ContentNode, table_word: str) -> str:
 
 
 __all__ = [
+    "Assist",
+    "AssistScope",
     "Corpus",
     "Entry",
     "Imported",
@@ -945,6 +974,7 @@ __all__ = [
     "Tone",
     "MAX_GAPS",
     "Wording",
+    "caption_name",
     "worded",
     "WrittenBlock",
     "WrittenSection",

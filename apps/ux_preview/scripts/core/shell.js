@@ -287,7 +287,7 @@ A['pref-notif'] = el => {
 const prefShowSteps = () => S.ui.prefs?.steps !== false;
 M.shortcuts = () => ({
   size: 'sm', title: 'Keyboard shortcuts',
-  body: `<dl class="kv" style="grid-template-columns:1fr auto;gap:12px 16px">${[['Search or ask', '⌘ K'], ['New chat', '⌘ ⇧ O'], ['Collapse or expand the sidebar', '⌘ \\'], ['Send message', '↵'], ['New line', '⇧ ↵'], ['Close dialog or panel', 'Esc']].map(([a, k]) => `<dt class="fg">${a}</dt><dd class="row gap-4">${k.split(' ').map(kbd).join('')}</dd>`).join('')}</dl>`,
+  body: `<dl class="kv" style="grid-template-columns:1fr auto;gap:12px 16px">${[['Search or ask', '⌘ K'], ['New chat', '⌘ ⇧ O'], ['Collapse or expand the sidebar', '⌘ \\'], ['Send message', '↵'], ['New line', '⇧ ↵'], ['Close dialog or panel', 'Esc'], ...(X.editor?.shortcuts() || [])].map(([a, k]) => `<dt class="fg">${a}</dt><dd class="row gap-4">${k.split(' ').map(kbd).join('')}</dd>`).join('')}</dl>`,
   foot: btn('Done', { v: 'primary', act: 'close-modal' }),
 });
 

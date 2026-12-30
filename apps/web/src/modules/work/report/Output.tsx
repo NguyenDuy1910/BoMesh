@@ -32,15 +32,13 @@ export const PrintView = memo(function PrintView() {
   // Pending typing is saved before the file is asked for, so the pages show what is on screen.
   const [saved, setSaved] = useState<boolean | null>(null);
   const flush = doc.flush;
-  const close = doc.close;
   useEffect(() => {
     let on = true;
-    close();
     void flush().then((ok) => on && setSaved(ok));
     return () => {
       on = false;
     };
-  }, [flush, close]);
+  }, [flush]);
   const pdf = useQuery({
     queryKey: [...artifactKeys.one(id, key), "print", revision],
     queryFn: async () => (await exportArtifact(id, key, MIME.pdf, { revision: String(revisionNumber(revision)), fallbackName: artifact.displayName ?? "report" })).blob,
@@ -121,7 +119,6 @@ export const DownloadDialog = memo(function DownloadDialog() {
     setWorking(true);
     setProblem("");
     try {
-      doc.close();
       if (canEdit && !(await doc.flush())) return setProblem(doc.error() ?? t.save.saveFirst);
       saveFile(await exportArtifact(id, resourceId(artifact.name), format === "word" ? MIME.docx : MIME.pdf, { fallbackName: artifact.displayName || "report" }));
       setUi({ download: false });

@@ -865,9 +865,11 @@ are enforced by the generator's code, not only asked for. The built-in
 student's academic document: `references/writing-rules.md` (grounding, what
 stays a gap, style, coherence, references) and one profile per document type
 under `references/types/` (a YAML header — the type's key, its name, the
-cover keys, the front parts, the number of chapters — and the structure the
-outline is planned with). Report generation reads both from the built-in
-skill folder, so a new type of document is a new file there and no code.
+cover keys, the front parts, the number of chapters, the quick requests of
+its editor — and the structure the outline is planned with). Report
+generation reads both from the built-in skill folder, and a suggested edit
+(SuggestArtifactEdit) the parts "What stays a gap" and "Style" of the rules,
+so a new type of document is a new file there and no code.
 
 - **Sources and precedence.** A `SkillRegistry` merges `SkillSource`s (user,
   then organization, then built-in; the first wins a name clash), validates
@@ -976,7 +978,9 @@ session, and no follow-up chips.
   `cite:`, a reference and one or two `]`: the model is asked for
   `[[cite:ref_N]]`, but models also write `[[ref_N]]`, `[cite:ref_N]`,
   `[ref_N]` or close a double bracket with one, and each of these naming an
-  issued reference is that citation. A `cite:` marker naming no issued
+  issued reference is that citation. So is one in OpenAI's own marker
+  (`cite` and its references between the private-use characters U+E200,
+  U+E202 and U+E201), of which nothing is ever shown. A `cite:` marker naming no issued
   reference is dropped; any other bracketed text is prose. The stream holds
   back only a run that can still become a marker (brackets then a prefix of
   `cite:` or of an issued reference, ≤ 64 characters): any other character

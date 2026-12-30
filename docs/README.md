@@ -15,21 +15,18 @@ here. Presentation and UX flows belong to
 | [Architecture overview](architecture-overview.md) | System-level summary of the components and how they interact. |
 | [Connectors and indexing](connectors-and-indexing.md) | Sources, syncs, Docling processing, contextual hybrid indexing, ACLs and checkpoints. |
 | [Operations and configuration](operations.md) | Environment variables, object storage, health checks, observability, testing and common local failures. |
+| [Demo pictures](demo/README.md) | Index of the screenshots for reports and slides (the pictures stay on the machine that took them). |
+| [Use case diagrams](diagrams) | The nine UML use case pictures of the report; the 28 sequence diagrams are in [`BAO_CAO_BOMESH.md`](../BAO_CAO_BOMESH.md) §15. |
 | [Data schema](data.schema.md) | Pointer to the canonical schema and storage-ownership design. |
 | [Agent architecture](references/agent-loop.md) | OpenResponses protocol, streaming lifecycle, tools and citation projection. |
 
-## Design background and audits
+## Audits
 
-Dated records, kept for their reasoning and measurements. The current contract
-always wins over them.
+Dated records with open findings. The current contract always wins over them.
 
 | Document | Scope |
 | --- | --- |
-| [Universal file preview](universal-file-preview.md) | Background for the document viewer; the built contract is [`document_viewer.md`](../backend/docs_design/document_viewer.md). |
-| [Performance remediation plan](performance-remediation-plan.md) | Measured performance audit and the fixes it proposes. |
 | [Code audit, December 2026](code-audit-2026-12.md) | Structure, loading, data-layer and render audit of the backend and the web client: what was fixed with its measurements, and every open finding. |
-| [Web implementation gaps](web-implementation-gap.md) | Functional audit of `apps/web` against the contract and the UX preview. |
-| [Structured Document implementation report](structured-document-implementation-report.md) | 2026-11-25 record of the Structured Document and content-first citation cutover: what changed, verification, open decisions. |
 
 ## Principles
 

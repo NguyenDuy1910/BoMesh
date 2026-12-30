@@ -31,6 +31,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterator, Mapping
 from typing import Annotated, Any, Literal, get_args
+from uuid import UUID
 
 import yaml
 from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, ValidationError, field_validator
@@ -80,6 +81,8 @@ _TYPE_KEY = re.compile(r"[a-z][a-z0-9_-]{0,31}")
 _REFERENCE_KEY = re.compile(r"[A-Za-z0-9_-]{1,40}")
 #: A reader address, as the quiz and the web write them.
 DOC_ADDRESS = re.compile(r"/doc/[^\s()]+")
+#: The document a reader address opens (its Item id), whatever revision or place it names.
+_DOC_ITEM = re.compile(r"/doc/([0-9a-fA-F-]{36})(?![0-9a-fA-F-])")
 #: Characters a header never stores: controls other than tab and line feed, line separators, the byte-order mark.
 _UNSTORABLE = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff\ufeff\ufffe\uffff]")
 #: ``?`` too: inside ``{…}`` PyYAML ends a plain scalar there, so ``/doc/x?rev=3`` is written in quotes.
@@ -239,6 +242,17 @@ class Header(_Model):
         if repeated is not None:
             raise ValueError(f"lists {repeated} twice")
         return value
+
+
+def address_item(address: str | None) -> UUID | None:
+    """The document (Item id) a ``/doc/{item}`` address opens, or ``None``."""
+    match = _DOC_ITEM.match(address or "")
+    if match is None:
+        return None
+    try:
+        return UUID(match.group(1))
+    except ValueError:
+        return None
 
 
 # -- reading ------------------------------------------------------------------------------------------

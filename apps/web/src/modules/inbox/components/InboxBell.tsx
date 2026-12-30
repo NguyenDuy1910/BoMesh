@@ -15,7 +15,7 @@ import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 
 import type { Notification } from "../api";
-import { needsYou, viewOf, type InboxView, type Subjects } from "../model";
+import { needsYou, textIn, viewOf, type InboxView, type Subjects } from "../model";
 import { useInboxMutations, useNotificationList, useNotificationSubjects, useUnreadNotificationCount } from "../queries";
 import { closeInbox, toggleInbox, useInboxOpen } from "../store";
 
@@ -287,15 +287,15 @@ function InboxRow({ notification: n, view, onClose }: { notification: Notificati
     <ListItem
       className="inbox-item item--lines-2"
       lead={<ItemIcon icon={view.icon} tone={view.tone || undefined} size="sm" />}
-      title={n.title ?? ""}
-      label={n.title}
+      title={textIn(n.title)}
+      label={textIn(n.title)}
       unread={!n.read}
       onPress={() => open()}
       description={
         <>
           {n.body ? (
             <span className="truncate inbox-line" translate="no">
-              {n.body}
+              {textIn(n.body)}
             </span>
           ) : null}
           <span className="inbox-time" title={fmtDateTime(n.createTime)}>

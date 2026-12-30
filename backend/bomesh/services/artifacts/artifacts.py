@@ -4,7 +4,7 @@ export and publish (``api_design.md`` §7)."""
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import AsyncGenerator, Callable, Sequence
 from dataclasses import replace
 from typing import Any
 from uuid import UUID
@@ -21,12 +21,19 @@ from bomesh.errors import (
     NotFound,
     PermissionDenied,
 )
-from bomesh.iam.authorizer import ItemRef, Principal, WorkspaceRef, permission_denied
+from bomesh.iam.authorizer import (
+    ItemRef,
+    Principal,
+    WorkspaceAccess,
+    WorkspaceRef,
+    permission_denied,
+)
 from bomesh.services.ai_usage.limits import ensure_ai_allowed
 from bomesh.services.artifacts.artifact_store import (
     EVIDENCE_REVIEW_MIME_TYPE,
     MAX_TITLE_LENGTH,
     add_revision,
+    add_sources,
     artifact_name,
     cells,
     create_artifact,
@@ -40,6 +47,7 @@ from bomesh.services.artifacts.artifact_store import (
     source_ids,
     touch,
 )
+from bomesh.services.artifacts.authoring import Material
 from bomesh.services.artifacts.generation import ArtifactGenerator, restore_unfinished
 from bomesh.services.artifacts.outline import work_outline
 from bomesh.services.artifacts.quiz import QuizQuestion, read_quiz
@@ -74,6 +82,15 @@ from bomesh.services.artifacts.rendering import (
     render,
     review_markdown,
 )
+from bomesh.services.artifacts.report import ReportError, is_report, parse
+from bomesh.services.artifacts.report.header import address_item
+from bomesh.services.artifacts.suggesting import (
+    SUGGESTED_KINDS,
+    EditedDocument,
+    EditRequest,
+    SuggestionEvent,
+    suggest_edit,
+)
 from bomesh.services.artifacts.support import (
     ArtifactDeps,
     artifact_record,
@@ -107,7 +124,7 @@ from bomesh.services.kernel.retention import require_restorable
 from bomesh.services.kernel.workspaces import require_module
 from bomesh.services.knowledge_items.items import KnowledgeItemService, create_document
 from bomesh.services.knowledge_items.records import UploadedFile
-from bomesh.services.knowledge_items.summary import get_item_summary
+from bomesh.services.knowledge_items.summary import get_item_summaries, get_item_summary
 
 MAX_SOURCES = 50
 MAX_MATRIX_SIDE = 20
@@ -321,6 +338,44 @@ class ArtifactResourceService:
             ),
         )
         return operation
+
+    async def suggest_edit(
+        self, ctx: RequestContext, workspace_id: UUID, artifact_id: UUID, request: EditRequest
+    ) -> AsyncGenerator[SuggestionEvent, None]:
+        """SuggestArtifactEdit: the events of a proposed text for one place; stores nothing.
+
+        The rules of ReviseArtifact hold (owner, AI quota, an ACTIVE artifact) and are
+        checked, with the stored text read, before the stream starts: their refusal is
+        the response. No transaction is open while the model writes."""
+        await self._deps.workspaces.open(
+            ctx, WorkspaceRef(workspace_id), "artifacts.revise", write=True
+        )
+        request.check()
+        async with transaction_scope(self._deps.sessions) as session:
+            item, artifact = await open_artifact(
+                session, ctx, workspace_id, artifact_id, "artifacts.revise", owner_only=True
+            )
+            await ensure_ai_allowed(session, workspace_id, ctx.user_id)
+            await require_state(session, item, allowed=("ACTIVE",), action="revised")
+            if artifact.kind not in SUGGESTED_KINDS:
+                raise FailedPrecondition("Only a DRAFT or a STUDY_GUIDE takes a suggested edit.")
+            if await withheld(session, ctx, workspace_id, artifact, None):
+                raise PermissionDenied("The artifact contains content from sources you cannot read now.")
+            sources = await source_ids(session, artifact_id)
+            current = await current_revision(session, artifact_id)
+        assert current is not None  # ACTIVE: it has a revision
+        text = (await self._deps.engine.read_revision(item, current)).decode("utf-8", errors="replace")
+        document = EditedDocument.read(item.item_name, text)
+        if request.action == "CITE" and document.header is None:
+            raise FailedPrecondition("This document has no reference list to cite from.")
+        material = Material(
+            self._deps,
+            workspace_id=workspace_id,
+            access=WorkspaceAccess(ctx.principal, workspace_id, ctx.authorizer),
+            sources=sources,
+            effort=self._deps.runtime.config.agent.reasoning_effort,
+        )
+        return suggest_edit(material, document, request)
 
     async def _sources(
         self, session: AsyncSession, ctx: RequestContext, workspace_id: UUID, items: Sequence[UUID]
@@ -602,7 +657,10 @@ class ArtifactResourceService:
         change_summary: str | None,
         etag: str | None,
     ) -> ArtifactRecord:
-        """CommitArtifact: a person's edit of a text artifact becomes a USER revision."""
+        """CommitArtifact: a person's edit of a text artifact becomes a USER revision.
+
+        A document the edited report's references open becomes one of its sources, so a
+        reader who cannot open it has the text withheld."""
         await self._deps.workspaces.open(ctx, WorkspaceRef(workspace_id), "artifacts.commit", write=True)
         data = text.encode()
         if len(data) > self._deps.engine.max_content_bytes:
@@ -625,11 +683,38 @@ class ArtifactResourceService:
                 summary=(change_summary or "").strip()[:500] or None,
                 outline=work_outline(artifact.kind, data),
             )
+            await self._adopt_cited(session, ctx, workspace_id, artifact, text)
             await self._audit(session, ctx, workspace_id, artifact_id, "CommitArtifact")
             record = await artifact_record(session, ctx, workspace_id, item, artifact)
         # An autosave burst becomes one revision of the My-files copy, after the edits settle.
         self._deps.engine.copy_soon(workspace_id, artifact_id, settled=False)
         return record
+
+    async def _adopt_cited(
+        self, session: AsyncSession, ctx: RequestContext, workspace_id: UUID, artifact: Artifact, text: str
+    ) -> None:
+        """Record the documents a report's references open as its sources.
+
+        One the owner cannot read is left out, as for a file the assistant writes: a
+        reference is the person's own words, and saving them never fails on it."""
+        if artifact.kind != "draft" or not is_report(text):
+            return
+        try:
+            header = parse(text).header
+        except ReportError:
+            return  # an unfinished header is stored as written; the next edit is read again
+        cited = {address_item(reference.source) for reference in header.references.values()}
+        known = await source_ids(session, artifact.item_id)
+        fresh = [item for item in cited if item is not None and item not in known]
+        if not fresh:
+            return
+        readable = await get_item_summaries(session, ctx.authorizer, ctx.principal, workspace_id, fresh)
+        documents = [
+            readable[item].item_id
+            for item in fresh
+            if item in readable and readable[item].item_kind == "DOCUMENT"
+        ]
+        await add_sources(session, artifact, documents)
 
     # -- A quiz while it is written -------------------------------------------------------------
 

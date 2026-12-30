@@ -4,9 +4,9 @@ import { Button, Spinner } from "@heroui/react";
 import { memo, useCallback, type ReactNode } from "react";
 
 import { AlertIcon, CheckIcon, CircleDashedIcon, PlusIcon } from "@/components/ui/icons";
+import type { Section } from "@/modules/editor/grammar";
 
 import { anchors, useLayout, useReview, useTools } from "./context";
-import { insertSection, newHeadingTitle, sectionsOf, type Section } from "./model";
 
 type PartState = "written" | "writing" | "notWritten" | "hasGaps";
 
@@ -36,7 +36,7 @@ function stateOf(s: Section, writingIndex: number | null): PartState | null {
 }
 
 /** One line of the contents. Plain values in, so a pause in typing draws again only the lines that changed. */
-const Entry = memo(function Entry({ id, label, state, look, go }: { id: string; label: string; state: PartState | null; look: string; go: (id: string) => void }) {
+const Entry = memo(function Entry({ id, label, state, look, go }: { id: string | number; label: string; state: PartState | null; look: string; go: (id: string | number) => void }) {
   return (
     <li>
       <button type="button" className={`rp-toc__item ${look}`} onClick={() => go(id)}>
@@ -54,30 +54,21 @@ const Entry = memo(function Entry({ id, label, state, look, go }: { id: string; 
  * to its place, with a mark on what is being written, not written yet or still has gaps.
  */
 export const ReportContents = memo(function ReportContents({ writingIndex, onGo }: { writingIndex: number | null; onGo?: () => void }) {
-  const { t, jump, doc, setRenaming } = useTools();
+  const { t, jump, reveal, addChapter } = useTools();
   const { report, labels, canEdit } = useLayout();
   const { outline: sections, checks } = useReview();
+  /** A part by its element, a section by its place in the text. */
   const go = useCallback(
-    (id: string) => {
+    (id: string | number) => {
       onGo?.();
-      jump(id);
+      if (typeof id === "number") reveal({ section: id });
+      else jump(id);
     },
-    [onGo, jump],
+    [onGo, jump, reveal],
   );
   const coverGap = checks.some((c) => c.code === "cover_gap");
   const frontGaps = new Set(checks.filter((c) => c.code === "front_gap").map((c) => c.key));
   const referenceGap = checks.some((c) => c.code === "reference_incomplete");
-  const addChapter = () => {
-    let start = -1;
-    const done = doc.edit((r) => {
-      const placed = insertSection(r, sectionsOf(r).length, { level: 1, title: newHeadingTitle(r.header.language, 1), numbered: true });
-      start = sectionsOf(placed.report)[placed.index - 1]!.heading.start;
-      return placed.report;
-    });
-    if (!done || start < 0) return;
-    onGo?.();
-    setRenaming(start);
-  };
   return (
     <nav className="rp-toc" aria-label={t.contents.title}>
       <ul className="rp-toc__list">
@@ -87,13 +78,17 @@ export const ReportContents = memo(function ReportContents({ writingIndex, onGo 
         ))}
         {sections.map((s) => {
           const number = s.number ? (s.level === 1 ? `${labels.chapter} ${s.number}. ` : `${s.number}. `) : "";
-          return <Entry key={s.index} id={anchors.section(s.index)} label={`${number}${s.title}`} state={stateOf(s, writingIndex)} look={`rp-toc__item--l${s.level}`} go={go} />;
+          return <Entry key={s.index} id={s.index} label={`${number}${s.title}`} state={stateOf(s, writingIndex)} look={`rp-toc__item--l${s.level}`} go={go} />;
         })}
         <Entry id={anchors.references} label={labels.references} state={referenceGap ? "hasGaps" : null} look="rp-toc__item--l1" go={go} />
       </ul>
       {sections.length ? null : <p className="rp-toc__empty">{t.contents.empty}</p>}
       {canEdit ? (
-        <Button size="sm" variant="ghost" className="rp-toc__add" onPress={addChapter}>
+        <Button size="sm" variant="ghost" className="rp-toc__add" onPress={() => {
+            onGo?.();
+            addChapter();
+          }}
+        >
           <PlusIcon className="i" aria-hidden />
           {t.contents.addChapter}
         </Button>

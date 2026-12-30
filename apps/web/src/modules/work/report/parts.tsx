@@ -1,19 +1,9 @@
 "use client";
 
-import "katex/dist/katex.min.css";
-
 import { ListBox, Select } from "@heroui/react";
-import Link from "next/link";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref, type TextareaHTMLAttributes } from "react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
-import remarkMath from "remark-math";
-import type { PluggableList } from "unified";
-
-import { escapeLoneDollars, rehypeKatexCached } from "@/modules/chat/math";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref, type TextareaHTMLAttributes } from "react";
 
 import { asTyped, grownHeight } from "./autosize";
-import { displayMarkdown, markerOf, type DisplayContext } from "./display";
 
 /* ═══════════════ Fields ═══════════════ */
 
@@ -159,11 +149,6 @@ export function Pick<V extends string>({ label, value, options, onChange, isDisa
   );
 }
 
-/* ═══════════════ The report's Markdown ═══════════════ */
-
-const REMARK: PluggableList = [remarkGfm, remarkMath];
-const REHYPE = [rehypeKatexCached] as PluggableList;
-
 /** A gap: its words stay, with a warning tint and a label, so it is never marked by colour alone. */
 export function GapMark({ children, label }: { children: ReactNode; label: string }) {
   return (
@@ -173,66 +158,3 @@ export function GapMark({ children, label }: { children: ReactNode; label: strin
     </mark>
   );
 }
-
-export interface MarkdownHandlers {
-  /** A citation was pressed. */
-  onCite?: (key: string) => void;
-  /** A cross-reference was pressed. */
-  onCross?: (name: string) => void;
-  gapLabel: string;
-  unknownCitation: (key: string) => string;
-  unknownCrossref: (name: string) => string;
-}
-
-/**
- * A block of the report as the page shows it: the product's Markdown (GFM tables and lists, formulas typeset as in
- * chat), with citations as `[n]`, cross-references as their label and gaps in their own mark (`displayMarkdown`).
- * Workspace content: never localized.
- */
-export const ReportMarkdown = memo(function ReportMarkdown({ text, ctx, handlers, inline }: { text: string; ctx: DisplayContext; handlers: MarkdownHandlers; inline?: boolean }) {
-  // A dollar sign that opens no formula is escaped first, so an amount of money never reads as one.
-  const source = useMemo(() => escapeLoneDollars(displayMarkdown(text, ctx)), [text, ctx]);
-  return (
-    <ReactMarkdown
-      remarkPlugins={REMARK}
-      rehypePlugins={REHYPE}
-      // Marker addresses (`#rp-…`) are ours; everything else keeps the default safety rules.
-      components={{
-        ...(inline ? { p: ({ children }) => <>{children}</> } : {}),
-        // A picture inside a sentence is not a figure of the report: only its words are shown.
-        img: ({ alt }) => <span>{alt}</span>,
-        a: ({ href, children }) => {
-          const marker = markerOf(href);
-          if (marker?.kind === "gap") return <GapMark label={handlers.gapLabel}>{children}</GapMark>;
-          if (marker?.kind === "citation") {
-            const known = ctx.citationNumbers.has(marker.value);
-            return (
-              <button type="button" className={known ? "rp-cite" : "rp-cite is-unknown"} title={known ? undefined : handlers.unknownCitation(marker.value)} onClick={() => handlers.onCite?.(marker.value)}>
-                {children}
-              </button>
-            );
-          }
-          if (marker?.kind === "crossref") {
-            const known = ctx.captions.has(marker.value);
-            return (
-              <button type="button" className={known ? "rp-xref" : "rp-xref is-unknown"} title={known ? undefined : handlers.unknownCrossref(marker.value)} onClick={() => handlers.onCross?.(marker.value)}>
-                {children}
-              </button>
-            );
-          }
-          return href?.startsWith("/") ? (
-            <Link href={href} className="link">
-              {children}
-            </Link>
-          ) : (
-            <a href={href} target="_blank" rel="noreferrer" className="link">
-              {children}
-            </a>
-          );
-        },
-      }}
-    >
-      {source}
-    </ReactMarkdown>
-  );
-});

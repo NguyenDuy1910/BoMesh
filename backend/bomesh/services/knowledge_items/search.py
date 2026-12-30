@@ -1015,12 +1015,14 @@ async def retrieve_passages(
     scope_collections: Sequence[UUID] | None,
     *,
     limit: int,
+    documents: Sequence[UUID] = (),
 ) -> list[Evidence]:
     """Passages the caller may read for the agent's knowledge tool.
 
     ``scope_collections`` narrows the search to those collections' subtrees;
-    ``None`` searches every collection the caller can read. The retriever
-    re-checks every hit in PostgreSQL.
+    ``None`` searches every collection the caller can read. ``documents`` are
+    single documents searched besides them (alone, with no collection given as
+    ``()``). The retriever re-checks every hit in PostgreSQL.
     """
     if scope_collections is None:
         scope_collections = tuple(await access.allowed_collections("items.get"))
@@ -1031,6 +1033,7 @@ async def retrieve_passages(
             tenant_id=str(access.workspace_id),
             user_id=str(access.user_id),
             collection_item_ids=tuple(str(value) for value in scope_collections),
+            document_item_ids=tuple(str(value) for value in documents),
         ),
     )
 

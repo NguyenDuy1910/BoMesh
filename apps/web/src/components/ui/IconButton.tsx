@@ -26,6 +26,8 @@ export interface IconButtonProps {
   ariaExpanded?: boolean;
   ariaControls?: string;
   ariaKeyShortcuts?: string;
+  /** On or off, for a button that switches something (bold). */
+  ariaPressed?: boolean;
 }
 
 /**
@@ -47,6 +49,7 @@ export function IconButton({
   ariaExpanded,
   ariaControls,
   ariaKeyShortcuts,
+  ariaPressed,
 }: IconButtonProps) {
   const cls = clsx(variant === "ghost" && "button--muted", className);
   const button = href ? (
@@ -61,6 +64,7 @@ export function IconButton({
       aria-expanded={ariaExpanded}
       aria-controls={ariaControls}
       aria-keyshortcuts={ariaKeyShortcuts}
+      aria-pressed={ariaPressed}
       variant={variant}
       size={size}
       isDisabled={isDisabled}

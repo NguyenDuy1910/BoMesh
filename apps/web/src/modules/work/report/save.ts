@@ -8,13 +8,6 @@
 
 export type SaveStatus = "saved" | "waiting" | "saving" | "failed" | "conflict";
 
-/** An open block editor: the span of the body its text area shows. A header edit (a panel) leaves it open. */
-export interface EditSession {
-  /** Offset into the body where the block starts. */
-  at: number;
-  length: number;
-}
-
 export interface DocState {
   /** The server text the working copy last agreed with, and its revision name. */
   base: string;
@@ -30,16 +23,11 @@ export interface DocState {
   theirs: { revision: string; text: string } | null;
   /** Typed text a reload could not place; shown until dismissed. */
   kept: string | null;
-  session: EditSession | null;
 }
 
 export type DocEvent =
-  /** The whole text changed (a structural edit, a panel). Closes the session when the body moved. */
+  /** The text changed: typed in the document, or in a panel. */
   | { type: "edit"; text: string }
-  | { type: "open"; at: number; length: number }
-  /** The open editor's text. */
-  | { type: "type"; draft: string }
-  | { type: "close" }
   /** A commit starts with the current text. */
   | { type: "send" }
   /** The commit became `revision`. */
@@ -53,7 +41,7 @@ export type DocEvent =
   | { type: "reload" }
   | { type: "dismissKept" };
 
-export const emptyDoc: DocState = { base: "", revision: "", text: "", sending: null, status: "saved", error: null, theirs: null, kept: null, session: null };
+export const emptyDoc: DocState = { base: "", revision: "", text: "", sending: null, status: "saved", error: null, theirs: null, kept: null };
 
 /** `workspaces/w/artifacts/a/revisions/3` → 3 (0 for none). */
 export function revisionNumber(name: string | null | undefined): number {
@@ -66,30 +54,6 @@ export function bodyStart(text: string): number {
   if (!text.startsWith("---\n")) return 0;
   const end = text.indexOf("\n---\n", 3);
   return end < 0 ? 0 : end + 5;
-}
-
-/**
- * The text the page lays out: the open editor's span stands as the one `slot` paragraph, so the layout is the same
- * string for every key typed and nothing around the editor is laid out again.
- */
-export function layoutText(state: Pick<DocState, "text" | "session">, slot: string): string {
-  const s = state.session;
-  if (!s) return state.text;
-  const at = bodyStart(state.text) + s.at;
-  return state.text.slice(0, at) + slot + state.text.slice(at + s.length);
-}
-
-/**
- * Whether two moments of the working copy differ by nothing but what is typed in the open editor: the same editor at
- * the same place, the same text before and after it. Then the layout is the same, and what is read from the whole
- * text (numbers, the reference list, the checks) can wait for a pause in typing.
- */
-export function onlyTyped(a: Pick<DocState, "text" | "session">, b: Pick<DocState, "text" | "session">): boolean {
-  if (!a.session || !b.session || a.session.at !== b.session.at) return false;
-  const from = bodyStart(a.text) + a.session.at;
-  if (from !== bodyStart(b.text) + b.session.at) return false;
-  if (a.text.length - a.session.length !== b.text.length - b.session.length) return false;
-  return a.text.startsWith(b.text.slice(0, from)) && a.text.endsWith(b.text.slice(from + b.session.length));
 }
 
 function statusOf(state: Pick<DocState, "text" | "base" | "sending" | "theirs">, failed = false): SaveStatus {
@@ -133,22 +97,7 @@ export function reduceDoc(state: DocState, event: DocEvent): DocState {
   switch (event.type) {
     case "edit": {
       if (event.text === state.text) return state;
-      const from = bodyStart(state.text);
-      const to = bodyStart(event.text);
-      const sameBody = state.text.slice(from) === event.text.slice(to);
-      const next = { ...state, text: event.text, session: sameBody ? state.session : null, error: null };
-      return { ...next, status: statusOf(next) };
-    }
-    case "open":
-      return { ...state, session: { at: event.at, length: event.length } };
-    case "close":
-      return state.session ? { ...state, session: null } : state;
-    case "type": {
-      const s = state.session;
-      if (!s) return state;
-      const at = bodyStart(state.text) + s.at;
-      const text = state.text.slice(0, at) + event.draft + state.text.slice(at + s.length);
-      const next = { ...state, text, session: { at: s.at, length: event.draft.length }, error: null };
+      const next = { ...state, text: event.text, error: null };
       return { ...next, status: statusOf(next) };
     }
     case "send": {
@@ -171,7 +120,7 @@ export function reduceDoc(state: DocState, event: DocEvent): DocState {
     case "server": {
       if (revisionNumber(event.revision) <= revisionNumber(state.revision) && state.revision) return state;
       const unsaved = state.text !== state.base || state.sending !== null;
-      if (!unsaved) return { ...state, base: event.text, text: event.text, revision: event.revision, status: "saved", error: null, theirs: null, session: null };
+      if (!unsaved) return { ...state, base: event.text, text: event.text, revision: event.revision, status: "saved", error: null, theirs: null };
       const next = { ...state, theirs: { revision: event.revision, text: event.text } };
       return { ...next, status: statusOf(next) };
     }
@@ -179,7 +128,7 @@ export function reduceDoc(state: DocState, event: DocEvent): DocState {
       const theirs = state.theirs;
       if (!theirs) return state;
       const merged = rebase(state.base, state.text, theirs.text);
-      const next = { ...state, base: theirs.text, revision: theirs.revision, text: merged.text, sending: null, theirs: null, kept: merged.kept ?? state.kept, session: null, error: null };
+      const next = { ...state, base: theirs.text, revision: theirs.revision, text: merged.text, sending: null, theirs: null, kept: merged.kept ?? state.kept, error: null };
       return { ...next, status: statusOf(next) };
     }
     case "dismissKept":

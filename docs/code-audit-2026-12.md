@@ -3,7 +3,7 @@
 Structure, loading, data-layer and render audit of `backend/` and `apps/web/`
 at `bc4db68` (2026-12-19), with the fixes applied in the 39 commits that
 follow it (`841caa1`…`911f20d`). `apps/ux_preview` was out of scope. It
-continues `performance-remediation-plan.md`, whose P1.1, P1.2, P1.4 and P2 the
+continues an earlier performance plan, whose P1.1, P1.2, P1.4 and P2 the
 code already implements.
 
 Every finding below names code that was read. Numbers marked *measured* were

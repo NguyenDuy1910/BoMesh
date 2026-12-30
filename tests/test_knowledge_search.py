@@ -1232,6 +1232,32 @@ def test_a_marker_still_open_when_the_text_ends_is_read_as_written() -> None:
     assert _project(evidence, CitationReferences(), "Hết [[cite:ref_7]")[0] == "Hết "
 
 
+def test_the_models_own_marker_is_the_citation_and_never_reaches_the_reader() -> None:
+    """OpenAI models now and then write their private-use marker (seen live as ``cite ref_7``)."""
+
+    references = CitationReferences()
+    first = references.reference(DOC_1, "chunk-1")
+    second = references.reference(DOC_2, "chunk-2")
+    evidence = {
+        first: replace(_cited(DOC_1, "chunk-1", ("texts/3",)), id=first),
+        second: replace(_cited(DOC_2, "chunk-2", ("texts/8",)), id=second),
+    }
+    projection = CitationProjection(evidence, workspace_id="ws-1", references=references)
+
+    shown = _projected_text(
+        projection,
+        (f"Nghỉ 1 năm. \ue200ci", f"te\ue202{first}\ue202{second}", "\ue201 Học tiếp. \ue200cite\ue202Lesson 4.pptx\ue201", "\nHết"),
+    )
+    done = projection.project(ResponseOutputTextDoneEvent(item_id="msg", output_index=0, content_index=0, text=""))
+
+    assert shown[:2] == ["Nghỉ 1 năm. ", ""]
+    assert done[-1].text == "Nghỉ 1 năm. [1][2] Học tiếp. \nHết"
+    assert projection.used_evidence_ids == {first, second}
+    # Cut short by its line, or by the end of the text; and an answer whose turn retrieved nothing.
+    assert _project(evidence, references, f"Một \ue200cite\ue202{first}\nHai \ue200cite\ue202x")[0] == "Một [1]\nHai "
+    assert _project({}, CitationReferences(), "Xong. \ue200cite\ue202ref_7\ue201[[cite:ref_7]]")[0] == "Xong. "
+
+
 def test_a_bracketed_run_that_cannot_be_a_marker_is_shown_at_once() -> None:
     """Prose or code between double brackets never waits for a closing ``]]``."""
 

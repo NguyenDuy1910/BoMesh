@@ -328,7 +328,7 @@ calendar month (UTC) and its limits, in tokens as the providers report them
 | SummarizeAiUsage | `GET /workspaces:summarizeAiUsage` — every workspace, by day, model and purpose | `workspaces.summarizeAiUsage` (platform) |
 
 At a limit (`state` `LIMIT_REACHED`) ConverseConversation, CreateArtifact,
-ReviseArtifact and CopySample with a run answer `RESOURCE_EXHAUSTED` (429) reason
+ReviseArtifact, SuggestArtifactEdit and CopySample with a run answer `RESOURCE_EXHAUSTED` (429) reason
 `AI_LIMIT_REACHED`, metadata `limitScope` (`MEMBER`, `WORKSPACE`) and
 `resetTime`; everything already made stays readable. A provider that refuses for
 its own limit or key answers `UNAVAILABLE` reason `AI_PROVIDER_LIMIT_REACHED`, so
@@ -1067,7 +1067,8 @@ stored; omitted while a source is hidden from the reader, like the text), times.
 | UpdateArtifact | `PATCH` — `displayName`, `audience`, `space`, `evidenceReview.options`, `evidenceReview.criteria`; `audience: SPACE` is refused (`AUDIENCE_CANNOT_READ_SOURCES`) when the space's members cannot read every source. Reads (Get, Export) also withhold cells and text whose sources the reader cannot open now | owner |
 | DeleteArtifact / UndeleteArtifact | `DELETE` / `:undelete` | owner |
 | ReviseArtifact | `POST …:revise` `{instructions, cells?}` (`requestId`: the same id replays the first revision's operation, also while it runs) → Operation (assistant rewrites a Work artifact — draft, study guide, quiz — as a new revision, or regenerates cells; a conversation's FILE is changed by a turn with `editArtifact`, so revising it is FAILED_PRECONDITION; the agent's `revise_artifact` makes this request in a conversation turn) | owner |
-| CommitArtifact | `POST …:commit` `{text, changeSummary}` — a person's edit becomes a new revision | owner; text kinds |
+| SuggestArtifactEdit | `POST …:suggestEdit` `{text, before, after, inline, action, instruction, draft}` → SSE `suggestion.step` / `.delta` / `.done` / `.error`: new text for one place of a `DRAFT` or `STUDY_GUIDE`, proposed and never stored (see "Report", *Suggesting an edit*) | owner (`artifacts.revise`) |
+| CommitArtifact | `POST …:commit` `{text, changeSummary}` — a person's edit becomes a new revision; the documents a report's `references` open become `sourceItems` when the owner can read them | owner; text kinds |
 | EditQuizQuestion | `POST …:editQuizQuestion` `{question, text, options[4], correctChoice, explanation?}` → Artifact: the owner's words in one place of `quizDraft` (see "Quiz", *While it is written*) | owner (`artifacts.commit`) |
 | RewriteQuizQuestion | `POST …:rewriteQuizQuestion` `{question, note?, overwriteEdited?}` → Artifact: another question asked for in one place of `quizDraft` | owner (`artifacts.revise`) |
 | ExportArtifact | `GET …:export?mimeType=&revision=` (Markdown, CSV, DOCX, PDF. DOCX is a Word document laid out by kind: a report is the standard academic layout — cover, front parts numbered in lower Roman, contents and lists of figures and tables as fields with their entries and page numbers filled in, chapters and sections numbered on one multilevel list, captions, cross-references, running header, references in order of first citation, appendices — built from the report's `layout`; a quiz is an exam paper — title, a line for name / class / date, the questions by part, and for a caller who may edit the quiz (its owner) the answer key and explanations on a new page — and any other text or an evidence review a plain document; fonts carry Vietnamese, `$…$` is a Word equation and a Markdown link prints as its label. A quiz's other readers get the paper without its key and the Markdown without its `## Answer key`; a quiz whose text is not in the canonical form is `FAILED_PRECONDITION` for them. PDF is that Word file converted by the document converter; a report's Word file needs the converter too, for the page numbers of its contents: `UNAVAILABLE` when the converter does not answer, `FAILED_PRECONDITION` when it cannot convert the file or a page number cannot be established — never another file in its place. A report's pictures are read with the caller's access at export; one the caller cannot open prints as a gap box) | readers |
@@ -1150,7 +1151,10 @@ show what you can get before you type: `kind` (`DRAFT`, `QUIZ`), `key`,
 (the request lines the client sends first in `generationInstructions`, e.g.
 `Report: thesis`), `examples[]` (three verbatim fill-ins, maps by language),
 `outline {cover[], front[], chapters {min, max}}` for a `DRAFT`, `options`
-(`questions`, `difficulty`, `minutes`) for a `QUIZ`, and the look the profile
+(`questions`, `difficulty`, `minutes`) for a `QUIZ`, `assists[] {label,
+instruction, scope: SECTION|PASSAGE}` for a `DRAFT` (the quick requests of
+that type while such a document is edited, texts by language; `instruction` is
+sent to SuggestArtifactEdit as the person's words), and the look the profile
 declares for its tile: optional `icon` (a name from the client's icon set,
 e.g. `graduation-cap`) and `tone` (`blue`, `orange`, `green`, `purple`, `red`,
 `pink`, `teal`, `amber`; the client falls back to the kind's icon and a
@@ -1159,7 +1163,7 @@ lowercase>-<key>`. ListArtifactTemplates (`artifacts.create`, and visitors of a 
 `kind = DRAFT`) is the only method: templates are read-only and static per
 deployment, read at startup from the skills — one per student-report profile
 (`student-report/references/types/*.md`, whose front matter gains
-`description`, `examples` and optional `order`, `icon`, `tone`) and one per quiz template
+`description`, `examples` and optional `order`, `icon`, `tone`, `assists`) and one per quiz template
 (`quiz-writing/assets/templates/*.md`: `exam`, `quick`, `deep`). The list
 is DRAFT then QUIZ, each kind by `order` (files without one after, by key).
 The client hard-codes no report type: a new type of document is one profile
@@ -1455,6 +1459,42 @@ again; `Paragraph: N.B` with `Action: rewrite | shorten | expand | cite`
 replaces that one paragraph (its citations stay; `cite` adds the citations of
 the passages that state it, or a gap asking for a source). Edits by the person
 (text, outline, cover, layout, references) are CommitArtifact.
+
+*Suggesting an edit.* SuggestArtifactEdit proposes the text for one place the
+person points to and stores nothing: no revision, no operation, no lock; the
+client shows the change there, and taking it is a CommitArtifact like any
+edit. Its client is the document editor: the place is a selection, a block, a
+section or an empty place, and the request is an `action`, the person's own
+words, or a quick request of the document's type, which comes from its
+template's `assists` and never from client code. It serves every `DRAFT` and
+`STUDY_GUIDE`; a report adds citations, names of tables and its writing rules. The client sends the passage and the
+Markdown around it; the stored current revision gives the rest: the language,
+the section (found from the headings before the passage), the outline, the
+references. Speed decides how it works. `IMPROVE`, `SHORTEN` and `PROOFREAD`
+without an instruction ask the model at once. Everything else first takes a
+few passages: a search of the artifact's readable sources; when that finds
+nothing (not indexed yet) those sources read whole and ranked; without any
+source, the library. Then one model call writes plain Markdown, not JSON, and
+names a passage by a marker the server turns into the document's citation
+while it streams, before the period and never split. A citation, link or
+address the model made up is dropped, a provider's own citation marks too;
+what the passage already had stays, except where the request removes it.
+Unasked changes are the main fault of such tools: the model is told to give
+back every other sentence letter for letter, and `CITE` cannot change a word
+because the server puts only the citations into the original (none found: a
+gap asking for a source). No result, name or number is invented: a missing one
+is a gap. Headings never stand above the passage's own level, a typed number
+is taken off, a new table gets a free name and the sentence before it points
+to it. `suggestion.done` is authoritative. A document cited for the first time
+comes with its reference, built like the writer's (details only as the
+document states them, else gaps) and read beside the text; its key is the
+same in every suggestion. Closing the connection ends the model request; no
+database connection is held while it writes. Use is counted as `report`.
+
+CommitArtifact keeps the sources true: a document the `references` of the
+saved text open (`/doc/{item}`) becomes one of the report's `sourceItems` when
+the owner can read it, so a reader without access to it has the text withheld;
+one the owner cannot read is left out, and saving never fails for it.
 
 *Export.* Markdown is the text. DOCX and PDF of a `DRAFT` whose text is a
 report are a Word document laid out from `layout`, every look in a style, a

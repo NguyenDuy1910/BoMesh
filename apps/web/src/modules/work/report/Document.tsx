@@ -1,45 +1,18 @@
 "use client";
 
-import { Button, Dropdown, Label, Separator, Spinner } from "@heroui/react";
-import { Fragment, memo, useEffect, useRef, useState, type CSSProperties, type Key, type ReactNode } from "react";
+import { Button } from "@heroui/react";
+import { Fragment, memo, useState, type CSSProperties, type ReactNode } from "react";
 
-import { EmptyState, IconButton, LinkButton } from "@/components/ui";
-import {
-  ArrowDownIcon,
-  ArrowUpIcon,
-  CornerDownRightIcon,
-  HashIcon,
-  MoreIcon,
-  PencilIcon,
-  PlusIcon,
-  RefreshIcon,
-  TrashIcon,
-} from "@/components/ui/icons";
+import { IconButton, LinkButton } from "@/components/ui";
+import { PencilIcon, PlusIcon, TrashIcon } from "@/components/ui/icons";
+import { EditorSurface } from "@/modules/editor";
+import { GAP } from "@/modules/editor/grammar";
 
-import { AddRow, BlockView } from "./Blocks";
-import { anchors, useLayout, useMarks, useNumbers, useReview, useTools } from "./context";
+import { WorkMarkdown } from "../components/WorkMarkdown";
+import { anchors, useEditorHandle, useLayout, useReview, useTools, type TextPlace } from "./context";
 import { FigureBox } from "./Figure";
-import {
-  FRONT_TEXTS,
-  GAP,
-  deleteSection,
-  insertSection,
-  moveSection,
-  newHeadingTitle,
-  renameHeading,
-  sameSection,
-  sectionIndexAt,
-  sectionsOf,
-  setAbbreviations,
-  setHeaderText,
-  setNumbered,
-  setStudents,
-  siblingOf,
-  type FrontPart,
-  type FrontText,
-  type Section,
-} from "./model";
-import { AutoTextArea, GapMark, ReportMarkdown, useBuffered } from "./parts";
+import { FRONT_TEXTS, setAbbreviations, setHeaderText, setStudents, type FrontPart, type FrontText } from "./model";
+import { AutoTextArea, GapMark, useBuffered } from "./parts";
 
 const GAP_SPLIT = new RegExp(`(${GAP.source})`);
 
@@ -47,13 +20,13 @@ const GAP_SPLIT = new RegExp(`(${GAP.source})`);
 export function Marked({ text }: { text: string }) {
   const { t } = useTools();
   const { labels } = useLayout();
-  if (!text.trim()) return <GapMark label={t.block.gapMark}>[{labels.gap}]</GapMark>;
+  if (!text.trim()) return <GapMark label={t.gapMark}>[{labels.gap}]</GapMark>;
   return (
     <>
       {text.split(GAP_SPLIT).map((part, i) =>
         // The split keeps the markers: every second piece is one.
         i % 2 ? (
-          <GapMark key={i} label={t.block.gapMark}>
+          <GapMark key={i} label={t.gapMark}>
             {part}
           </GapMark>
         ) : (
@@ -101,7 +74,7 @@ export function CoverPage({ small }: { small?: boolean }) {
         ) : null}
       </div>
       {h.logo !== undefined ? (
-        <div className="rp-cover__logo">{h.logo ? <FigureBox src={h.logo} alt={t.doc.logo} /> : <GapMark label={t.block.gapMark}>[{t.doc.logo}]</GapMark>}</div>
+        <div className="rp-cover__logo">{h.logo ? <FigureBox src={h.logo} alt={t.doc.logo} /> : <GapMark label={t.gapMark}>[{t.doc.logo}]</GapMark>}</div>
       ) : null}
       <div className="rp-cover__mid">
         {h.kind_label !== undefined ? (
@@ -198,7 +171,7 @@ function FrontTextPart({ part }: { part: FrontText }) {
     <div className="rp-front__text">
       {needed ? (
         <p className="rp-front__need">
-          <GapMark label={t.block.gapMark}>{t.doc.frontNeeded}</GapMark>
+          <GapMark label={t.gapMark}>{t.doc.frontNeeded}</GapMark>
         </p>
       ) : null}
       <AutoTextArea className="rp-front__area" aria-label={labels.front[part]} value={typed} placeholder={t.doc.frontPlaceholder(labels.front[part])} translate="no" spellCheck rows={3} onText={change} />
@@ -329,22 +302,22 @@ function Assignments() {
 
 /** A list the download builds (contents, figures, tables): shown as it stands, with the page numbers left to the file. */
 function BuiltList({ part }: { part: "contents" | "figures" | "tables" }) {
-  const { t, jump } = useTools();
-  const { sections, blocks, labels } = useLayout();
-  const { captionLabels } = useNumbers();
+  const { t, reveal } = useTools();
+  const { labels } = useLayout();
+  const { outline, captions } = useReview();
   const entries =
     part === "contents"
-      ? sections.map((s) => ({ id: anchors.section(s.index), level: s.level, text: `${s.number ? (s.level === 1 ? `${labels.chapter} ${s.number}. ` : `${s.number}. `) : ""}${s.title}` }))
-      : blocks
-          .filter((b) => b.kind === (part === "figures" ? "figure" : "table") && captionLabels.has(b.start))
-          .map((b) => ({ id: anchors.block(b.start), level: 1, text: `${captionLabels.get(b.start)}. ${b.caption ?? ""}` }));
+      ? outline.map((s) => ({ id: `s${s.index}`, level: s.level, text: `${s.number ? (s.level === 1 ? `${labels.chapter} ${s.number}. ` : `${s.number}. `) : ""}${s.title}`, place: { section: s.index } as TextPlace }))
+      : captions
+          .filter((c) => c.kind === (part === "figures" ? "figure" : "table"))
+          .map((c) => ({ id: c.label, level: 1, text: `${c.label}. ${c.text}`, place: { section: c.section, block: c.block } as TextPlace }));
   return (
     <>
       {entries.length ? (
         <ol className="rp-built" translate="no">
           {entries.map((e) => (
             <li key={e.id} className={`rp-built__item rp-built__item--l${e.level}`}>
-              <button type="button" className="rp-built__link" onClick={() => jump(e.id)}>
+              <button type="button" className="rp-built__link" onClick={() => reveal(e.place)}>
                 {e.text}
               </button>
             </li>
@@ -380,216 +353,12 @@ function FrontSheet({ part }: { part: FrontPart }) {
   );
 }
 
-/* ═══════════════ Headings ═══════════════ */
-
-interface HeadProps {
-  section: Section;
-  canEdit: boolean;
-  busy: boolean;
-  /** The section has a sibling to swap with before / after it. */
-  canUp: boolean;
-  canDown: boolean;
-  /** The report's word for a chapter ("CHƯƠNG"). */
-  chapter: string;
-  /** Its title is being renamed in place. */
-  renaming: boolean;
-}
-
-function SectionMenu({ section: s, canUp, canDown, busy }: Pick<HeadProps, "section" | "canUp" | "canDown" | "busy">) {
-  const { t, doc, run, removeWithUndo, setRenaming, jump } = useTools();
-  const at = s.heading.start;
-  /** Adds an empty section of `level` after this one and opens its name for typing. */
-  const add = (level: 1 | 2 | 3) => {
-    let start = -1;
-    const done = doc.edit((r, where) => {
-      const placed = insertSection(r, sectionIndexAt(r, where), { level, title: newHeadingTitle(r.header.language, level), numbered: true });
-      start = sectionsOf(placed.report)[placed.index - 1]!.heading.start;
-      return placed.report;
-    }, at);
-    if (done && start >= 0) setRenaming(start);
-  };
-  const onAction = (key: Key) => {
-    const k = String(key);
-    if (k === "write") {
-      const map = doc.close();
-      const now = doc.current();
-      if (now) void run(`Write: ${sectionIndexAt(now, map(at))}`);
-    } else if (k === "up" || k === "down") {
-      let index = s.index;
-      const done = doc.edit((r, where) => {
-        const moved = moveSection(r, sectionIndexAt(r, where), k === "up" ? -1 : 1);
-        index = moved.index;
-        return moved.report;
-      }, at);
-      if (done) setTimeout(() => jump(anchors.section(index)));
-    } else if (k === "below") add(s.level);
-    else if (k === "child") add(Math.min(3, s.level + 1) as 2 | 3);
-    else if (k === "number") doc.edit((r, where) => setNumbered(r, sectionIndexAt(r, where), !s.numbered), at);
-    else if (k === "delete") removeWithUndo(t.heading.deleted(s.title), (r, where) => deleteSection(r, sectionIndexAt(r, where)), at);
-  };
-  const disabled = [...(canUp ? [] : ["up"]), ...(canDown ? [] : ["down"]), ...(busy ? ["write"] : [])];
-  const hasText = s.blocks.length > 0;
-  return (
-    <Dropdown>
-      <IconButton icon={MoreIcon} tip={t.heading.more} size="sm" showTip={false} className="rp-head__more" />
-      <Dropdown.Popover placement="bottom end">
-        <Dropdown.Menu aria-label={t.heading.more} onAction={onAction} disabledKeys={disabled}>
-          <Dropdown.Item id="write" textValue={hasText ? t.heading.writeAgain : t.heading.write}>
-            {hasText ? <RefreshIcon className="i" aria-hidden /> : <PencilIcon className="i" aria-hidden />}
-            <Label>{hasText ? t.heading.writeAgain : t.heading.write}</Label>
-          </Dropdown.Item>
-          <Separator />
-          <Dropdown.Item id="up" textValue={t.heading.moveUp}>
-            <ArrowUpIcon className="i" aria-hidden />
-            <Label>{t.heading.moveUp}</Label>
-          </Dropdown.Item>
-          <Dropdown.Item id="down" textValue={t.heading.moveDown}>
-            <ArrowDownIcon className="i" aria-hidden />
-            <Label>{t.heading.moveDown}</Label>
-          </Dropdown.Item>
-          <Separator />
-          <Dropdown.Item id="below" textValue={s.level === 1 ? t.heading.addChapter : t.heading.addBelow}>
-            <PlusIcon className="i" aria-hidden />
-            <Label>{s.level === 1 ? t.heading.addChapter : t.heading.addBelow}</Label>
-          </Dropdown.Item>
-          {s.level < 3 ? (
-            <Dropdown.Item id="child" textValue={t.heading.addChild}>
-              <CornerDownRightIcon className="i" aria-hidden />
-              <Label>{t.heading.addChild}</Label>
-            </Dropdown.Item>
-          ) : null}
-          {s.heading.appendix ? null : (
-            <Dropdown.Item id="number" textValue={s.numbered ? t.heading.numberOff : t.heading.numberOn}>
-              <HashIcon className="i" aria-hidden />
-              <Label>{s.numbered ? t.heading.numberOff : t.heading.numberOn}</Label>
-            </Dropdown.Item>
-          )}
-          <Separator />
-          <Dropdown.Item id="delete" textValue={t.heading.delete} variant="danger">
-            <TrashIcon className="i" aria-hidden />
-            <Label>{t.heading.delete}</Label>
-          </Dropdown.Item>
-        </Dropdown.Menu>
-      </Dropdown.Popover>
-    </Dropdown>
-  );
-}
-
-/** A heading: its computed number (never typed), its title renamed in place, and its ⋯. */
-function SectionHead({ section: s, canEdit, busy, canUp, canDown, chapter, renaming }: HeadProps) {
-  const { t, doc, setRenaming } = useTools();
-  const editingName = canEdit && renaming;
-  const [name, setName] = useState(s.title);
-  const input = useRef<HTMLInputElement>(null);
-  // Enter commits, then the field unmounts and blurs: one commit per rename.
-  const settled = useRef(false);
-  useEffect(() => {
-    if (!editingName) return;
-    settled.current = false;
-    setName(s.title);
-    input.current?.focus({ preventScroll: true });
-    input.current?.select();
-    // Opens with the stored title; later renders (the report re-read) must not reset what is being typed.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editingName]);
-  const commit = (apply: boolean) => {
-    if (settled.current) return;
-    settled.current = true;
-    setRenaming(null);
-    if (apply && name.trim() && name.trim() !== s.title) doc.edit((r, at) => renameHeading(r, sectionIndexAt(r, at), name), s.heading.start);
-  };
-  const Tag = s.level === 1 ? "h2" : s.level === 2 ? "h3" : "h4";
-  const number = s.number ? (s.level === 1 ? `${chapter} ${s.number}. ` : `${s.number}. `) : "";
-  return (
-    <div className={`rp-head rp-head--l${s.level}`}>
-      <Tag className={`rp-h rp-h--l${s.level}`} id={anchors.section(s.index)} tabIndex={-1} translate="no">
-        {number ? <span className="rp-h__n">{number}</span> : null}
-        {editingName ? (
-          <input
-            ref={input}
-            className="rp-h__input"
-            value={name}
-            aria-label={t.heading.title}
-            maxLength={300}
-            onChange={(e) => setName(e.target.value)}
-            onBlur={() => commit(true)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") commit(true);
-              else if (e.key === "Escape") commit(false);
-            }}
-          />
-        ) : canEdit ? (
-          <button type="button" className="rp-h__title" title={t.heading.rename} onClick={() => setRenaming(s.heading.start)}>
-            <Marked text={s.title} />
-          </button>
-        ) : (
-          <Marked text={s.title} />
-        )}
-      </Tag>
-      {canEdit ? <SectionMenu section={s} canUp={canUp} canDown={canDown} busy={busy} /> : null}
-    </div>
-  );
-}
-
-function SectionSheet({ writing, ...head }: HeadProps & { writing: boolean }) {
-  const { t, run, doc } = useTools();
-  const { section: s, canEdit, busy } = head;
-  const last = s.blocks[s.blocks.length - 1];
-  return (
-    <section className="rp-sec">
-      <SectionHead {...head} />
-      {s.blocks.map((b, i) => (
-        <BlockView key={i} block={b} />
-      ))}
-      {s.empty ? (
-        <div className="rp-sec__empty">
-          {writing ? (
-            <span className="rp-sec__writing" role="status">
-              <Spinner size="sm" />
-              {t.contents.writing}…
-            </span>
-          ) : (
-            <>
-              <span className="muted">{t.heading.emptyText}</span>
-              {canEdit && !busy ? (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onPress={() => {
-                    const map = doc.close();
-                    const now = doc.current();
-                    if (now) void run(`Write: ${sectionIndexAt(now, map(s.heading.start))}`);
-                  }}
-                >
-                  <PencilIcon className="i" aria-hidden />
-                  {t.heading.write}
-                </Button>
-              ) : null}
-            </>
-          )}
-        </div>
-      ) : null}
-      {canEdit ? <AddRow after={last ? last.start : s.heading.start} /> : null}
-    </section>
-  );
-}
-
-/**
- * A section: its heading, its own text, what to add. Drawn from what it is given and the page's tools alone, so it is
- * drawn again only when its own heading, number or blocks changed (its blocks read what they show themselves).
- */
-const SectionView = memo(
-  SectionSheet,
-  (a, b) => sameSection(a.section, b.section) && a.writing === b.writing && a.canEdit === b.canEdit && a.busy === b.busy && a.canUp === b.canUp && a.canDown === b.canDown && a.chapter === b.chapter && a.renaming === b.renaming,
-);
-
 /* ═══════════════ References and the statement on AI use ═══════════════ */
 
 function ReferencesSheet() {
-  const { t, setUi, handlers } = useTools();
+  const { t, setUi } = useTools();
   const { labels, canEdit } = useLayout();
   const { references } = useReview();
-  const { displayCtx } = useNumbers();
   return (
     <article className="rp-sheet" id={anchors.references} tabIndex={-1} aria-label={labels.references}>
       <h2 className="rp-h rp-h--l1" translate="no">
@@ -601,7 +370,7 @@ function ReferencesSheet() {
             <li key={reference.key} id={anchors.reference(reference.key)} tabIndex={-1} className="rp-refs__item">
               <span className="rp-refs__n num">[{n}]</span>
               <span className="grow">
-                {reference.text.trim() ? <ReportMarkdown text={reference.text} ctx={displayCtx} handlers={handlers} inline /> : <Marked text="" />}
+                {!reference.text.trim() || GAP.test(reference.text) ? <Marked text={reference.text} /> : <WorkMarkdown className="rp-refs__text" text={reference.text} />}
                 {cited ? null : <span className="rp-refs__tag"> · {t.doc.uncited}</span>}
               </span>
             </li>
@@ -623,24 +392,14 @@ function ReferencesSheet() {
 
 /* ═══════════════ The document ═══════════════ */
 
-/** Sections grouped into sheets: one per chapter (a level-1 heading and everything under it). */
-function chaptersOf(sections: readonly Section[]): Section[][] {
-  const out: Section[][] = [];
-  for (const s of sections) {
-    if (s.level === 1 || !out.length) out.push([s]);
-    else out[out.length - 1]!.push(s);
-  }
-  return out;
-}
-
 /**
- * The report in the middle of the page: the cover, the front parts, one growing sheet per chapter, the references.
- * Real pagination belongs to the print view; the sheets only carry the report's font, spacing and margins.
+ * The report in the middle of the page: the cover and the front parts, the text typed in place (one sheet per chapter),
+ * the references. Real pages belong to the print view; the sheets carry the report's font, spacing and margins.
  */
-export const ReportDocument = memo(function ReportDocument({ writingIndex }: { writingIndex: number | null }) {
-  const { t, doc, setRenaming } = useTools();
-  const { report, sections, unsectioned, canEdit, busy, labels } = useLayout();
-  const { renaming } = useMarks();
+export const ReportDocument = memo(function ReportDocument() {
+  const { t } = useTools();
+  const { report, labels } = useLayout();
+  const editor = useEditorHandle();
   const layout = report.header.layout;
   const paper = {
     "--rp-font": layout.font === "Arial" ? "Arial, Helvetica, sans-serif" : '"Times New Roman", Times, serif',
@@ -651,65 +410,13 @@ export const ReportDocument = memo(function ReportDocument({ writingIndex }: { w
     "--rp-left": layout.left,
     "--rp-right": layout.right,
   } as CSSProperties;
-  const addFirst = () => {
-    const lang = report.header.language;
-    let start = -1;
-    const done = doc.edit((r) => {
-      const placed = insertSection(r, sectionsOf(r).length, { level: 1, title: newHeadingTitle(lang, 1), numbered: true });
-      start = sectionsOf(placed.report)[placed.index - 1]!.heading.start;
-      return placed.report;
-    });
-    if (done && start >= 0) setRenaming(start);
-  };
   return (
     <div className="rp-doc" style={paper} aria-label={t.doc.label}>
       <CoverSheet />
       {report.header.front.map((part) => (
         <FrontSheet key={part} part={part} />
       ))}
-      {unsectioned.length ? (
-        <article className="rp-sheet" aria-label={t.doc.preamble}>
-          {unsectioned.map((b, i) => (
-            <BlockView key={i} block={b} />
-          ))}
-          {canEdit ? <AddRow after={unsectioned[unsectioned.length - 1]!.start} /> : null}
-        </article>
-      ) : null}
-      {chaptersOf(sections).map((chapter) => (
-        <article key={chapter[0]!.index} className="rp-sheet">
-          {chapter.map((s) => (
-            <SectionView
-              key={s.index}
-              section={s}
-              writing={writingIndex === s.index}
-              canEdit={canEdit}
-              busy={busy}
-              canUp={canEdit && !!siblingOf(sections, s.index, -1)}
-              canDown={canEdit && !!siblingOf(sections, s.index, 1)}
-              chapter={labels.chapter}
-              renaming={renaming === s.heading.start}
-            />
-          ))}
-        </article>
-      ))}
-      {sections.length ? null : (
-        <article className="rp-sheet">
-          <EmptyState
-            icon={PencilIcon}
-            title={t.doc.noSections}
-            description={canEdit ? t.doc.noSectionsText : undefined}
-            compact
-            actions={
-              canEdit ? (
-                <Button variant="primary" onPress={addFirst}>
-                  <PlusIcon className="i" aria-hidden />
-                  {t.contents.addChapter}
-                </Button>
-              ) : undefined
-            }
-          />
-        </article>
-      )}
+      <EditorSurface editor={editor} label={t.doc.label} className="rp-text" language={report.header.language} />
       {/* The statement on AI use comes before the references, where the download prints it. */}
       {report.header.ai_statement?.trim() ? (
         <article className="rp-sheet rp-sheet--front" aria-label={labels.aiStatement}>
@@ -724,14 +431,6 @@ export const ReportDocument = memo(function ReportDocument({ writingIndex }: { w
         </article>
       ) : null}
       <ReferencesSheet />
-      {canEdit && sections.length ? (
-        <div className="rp-doc__foot">
-          <Button variant="ghost" size="sm" onPress={addFirst}>
-            <PlusIcon className="i" aria-hidden />
-            {t.contents.addChapter}
-          </Button>
-        </div>
-      ) : null}
     </div>
   );
 });
