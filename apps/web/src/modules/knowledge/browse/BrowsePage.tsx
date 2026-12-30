@@ -144,7 +144,8 @@ function Topic({ concept: c, count, taxonomy: t, href }: { concept: Concept; cou
     </span>
   );
   return (
-    <NextLink className="cat-topic" href={href} style={style}>
+    // Dozens of tiles, all to this same page with another filter: prefetching each only competes with the page's own requests.
+    <NextLink className="cat-topic" href={href} prefetch={false} style={style}>
       <span className="cat-topic__ic" aria-hidden>
         <Icon className="i" />
       </span>
