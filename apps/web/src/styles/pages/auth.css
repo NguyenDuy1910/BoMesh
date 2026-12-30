@@ -17,8 +17,10 @@
 
 .au-google svg { flex: none; }
 /* Web: the Google Identity Services button host keeps one 40 px row while it loads; the spinner sits in that row, under
-   the button Google draws, so the form never grows and shrinks when the button arrives. */
-.au-google { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 40px; }
+   the button Google draws, so the form never grows and shrinks when the button arrives. The row is fixed, not a minimum:
+   for a frame or two Google stacks its finished button under its placeholder (80 px), and what is under the row is cut
+   (4 px stay for the focus ring). */
+.au-google { display: grid; grid-template: 40px / minmax(0, 1fr); overflow-y: clip; overflow-clip-margin: 4px; }
 .au-google > * { grid-area: 1 / 1; }
 .au-google__wait { display: grid; place-items: center; height: 40px; }
 /* Google's `width` is a minimum: the personalized "Continue as …" button grows with the name and email. The row keeps the

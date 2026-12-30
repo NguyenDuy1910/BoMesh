@@ -5,7 +5,7 @@ import { useCallback, useSyncExternalStore } from "react";
 
 import { useOpened } from "@/lib/lazy";
 import { LANDING_PATH } from "@/lib/navigation";
-import { getSession } from "@/lib/session";
+import { getSession, useSession } from "@/lib/session";
 import { useOptionalWorkspace } from "@/lib/workspace";
 import { isLinkNext, safeNext } from "@/modules/auth/next";
 
@@ -194,12 +194,13 @@ export function takeVisitorReturn(at: string): string | null {
   return r && r.at === at ? r.path : null;
 }
 
-/* ── The dialog itself: loaded on first open, then kept mounted so it animates closed ── */
+/* ── The dialog itself: loaded once a signed-out page is idle, or on first open; then kept mounted so it animates closed ── */
 
 const SignInGateDialog = dynamic(() => import("./components/SignInGateDialog").then((m) => m.SignInGateDialog), { ssr: false });
 
 /** Mounted by the workspace shell and by the pages a link or the welcome lands on. */
 export function SignInGateHost() {
-  const opened = useOpened(useGateState().open);
+  // Signed out, Sign in is likely next: the dialog is ready before it is asked for.
+  const opened = useOpened(useGateState().open, !useSession());
   return opened ? <SignInGateDialog /> : null;
 }
