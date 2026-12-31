@@ -17,7 +17,6 @@ from bomesh.db.engine import transaction_scope
 from bomesh.db.models import Artifact, ArtifactSourceItem, AuditLog, Item, Tenant, User
 from bomesh.errors import FailedPrecondition
 from bomesh.iam.authorizer import Principal
-from bomesh.iam.catalog import _WORKSPACE_MEMBER
 from bomesh.services.agent_runtime.work_creator import ArtifactWorkCreator
 from bomesh.services.artifacts.artifacts import ArtifactResourceService
 from bomesh.services.kernel.context import RequestContext
@@ -211,23 +210,6 @@ async def test_a_document_the_turn_does_not_have_creates_nothing(chat: Chat) -> 
     assert [name for name, _ in events if name == "tool_progress"] == []
     assert await _quizzes(chat) == []
     assert await _answer_artifacts(chat, code) == []
-
-
-async def test_a_member_who_may_not_create_artifacts_is_refused_by_the_service(chat: Chat) -> None:
-    chatting = await chat.world.make_role(
-        chat.workspace, "chatOnly", sorted(_WORKSPACE_MEMBER - {"artifacts.create"})
-    )
-    reader = await chat.world.add_member(chat.workspace, role=chatting)
-    await chat.world.grant(reader, "roles/collectionViewer", on=chat.handbook)
-    _script(chat, _quiz_call(chat.policy), answer("You can't create quizzes here."))
-
-    code, events = await _turn(chat, reader, attachments=[item_name(chat.policy)])
-
-    output = _tool_output(events)
-    assert output.startswith("Tool error: Permission 'artifacts.create' denied"), output
-    assert [name for name, _ in events if name == "tool_progress"] == []
-    assert await _quizzes(chat) == []
-    assert await _answer_artifacts(chat, code, reader) == []
 
 
 def _creator(chat: Chat) -> ArtifactWorkCreator:

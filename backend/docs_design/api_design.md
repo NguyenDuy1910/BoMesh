@@ -109,6 +109,12 @@ also reaches every collection and space. Owner and self rules in
 | `platformOperator` | platform | Accounts and workspaces (read), usage, pause/resume ingestion, ingestion runs/tasks (metadata), retry runs, audit metadata, connectors and ingestion policy (read), taxonomy templates (read), components, incidents |
 | `platformAdmin` | platform | operator + account and workspace lifecycle (create, suspend, activate, archive), connector and ingestion-policy changes, taxonomy templates (create, edit, publish), deciding `CONNECTOR` requests; never workspace content |
 
+Every ACTIVE member holds the `workspaceMember` permissions whatever roles they
+are granted; roles are additive. A custom role, held instead of or beside
+`workspaceMember`, therefore only adds to what a member can do and never takes
+the workspace itself away; deleting it leaves its holders plain members.
+Suspended members hold nothing.
+
 Custom roles live at `workspaces/{workspace}/roles/{role}`.
 
 **Performance observability.** Every response carries
@@ -476,8 +482,8 @@ their own link sees exactly what others see.
 
 **Role** `…/roles/{role}` (custom) — `displayName`, `description`,
 `includedPermissions[]`, `state` (`ACTIVE`, `DELETED`), `etag`; CRUD with soft
-delete and `:undelete` (`roles.*`); a role cannot include permissions the
-caller lacks. `roles/{role}` (predefined) and `permissions/{permission}` are
+delete and `:undelete` (`roles.*`); a role includes at least one permission and
+none the caller lacks. `roles/{role}` (predefined) and `permissions/{permission}` are
 Get/List only.
 
 **AuditEvent** `…/auditEvents/{auditEvent}` and `auditEvents/{auditEvent}`

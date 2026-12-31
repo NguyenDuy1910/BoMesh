@@ -204,11 +204,10 @@ async def test_list_filter_order_and_paging(chat: Chat) -> None:
     assert bad_order.status_code == 400
 
 
-async def test_members_without_permission_are_denied(chat: Chat) -> None:
-    viewer_only = await chat.world.make_role(chat.workspace, "noChat", ["workspaces.get"])
-    restricted = await chat.world.add_member(chat.workspace, role=viewer_only)
+async def test_people_outside_the_workspace_are_denied(chat: Chat) -> None:
+    outsider = await chat.world.make_user()
 
-    response = await (await chat.api(restricted)).post(conversations_url(chat.workspace), json={})
+    response = await (await chat.api(outsider)).post(conversations_url(chat.workspace), json={})
 
     assert response.status_code == 403
 

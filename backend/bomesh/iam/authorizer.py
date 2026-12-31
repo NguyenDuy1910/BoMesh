@@ -46,7 +46,12 @@ from bomesh.db.models import (
     TenantMembership,
 )
 from bomesh.errors import NotFound, PermissionDenied
-from bomesh.iam.catalog import PERMISSIONS_BY_NAME, Scope, permissions_at_scope
+from bomesh.iam.catalog import (
+    MEMBER_PERMISSIONS,
+    PERMISSIONS_BY_NAME,
+    Scope,
+    permissions_at_scope,
+)
 
 _COLLECTION_SCOPED = permissions_at_scope(Scope.COLLECTION)
 _SPACE_SCOPED = permissions_at_scope(Scope.SPACE)
@@ -341,7 +346,8 @@ class Authorizer:
     async def workspace_permissions(
         self, principal: Principal, workspace_id: UUID
     ) -> frozenset[str]:
-        """Tenant-scope grants of the caller or their groups; empty unless an ACTIVE member."""
+        """:data:`MEMBER_PERMISSIONS` plus the tenant-scope grants of the caller or their groups; empty unless an
+        ACTIVE member."""
         key = (principal.user_id, workspace_id)
         cached = self._workspace.get(key)
         if cached is None:
@@ -355,7 +361,7 @@ class Authorizer:
                             _held_by(principal, groups, all_members=False),
                         )
                     )
-                    cached = _conferred(rows, Scope.WORKSPACE)
+                    cached = MEMBER_PERMISSIONS | _conferred(rows, Scope.WORKSPACE)
             self._workspace[key] = cached
         return cached
 
@@ -1072,7 +1078,8 @@ async def _audience(
         )
     ).all()
     tenant = {
-        user_id: _conferred(
+        user_id: MEMBER_PERMISSIONS
+        | _conferred(
             (
                 (scope_type, code)
                 for scope_type, code, holder, group_id, _ in rows

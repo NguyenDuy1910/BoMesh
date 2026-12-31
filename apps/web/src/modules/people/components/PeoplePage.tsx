@@ -115,7 +115,6 @@ export function PeoplePage() {
         <RolesTab
           query={dir}
           selected={params.get("role")}
-          onSelect={(role) => go({ role })}
           creating={creatingRole}
           onCreatingChange={setCreatingRole}
           onShowMembers={(role, fromBlocked) => {

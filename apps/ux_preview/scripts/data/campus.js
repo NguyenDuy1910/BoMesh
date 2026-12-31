@@ -95,7 +95,7 @@ seedWorkspace('ws-campus', () => {
   /* ═══════════════ People ═══════════════ */
   D.roles = [
     { id: 'r-admin', name: 'Workspace admin', system: true, desc: 'Full control of this workspace.', perms: ALL_TENANT },
-    { id: 'r-member', name: 'Member', system: true, desc: 'Ask questions, browse the knowledge they can access, contribute documents for review and send requests.', perms: ['tenant.read', 'knowledge.read', 'knowledge.contribute'] },
+    { id: 'r-member', name: 'Member', system: true, desc: 'Ask questions, browse the knowledge they can access, contribute documents for review and send requests.', perms: ['knowledge.read', 'knowledge.contribute'] },
     { id: 'r-gv', name: 'Giảng viên', system: false, desc: 'Phụ trách học liệu của bộ môn: đề cương, bài giảng, đề thi và câu hỏi của sinh viên.', perms: UTE_LECTURER_PERMS },
     { id: 'r-cb', name: 'Cán bộ phòng ban', system: false, desc: 'Xử lý yêu cầu của sinh viên và cập nhật quy định, biểu mẫu của phòng.', perms: ['tenant.read', 'knowledge.read', 'knowledge.contribute', 'knowledge.manage', 'audit.read'] },
   ];

@@ -209,7 +209,7 @@ Table role_assignments {
     (space_id, user_id) [note: 'space members and callerRole']
     role_id
   }
-  Note: 'A trigger enforces that the Role scope matches the assignment scope (a custom role may be bound at tenant, collection or space scope of its own tenant), that a tenant-defined Role is never assigned outside its tenant, that a group principal belongs to the scope tenant, that a user principal is an active member of it, that all_members grants are Collection-scoped collectionViewer only, that space grants have a user principal (space members are people) on a live space, and that a personal Collection carries only its owner grant. Policy etags are a hash of the live bindings of the scope. LAST_ADMIN and LAST_SPACE_LEAD are checked by the service under a lock on the scope row.'
+  Note: 'Grants add to the workspaceMember permissions every active member holds without a row. A trigger enforces that the Role scope matches the assignment scope (a custom role may be bound at tenant, collection or space scope of its own tenant), that a tenant-defined Role is never assigned outside its tenant, that a group principal belongs to the scope tenant, that a user principal is an active member of it, that all_members grants are Collection-scoped collectionViewer only, that space grants have a user principal (space members are people) on a live space, and that a personal Collection carries only its owner grant. Policy etags are a hash of the live bindings of the scope. LAST_ADMIN and LAST_SPACE_LEAD are checked by the service under a lock on the scope row.'
 }
 
 // Every URL the platform hands out (database_architecture.md "Resource

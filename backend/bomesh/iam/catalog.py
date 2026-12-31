@@ -1515,6 +1515,11 @@ PREDEFINED_ROLES_BY_NAME: dict[str, PredefinedRole] = {
 }
 
 
+#: Held by every ACTIVE member of a workspace whatever roles they are granted:
+#: roles add to it, so a custom role never takes the workspace itself away.
+MEMBER_PERMISSIONS = PREDEFINED_ROLES_BY_NAME["roles/workspaceMember"].permissions
+
+
 def get_permission(name: str) -> Permission:
     """The permission with ID ``name`` (``items.get``); ``KeyError`` if unknown."""
     return PERMISSIONS_BY_NAME[name]

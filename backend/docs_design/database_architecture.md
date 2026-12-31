@@ -470,7 +470,8 @@ no content; `auth_contract.md` "Visitor preview"); there is no baseline
 public role, no grant row for visitors and no other access without a
 membership. `groups` are
 principals, not a second authorization system. Only Collections carry item
-grants; effective permission is tenant grants plus grants up the canonical
+grants; effective permission is the `workspaceMember` permissions (every
+active member's, no grant row needed) plus tenant grants plus grants up the canonical
 chain to the first `inherit_access = false` Collection, and for a space,
 tenant grants plus that space's grants. Role scope, tenant ownership,
 principal membership, and deleted-row behavior are validated by

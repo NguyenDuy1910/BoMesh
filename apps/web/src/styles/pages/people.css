@@ -66,27 +66,27 @@
 .ppl-mx td.table__cell, .ppl-mx th.table__cell { background: var(--surface); transition: background var(--dur-fast); }
 @media (hover: hover) { .ppl-mx .ppl-mx__row:hover > .table__cell { background: var(--surface-hover); } }
 .ppl-mx__role { width: 156px; min-width: 132px; vertical-align: bottom; white-space: nowrap; text-align: center; }
-.ppl-mx__head { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 4px 0 2px; }
-.ppl-mx__name { display: inline-flex; max-width: 100%; min-width: 0; font-size: var(--text-md); line-height: 20px; font-weight: var(--weight-semibold); color: var(--foreground); border-radius: var(--radius-sm); }
-@media (hover: hover) { .ppl-mx__name:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; } }
-.ppl-mx__name:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.ppl-mx__count { font-size: var(--text-xs); line-height: var(--leading-xs); font-weight: var(--weight-regular); color: var(--muted); font-variant-numeric: tabular-nums; }
+.ppl-mx__head { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 4px 0 2px; }
+.ppl-mx__more { position: absolute; top: 0; right: -8px; }
+.ppl-mx__name { max-width: 100%; font-size: var(--text-md); line-height: 20px; font-weight: var(--weight-semibold); color: var(--foreground); }
+.ppl-mx__count { min-height: 24px; font-size: var(--text-xs); line-height: 24px; font-weight: var(--weight-regular); color: var(--muted); font-variant-numeric: tabular-nums; }
 .ppl-mx__cell { text-align: center; vertical-align: middle; }
+/* The whole cell ticks. */
+.ppl-mx td.ppl-mx__cell--edit { padding: 0; }
+.ppl-mx__cell--edit .checkbox__content { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 48px; }
 .ppl-mx__group th { padding: 0; text-align: left; background: var(--surface-secondary); border-top: 1px solid var(--separator); }
 .ppl-mx__group:first-child th { border-top: 0; }
 .ppl-mx__band { position: sticky; left: 0; display: inline-flex; align-items: center; gap: 10px; padding: 10px 16px; }
 .ppl-mx__gname { font-size: var(--text-sm); line-height: var(--leading-sm); font-weight: var(--weight-semibold); color: var(--foreground); }
-.ppl-mx__gcount { font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--muted); }
 .ppl-mx-pick { display: none; }
 /* Role drawer: built-in note with Duplicate, then permissions by group (the matrix's group marks) — switches for a
    custom role, a tick list otherwise */
-.ppl-rd-note { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; border-radius: var(--radius-lg); background: var(--default-soft); font-size: 13px; line-height: 18px; color: var(--muted); }
-.ppl-rd-perms { margin-top: 12px; }
-.ppl-perm-group + .ppl-perm-group { margin-top: 20px; }
-.ppl-perm-group__title { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; font-size: var(--text-sm); line-height: var(--leading-sm); font-weight: var(--weight-semibold); color: var(--foreground); }
-.ppl-perm-group .switch-row { padding: 8px 0; }
-.ppl-perms { list-style: none; display: flex; flex-direction: column; gap: 10px; margin-top: 10px; padding-left: 2px; }
-.ppl-perm { display: flex; align-items: center; gap: 12px; font-size: var(--text-md); line-height: 20px; }
+.ppl-rf-perms { gap: 0; }
+.ppl-rf-perms .field-error { margin-bottom: 8px; }
+.ppl-rf-perms .label__req { margin-left: 4px; }
+.ppl-perm-group + .ppl-perm-group { margin-top: 12px; }
+.ppl-perm-group__title { font-size: var(--text-xs); line-height: var(--leading-xs); font-weight: var(--weight-regular); color: var(--muted); }
+.ppl-perm-group .checkbox { display: flex; padding: 6px 0; }
 /* Custom roles: the description under the name is click-to-edit too; its pencil waits for hover (the name's pencil
    already says the header is editable), and an empty one reads as a quiet prompt */
 @media (hover: hover) { .ppl-desc-edit .etitle__btn:not(:hover):not(:focus-visible) .etitle__pen { opacity: 0; } }

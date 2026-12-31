@@ -1799,7 +1799,7 @@ paths:
         - Workspaces
       operationId: CreateRole
       summary: Create a custom role.
-      description: Taken `roleId` → ALREADY_EXISTS (409). Including permissions the caller lacks → PERMISSION_DENIED (403, reason ROLE_ESCALATION); unknown permission → INVALID_ARGUMENT (400).
+      description: Holders get its permissions on top of the `roles/workspaceMember` ones every active member has. Taken `roleId` → ALREADY_EXISTS (409). Including permissions the caller lacks → PERMISSION_DENIED (403, reason ROLE_ESCALATION); no permission or an unknown one → INVALID_ARGUMENT (400).
       x-permission: roles.create
       parameters:
         - $ref: '#/components/parameters/Workspace'
@@ -1887,7 +1887,7 @@ paths:
         - Workspaces
       operationId: UpdateRole
       summary: Update a custom role.
-      description: Stale `etag` → ABORTED (409); deleted role → FAILED_PRECONDITION (400, reason ROLE_DELETED). Including permissions the caller lacks → PERMISSION_DENIED (403, reason ROLE_ESCALATION); unknown permission → INVALID_ARGUMENT (400).
+      description: Stale `etag` → ABORTED (409); deleted role → FAILED_PRECONDITION (400, reason ROLE_DELETED). Including permissions the caller lacks → PERMISSION_DENIED (403, reason ROLE_ESCALATION); no permission or an unknown one → INVALID_ARGUMENT (400).
       x-permission: roles.update
       parameters:
         - $ref: '#/components/parameters/Workspace'

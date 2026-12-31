@@ -1,7 +1,7 @@
 /**
  * Pure People & access logic (no React, no fetch): workspace roles and how a
  * member's single "role" maps onto IAM bindings, self / last-admin guards,
- * plain-language permission switches over the permission catalog, and the
+ * the plain-language permissions a role can add, and the
  * Add people email parsing. Covered by `tests/people-model.test.mts`.
  */
 
@@ -172,44 +172,67 @@ export function leavesNoAdmin(changing: readonly GuardMember[], role: string, me
 
 /* ── Plain-language permissions ── */
 
-/** A heading or switch title picked from the People catalog at render. */
+/** A heading or permission title picked from the People catalog at render. */
 export type PeopleMsg = (t: PeopleText) => string;
 
-export interface PermissionSwitch {
+/** One thing a role can add, in product language. */
+export interface RolePermission {
   id: string;
   title: PeopleMsg;
-  /** Catalog permission IDs the switch grants together. */
+  /** Catalog permission IDs it grants together. */
   permissions: readonly string[];
 }
 export interface PermissionGroup {
   /** Stable key (icon, React key); `title` is the heading. */
   group: string;
   title: PeopleMsg;
-  /** Shown only while this module is on. */
-  module?: "spaces" | "requests";
-  items: readonly PermissionSwitch[];
+  items: readonly RolePermission[];
 }
 
 const crud = (resource: string, verbs: readonly string[]) => verbs.map((v) => `${resource}.${v}`);
 
-/** Preview `D.permCatalog`, mapped onto the API's permission catalog. Codes stay internal. */
+/**
+ * What a custom role can add (preview `D.permCatalog`), mapped onto the API's permission catalog. Every active member
+ * already holds the Member role's permissions (api_design.md §1), so none of those is listed. Codes stay internal.
+ */
 export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
   {
-    group: "Workspace",
-    title: (t) => t.permissions.groups.workspace,
+    group: "Knowledge",
+    title: (t) => t.permissions.groups.knowledge,
     items: [
-      { id: "tenant.read", title: (t) => t.permissions.items.tenantRead, permissions: ["workspaces.getOverview", "knowledgeGaps.list", "knowledgeGaps.get"] },
       {
-        id: "tenant.manage",
-        title: (t) => t.permissions.items.tenantManage,
+        id: "knowledge",
+        title: (t) => t.permissions.items.knowledge,
         permissions: [
-          "workspaces.update",
-          "workspaces.updateSettings",
-          "workspaces.updateAssistant",
-          // Workspace admins keep the classification schemes (preview `canManageTaxonomy`).
-          ...crud("conceptSchemes", ["create", "update", "publish"]),
-          ...crud("concepts", ["create", "update", "delete"]),
-          ...crud("conceptRules", ["create", "update", "delete", "get", "list"]),
+          ...crud("items", ["create", "update", "move", "publish", "verify", "delete", "undelete", "get", "getIamPolicy", "setIamPolicy"]),
+          ...crud("itemShortcuts", ["create", "delete", "get", "list"]),
+          "contributions.review",
+          ...crud("conceptProposals", ["get", "list", "decide"]),
+          ...crud("knowledgeGaps", ["dismiss", "reopen"]),
+        ],
+      },
+      {
+        id: "sources",
+        title: (t) => t.permissions.items.sources,
+        permissions: [
+          ...crud("sources", ["create", "update", "delete", "pause", "resume", "get", "list"]),
+          ...crud("connections", ["create", "update", "delete", "get", "test", "reauthorize", "browseResources"]),
+          ...crud("syncs", ["create", "get", "list"]),
+          ...crud("ingestionRuns", ["create", "get", "list", "summarize", "cancel"]),
+          ...crud("tasks", ["get", "list"]),
+        ],
+      },
+      {
+        id: "spaces",
+        title: (t) => t.permissions.items.spaces,
+        permissions: [
+          ...crud("spaces", ["create", "update", "delete", "undelete", "getIamPolicy", "setIamPolicy"]),
+          ...crud("spaceMembers", ["create", "delete", "get", "list"]),
+          ...crud("materials", ["create", "delete", "get", "list"]),
+          ...crud("announcements", ["create", "delete", "get", "list", "update"]),
+          ...crud("events", ["create", "delete", "get", "list", "update"]),
+          ...crud("requestTypes", ["create", "update", "delete", "undelete"]),
+          "requests.answer",
         ],
       },
     ],
@@ -219,131 +242,62 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
     title: (t) => t.permissions.groups.people,
     items: [
       {
-        id: "user.manage",
-        title: (t) => t.permissions.items.userManage,
-        permissions: [...crud("members", ["create", "delete", "suspend", "activate"]), "workspaces.getIamPolicy", "workspaces.setIamPolicy", "workspaces.analyzeIamPolicy"],
+        id: "people",
+        title: (t) => t.permissions.items.people,
+        permissions: [
+          ...crud("members", ["create", "delete", "suspend", "activate"]),
+          ...crud("workspaces", ["getIamPolicy", "setIamPolicy", "analyzeIamPolicy"]),
+          ...crud("groups", ["create", "update", "delete"]),
+          ...crud("memberships", ["create", "delete", "get", "list"]),
+        ],
       },
-      { id: "group.manage", title: (t) => t.permissions.items.groupManage, permissions: [...crud("groups", ["create", "update", "delete"]), ...crud("memberships", ["create", "delete", "get", "list"])] },
-      { id: "role.manage", title: (t) => t.permissions.items.roleManage, permissions: crud("roles", ["create", "update", "delete", "undelete"]) },
+      { id: "roles", title: (t) => t.permissions.items.roles, permissions: crud("roles", ["create", "update", "delete", "undelete"]) },
       {
-        id: "access.manage",
-        title: (t) => t.permissions.items.accessManage,
+        id: "access",
+        title: (t) => t.permissions.items.access,
         permissions: [...crud("requests", ["get", "approve", "deny", "sendBack", "update", "close"]), ...crud("requestMessages", ["create", "get", "list"])],
       },
     ],
   },
   {
-    group: "Knowledge",
-    title: (t) => t.permissions.groups.knowledge,
+    group: "Workspace",
+    title: (t) => t.permissions.groups.workspace,
     items: [
+      { id: "overview", title: (t) => t.permissions.items.overview, permissions: ["workspaces.getOverview", "knowledgeGaps.list", "knowledgeGaps.get"] },
+      { id: "activity", title: (t) => t.permissions.items.activity, permissions: crud("auditEvents", ["list", "get", "export", "summarize"]) },
       {
-        id: "knowledge.read",
-        title: (t) => t.permissions.items.knowledgeRead,
+        id: "settings",
+        title: (t) => t.permissions.items.settings,
         permissions: [
-          ...crud("conversations", ["create", "get", "list", "update", "delete", "undelete", "converse"]),
-          ...crud("messages", ["get", "list", "submitFeedback"]),
-          ...crud("items", ["list", "search", "testIamPermissions"]),
-          ...crud("savedItems", ["create", "delete", "get", "list"]),
-          ...crud("recentItems", ["clear", "delete", "get", "list", "update"]),
-          ...crud("savedSearches", ["create", "delete", "get", "list", "update"]),
-          ...crud("shares", ["create", "delete", "get", "list"]),
-          ...crud("conceptSchemes", ["get", "list"]),
-          ...crud("concepts", ["get", "list"]),
-        ],
-      },
-      { id: "knowledge.contribute", title: (t) => t.permissions.items.knowledgeContribute, permissions: crud("contributions", ["create", "get", "list", "withdraw", "resubmit", "delete"]) },
-      {
-        id: "knowledge.manage",
-        title: (t) => t.permissions.items.knowledgeManage,
-        permissions: [
-          ...crud("items", ["create", "update", "move", "publish", "verify", "delete", "undelete", "get", "getIamPolicy", "setIamPolicy"]),
-          ...crud("itemShortcuts", ["create", "delete", "get", "list"]),
-          "contributions.review",
-          ...crud("conceptProposals", ["get", "list", "decide"]),
-          ...crud("knowledgeGaps", ["dismiss", "reopen"]),
+          ...crud("workspaces", ["update", "updateSettings", "updateAssistant"]),
+          // Workspace admins keep the classification schemes (preview `canManageTaxonomy`).
+          ...crud("conceptSchemes", ["create", "update", "publish"]),
+          ...crud("concepts", ["create", "update", "delete"]),
+          ...crud("conceptRules", ["create", "update", "delete", "get", "list"]),
         ],
       },
     ],
-  },
-  {
-    group: "Sources",
-    title: (t) => t.permissions.groups.sources,
-    items: [
-      {
-        id: "source.manage",
-        title: (t) => t.permissions.items.sourceManage,
-        permissions: [
-          ...crud("sources", ["create", "update", "delete", "pause", "resume", "get", "list"]),
-          ...crud("connections", ["create", "update", "delete", "get", "test", "reauthorize", "browseResources"]),
-        ],
-      },
-      { id: "ingestion.read", title: (t) => t.permissions.items.ingestionRead, permissions: [...crud("syncs", ["get", "list"]), ...crud("ingestionRuns", ["get", "list", "summarize"]), ...crud("tasks", ["get", "list"])] },
-      { id: "ingestion.run", title: (t) => t.permissions.items.ingestionRun, permissions: ["syncs.create", "ingestionRuns.create"] },
-      { id: "ingestion.manage", title: (t) => t.permissions.items.ingestionManage, permissions: ["ingestionRuns.cancel"] },
-    ],
-  },
-  {
-    group: "Spaces",
-    title: (t) => t.permissions.groups.spaces,
-    module: "spaces",
-    items: [
-      {
-        id: "space.manage",
-        title: (t) => t.permissions.items.spaceManage,
-        permissions: [
-          ...crud("spaces", ["create", "update", "delete", "undelete", "getIamPolicy", "setIamPolicy"]),
-          ...crud("spaceMembers", ["create", "delete", "get", "list"]),
-          ...crud("materials", ["create", "delete", "get", "list"]),
-          ...crud("announcements", ["create", "delete", "get", "list", "update"]),
-          ...crud("events", ["create", "delete", "get", "list", "update"]),
-        ],
-      },
-    ],
-  },
-  {
-    group: "Requests",
-    title: (t) => t.permissions.groups.requests,
-    module: "requests",
-    items: [
-      { id: "request.types", title: (t) => t.permissions.items.requestTypes, permissions: crud("requestTypes", ["create", "update", "delete", "undelete"]) },
-      { id: "request.answer", title: (t) => t.permissions.items.requestAnswer, permissions: ["requests.answer"] },
-    ],
-  },
-  {
-    group: "Activity",
-    title: (t) => t.permissions.groups.activity,
-    items: [{ id: "audit.read", title: (t) => t.permissions.items.auditRead, permissions: crud("auditEvents", ["list", "get", "export", "summarize"]) }],
   },
 ];
 
-/** The switch's permissions that exist in the catalog and may go in custom roles. */
-export const grantable = (item: PermissionSwitch, catalog: ReadonlySet<string>) => item.permissions.filter((p) => catalog.has(p));
+export const ROLE_PERMISSIONS: readonly RolePermission[] = PERMISSION_GROUPS.flatMap((g) => g.items);
 
-/** On when the role holds every grantable permission of the switch. */
-export function isSwitchOn(item: PermissionSwitch, held: ReadonlySet<string>, catalog: ReadonlySet<string>): boolean {
-  const perms = grantable(item, catalog);
-  return perms.length > 0 && perms.every((p) => held.has(p));
+/** How much of a permission a role holds: "some" is a role made outside this form (or before two permissions were joined). */
+export function holding(item: RolePermission, held: ReadonlySet<string>): "all" | "some" | "none" {
+  const n = item.permissions.filter((p) => held.has(p)).length;
+  return n === item.permissions.length ? "all" : n ? "some" : "none";
 }
 
-/** Turns a switch on (adds its permissions) or off (removes them); other permissions stay. Sorted for stable comparison. */
-export function toggleSwitch(held: readonly string[], item: PermissionSwitch, on: boolean, catalog: ReadonlySet<string>): string[] {
-  const next = new Set(held);
-  for (const p of grantable(item, catalog)) {
-    if (on) next.add(p);
-    else next.delete(p);
-  }
-  return [...next].sort();
-}
+/** Whether a role with these permissions adds nothing to a member (the API refuses such a role). */
+export const addsNothing = (perms: readonly string[]) => {
+  const held = new Set(perms);
+  return ROLE_PERMISSIONS.every((item) => holding(item, held) === "none");
+};
 
-export const samePermissions = (a: readonly string[], b: readonly string[]) => [...a].sort().join() === [...b].sort().join();
-
-/** "Member (copy)", then "Member (copy 2)", … unique among `names` (case-insensitive). */
-export function uniqueCopyName(base: string, names: readonly string[]): string {
-  const t = textOf(peopleText);
-  const taken = new Set(names.map((n) => n.toLowerCase()));
-  let name = t.copyName(base);
-  for (let i = 2; taken.has(name.toLowerCase()); i++) name = t.copyNameNumbered({ base, n: i });
-  return name;
+/** `held` with the item given in full, or taken away in full; every other permission stays. Sorted. */
+export function withPermission(held: readonly string[], item: RolePermission, on: boolean): string[] {
+  const rest = held.filter((p) => !item.permissions.includes(p));
+  return (on ? [...rest, ...item.permissions] : rest).sort();
 }
 
 /* ── Add people ── */
