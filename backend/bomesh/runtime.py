@@ -59,6 +59,7 @@ from bomesh.services.artifacts.artifact_store import ArtifactService
 from bomesh.services.artifacts.report import layout_schema
 from bomesh.services.artifacts.templates import ArtifactTemplate, TemplateKind, read_templates
 from bomesh.services.conversations.chat import ChatService
+from bomesh.services.conversations.turns import Turns
 from bomesh.services.conversations.sandbox_session import SandboxSessionService
 from bomesh.services.conversations.turn_store import ConversationService
 from bomesh.services.identity.access_session import AccessSessionService
@@ -103,6 +104,8 @@ class AppRuntime:
         self._ingestion: ItemIngestionService | None = None
         self._conversations: ConversationService | None = None
         self._artifacts: ArtifactService | None = None
+        #: The conversation turns running in this process.
+        self._turns = Turns()
         self._agent: Agent | None = None
         self._skills: SkillRegistry | None = None
         self._modes: ModeRegistry | None = None
@@ -127,6 +130,9 @@ class AppRuntime:
         return self._config
 
     # -- Services -----------------------------------------------------------
+
+    def turns(self) -> Turns:
+        return self._turns
 
     def chat_service(self) -> ChatService:
         return ChatService(
@@ -707,10 +713,11 @@ class AppRuntime:
     async def aclose(self) -> None:
         """Release every client this runtime opened.
 
-        Running artifact generations settle first, while storage and the index
-        are still open.
+        Running conversation turns (their partial answers are stored) and artifact
+        generations settle first, while storage and the index are still open.
         """
 
+        await self._turns.aclose()
         if self._artifacts is not None:
             await self._artifacts.aclose()
         if self._sandbox is not None:

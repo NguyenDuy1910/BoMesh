@@ -8,7 +8,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 
 import { chatText } from "@/i18n/messages/chat";
-import { api, call, rawFetch, requestId, type Schema } from "@/lib/api/client";
+import { api, ApiError, ApiUnreachableError, call, rawFetch, requestId, type Schema } from "@/lib/api/client";
 import { SseDecoder, parseFrame, type SseFrame } from "@/lib/api/sse";
 import { textOf } from "@/lib/i18n";
 
@@ -138,63 +138,125 @@ export interface ConverseOptions {
  *  means the connection is gone even if it was never closed (a sleeping laptop, a dropped network). */
 const STALL_MS = 45_000;
 
-/**
- * Send one turn and stream the reply. Resolves with the settled turn: aborting
- * (Stop) resolves it `interrupted` — the server stores the partial answer as
- * INTERRUPTED. Throws `ApiError` when the request is refused before streaming.
- */
-export async function converse(workspace: string, conversation: string, request: ConverseRequest, options: ConverseOptions = {}): Promise<Turn> {
-  const { signal, onTurn } = options;
-  const response = await rawFetch(`/api/v1/workspaces/${workspace}/conversations/${conversation}:converse`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-    body: JSON.stringify(request),
-    signal,
-  });
-  let turn = emptyTurn();
-  onTurn?.(turn);
-  if (!response.body) return endTurn(turn, "failed", textOf(chatText).ended.failed);
+/** A reply whose connection broke is asked for again after these waits (about a minute in all); reading any of it
+ *  starts them over. */
+const RESUME_DELAYS = [0, 1000, 2000, 4000, 8000, 15_000, 30_000];
 
+interface Reply {
+  workspace: string;
+  conversation: string;
+  /** ID of the user message being answered. */
+  question: string;
+}
+
+const messagePath = ({ workspace, conversation, question }: Reply) => `/api/v1/workspaces/${workspace}/conversations/${conversation}/messages/${question}`;
+
+/** WatchMessage: the reply's events after `after`, then the live ones. */
+function watchMessage(reply: Reply, after: number): Promise<Response> {
+  return rawFetch(`${messagePath(reply)}:watch?afterSequence=${after}`, { headers: { Accept: "text/event-stream" } });
+}
+
+/** InterruptMessage: resolves once the partial answer is stored. Closing the stream stops nothing. */
+async function interruptMessage(reply: Reply): Promise<void> {
+  await rawFetch(`${messagePath(reply)}:interrupt`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+}
+
+/** Whether asking again may still reach the reply: the server didn't answer, or answered that it can't right now. */
+const mayReturn = (error: unknown) => error instanceof ApiUnreachableError || (error instanceof ApiError && error.status >= 500);
+
+/** Read one connection's events until it ends, however it ends. */
+async function readEvents(response: Response, signal: AbortSignal | undefined, onEvents: (events: StreamEvent[]) => boolean): Promise<void> {
+  if (!response.body) return;
   const reader = response.body.getReader();
   const decoder = new SseDecoder();
-  const apply = (frames: SseFrame[]) => {
-    for (const frame of frames) {
-      const event = parseFrame<StreamEvent>(frame);
-      if (!event) continue;
-      turn = reduceTurn(turn, event);
-      if (isTerminalEvent(event)) break;
-    }
-    onTurn?.(turn);
-  };
-  // A stalled connection is cancelled: the pending read then ends and the turn settles as cut short.
+  const close = () => void reader.cancel().catch(() => undefined);
+  const events = (frames: SseFrame[]) => frames.flatMap((frame) => parseFrame<StreamEvent>(frame) ?? []);
   let lastByte = Date.now();
   const watchdog = setInterval(() => {
-    if (Date.now() - lastByte > STALL_MS) void reader.cancel().catch(() => undefined);
+    if (Date.now() - lastByte > STALL_MS) close();
   }, STALL_MS / 3);
+  signal?.addEventListener("abort", close);
+  if (signal?.aborted) close();
   try {
     for (;;) {
       const { done, value } = await reader.read();
       lastByte = Date.now();
-      if (done) {
-        apply(decoder.end());
-        break;
-      }
-      apply(decoder.push(value));
-      if (turn.status !== "streaming") {
-        void reader.cancel().catch(() => undefined);
-        break;
-      }
+      if (!onEvents(events(done ? decoder.end() : decoder.push(value)))) return close();
+      if (done) return;
     }
-  } catch (error) {
-    turn = signal?.aborted ? endTurn(turn, "interrupted") : endTurn(turn, "failed", error instanceof Error && error.message ? error.message : textOf(chatText).ended.cutShort);
-    onTurn?.(turn);
-    return turn;
+  } catch {
+    // The connection broke: the caller asks for the rest.
   } finally {
     clearInterval(watchdog);
+    signal?.removeEventListener("abort", close);
   }
-  if (turn.status === "streaming") {
-    turn = endTurn(turn, signal?.aborted ? "interrupted" : "failed", signal?.aborted ? undefined : textOf(chatText).ended.cutShort);
+}
+
+/**
+ * Fold a reply to its end. The turn runs on the server whatever happens here (conversation_loop.md "A turn runs on its
+ * own"), so a connection that breaks is picked up where it stopped; only aborting (Stop) interrupts it. Without a
+ * `first` connection the reply is looked for, and one that isn't being written throws. Resolves with the settled turn.
+ */
+async function readReply(reply: Reply, first: Response | null, { signal, onTurn }: ConverseOptions, startedAt?: number): Promise<Turn> {
+  let turn = emptyTurn(startedAt);
+  let read = 0;
+  let tries = 0;
+  const settle = (ended: Turn) => {
+    turn = ended;
     onTurn?.(turn);
+    return turn;
+  };
+  onTurn?.(turn);
+  for (let response: Response | null = first; ; ) {
+    if (response)
+      await readEvents(response, signal, (events) => {
+        for (const event of events) {
+          turn = reduceTurn(turn, event);
+          read = (event as { sequence_number?: number }).sequence_number ?? read;
+          tries = 0;
+          if (isTerminalEvent(event)) break;
+        }
+        if (events.length) onTurn?.(turn);
+        return turn.status === "streaming";
+      });
+    if (turn.status !== "streaming") return turn;
+    if (signal?.aborted) {
+      await interruptMessage(reply).catch(() => undefined);
+      return settle(endTurn(turn, "interrupted"));
+    }
+    const delay = RESUME_DELAYS[tries++];
+    if (delay === undefined) return settle(endTurn(turn, "failed", textOf(chatText).ended.cutShort));
+    if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+    try {
+      response = await watchMessage(reply, read);
+    } catch (error) {
+      if (!mayReturn(error)) {
+        if (!first && !read) throw error;
+        return settle(endTurn(turn, "failed", textOf(chatText).ended.cutShort));
+      }
+      response = null;
+    }
   }
-  return turn;
+}
+
+/**
+ * Send one turn and stream the reply. Resolves with the settled turn: aborting (Stop) interrupts it on the server and
+ * resolves it `interrupted` once the partial answer is stored. Throws `ApiError` when the request is refused before
+ * streaming.
+ */
+export async function converse(workspace: string, conversation: string, request: ConverseRequest & { clientMessageId: string }, options: ConverseOptions = {}): Promise<Turn> {
+  const response = await rawFetch(`/api/v1/workspaces/${workspace}/conversations/${conversation}:converse`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+    body: JSON.stringify(request),
+  });
+  return readReply({ workspace, conversation, question: request.clientMessageId }, response, options);
+}
+
+/**
+ * Follow a reply that is being written: the page was reloaded, or the question was asked in another tab or on another
+ * device. Throws `ApiError` (`TURN_NOT_RUNNING`) when it isn't.
+ */
+export function followReply(reply: Reply, startedAt: number, options: ConverseOptions = {}): Promise<Turn> {
+  return readReply(reply, null, options, startedAt);
 }

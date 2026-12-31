@@ -36,6 +36,7 @@ import { isDefaultMode } from "../newChat";
 import { useConversation, useMessages, useModes } from "../queries";
 import { openAnswerCitation, openFoundSource } from "../open";
 import { dismissTurn, sendTurn, sentFiles, stopTurn, useLiveArtifacts, useLiveShape, useStreamingConversation, type AnswerAttempt, type SentFile } from "../runtime";
+import { readWorkAgain, useRejoin } from "../useRejoin";
 import { buildThread, RETRY_MODIFIER, type AnswerView, type ThreadRow } from "../thread";
 import type { AnswerMarker, FoundSource, Turn } from "../turn";
 import { setDraft } from "../drafts";
@@ -96,6 +97,7 @@ export function ChatThread({ id }: { id: string }) {
   const queryClient = useQueryClient();
   const conversation = useConversation(id);
   const messages = useMessages(id);
+  useRejoin(id, messages.data);
   const live = useLiveShape(id);
   const liveArtifacts = useLiveArtifacts(id);
   const { modes } = useModes();
@@ -144,7 +146,7 @@ export function ChatThread({ id }: { id: string }) {
   const turns = useMemo(() => buildThread(messages.data ?? [], live), [messages.data, live]);
   const rows = useMemo(() => turns.flatMap((t) => t.rows), [turns]);
   const storedByName = useMemo(() => new Map((messages.data ?? []).map((m) => [m.name ?? "", m])), [messages.data]);
-  const streamingHere = streamingIn === id;
+  const streamingHere = live?.status === "streaming";
   /* Work this conversation changed after making it: linked by more than one answer (stored, or the one streaming now,
      which names a work as `revise_artifact` starts changing it). Kept as one joined key so its Set keeps its identity
      across renders and the memoized answers don't re-render for nothing. */
@@ -229,12 +231,9 @@ export function ChatThread({ id }: { id: string }) {
         workspace: ws,
         conversation: id,
         ...input,
-        /* The turn may have started a change of work it doesn't name (`revise_artifact` on work an earlier answer
-           made): every work of the conversation is read again, so its cards show the change and poll until it lands. */
         onSettled: (turn) => {
           input.onSettled?.(turn);
-          const stored = queryClient.getQueryData<Message[]>(chatKeys.messages(ws, id)) ?? [];
-          for (const a of new Set([...turn.artifacts, ...stored.flatMap((m) => m.artifacts ?? [])])) void invalidateArtifact(queryClient, ws, a);
+          readWorkAgain(queryClient, ws, id, turn);
         },
       });
     },

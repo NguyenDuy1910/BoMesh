@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import re
 from collections.abc import (
-    AsyncGenerator,
     Callable,
     Iterable,
     Mapping,
@@ -22,7 +21,6 @@ from uuid import UUID, uuid4
 from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from bomesh.agent import AgentStreamEvent
 from bomesh.agent.modes import DEFAULT_MODE, MODE_NAME_PATTERN, AssistantMode, ModeRegistry
 from bomesh.db.engine import SessionFactory, transaction_scope
 from bomesh.db.models import Conversation, Message, Tenant
@@ -52,6 +50,7 @@ from bomesh.services.conversations.scope import (
     retrieval_roots,
     scope_entries,
 )
+from bomesh.services.conversations.turns import RunningTurn, Turns
 from bomesh.services.kernel.audit import Audit
 from bomesh.services.kernel.context import RequestContext
 from bomesh.services.kernel.idempotency import Idempotency
@@ -82,16 +81,24 @@ class ConversationResourceService:
         request_hash_secret: bytes,
         chat: Callable[[], ChatService],
         modes: Callable[[], ModeRegistry],
+        turns: Turns,
     ) -> None:
         self._sessions = sessions
         self._secret = request_hash_secret
         self._chat = chat
         self._modes = modes
+        self._turns = turns
         self._resolver = WorkspaceResolver()
 
     @classmethod
     def from_runtime(cls, runtime: AppRuntime) -> ConversationResourceService:
-        return cls(runtime.sessions(), runtime.request_hash_secret(), runtime.chat_service, runtime.modes)
+        return cls(
+            runtime.sessions(),
+            runtime.request_hash_secret(),
+            runtime.chat_service,
+            runtime.modes,
+            runtime.turns(),
+        )
 
     async def create(
         self,
@@ -285,11 +292,13 @@ class ConversationResourceService:
         replace_from_message: str | None,
         edit_artifact: str | None = None,
         client_message_id: UUID | None = None,
-    ) -> AsyncGenerator[AgentStreamEvent, None]:
-        """Authorize one turn, store the user message and return the reply's event stream.
+    ) -> RunningTurn:
+        """Authorize one turn, store the user message and start answering it.
 
-        Errors are raised before the stream starts; once it runs, failures
-        are reported in the stream (``response.failed``). ``client_message_id``
+        The turn runs on its own from here (``turns.py``): the caller reads its events, and
+        goes away without stopping it. Errors are raised before it starts; once it runs,
+        failures are reported in its events (``response.failed``). A conversation still being
+        answered is FAILED_PRECONDITION ``TURN_RUNNING``. ``client_message_id``
         becomes the stored user message's ID; an ID already used is
         ``ALREADY_EXISTS``, so a resent request never starts a second turn. At an
         AI limit nothing is stored and the answer is ``AI_LIMIT_REACHED``.
@@ -353,7 +362,9 @@ class ConversationResourceService:
                 "question": message_name(workspace_id, code, question_id),
             },
         )
-        return await self._chat().stream_turn(ctx, workspace_id, turn)
+        return await self._turns.start(
+            row.id, question_id, lambda: self._chat().stream_turn(ctx, workspace_id, turn)
+        )
 
     def _mode(self, workspace: Tenant, key: str, *, stored: bool = False) -> AssistantMode:
         """The mode ``key`` names, offered in ``workspace`` now.

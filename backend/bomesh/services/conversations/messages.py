@@ -37,6 +37,7 @@ from bomesh.services.conversations.records import (
 )
 from bomesh.services.kernel.audit import Audit
 from bomesh.services.kernel.context import RequestContext
+from bomesh.services.conversations.turns import RunningTurn, Turns
 from bomesh.services.kernel.listing import ListQuery
 from bomesh.services.kernel.workspaces import WorkspaceResolver
 from bomesh.services.knowledge_items.summary import get_item_summaries
@@ -51,13 +52,14 @@ FeedbackRating = Literal["HELPFUL", "UNHELPFUL", "RATING_UNSPECIFIED"]
 
 
 class MessageService:
-    def __init__(self, sessions: SessionFactory) -> None:
+    def __init__(self, sessions: SessionFactory, turns: Turns) -> None:
+        self._turns = turns
         self._sessions = sessions
         self._resolver = WorkspaceResolver()
 
     @classmethod
     def from_runtime(cls, runtime: AppRuntime) -> MessageService:
-        return cls(runtime.sessions())
+        return cls(runtime.sessions(), runtime.turns())
 
     async def list(
         self, ctx: RequestContext, workspace_id: UUID, code: str, query: ListQuery
@@ -79,6 +81,28 @@ class MessageService:
             conversation = await load_conversation(session, ctx, workspace_id, code)
             row = await _message(session, conversation, message_id)
             return (await _records(session, ctx, conversation, [row]))[0]
+
+    async def watch(
+        self, ctx: RequestContext, workspace_id: UUID, code: str, question_id: UUID
+    ) -> RunningTurn:
+        """The turn answering the caller's question ``question_id``, running or just ended;
+        FAILED_PRECONDITION ``TURN_NOT_RUNNING`` when there is none: its stored answer is all there is."""
+        await self.get(ctx, workspace_id, code, question_id)
+        turn = self._turns.get(question_id)
+        if turn is None:
+            raise FailedPrecondition("This message is not being answered.", reason="TURN_NOT_RUNNING")
+        return turn
+
+    async def interrupt(
+        self, ctx: RequestContext, workspace_id: UUID, code: str, question_id: UUID
+    ) -> None:
+        """Stop answering ``question_id``; its partial answer is stored INTERRUPTED when this
+        returns. A question no longer being answered is left as it is."""
+        await self._resolver.open(
+            ctx, WorkspaceRef(workspace_id), "conversations.converse", write=True
+        )
+        await self.get(ctx, workspace_id, code, question_id)
+        await self._turns.interrupt(question_id)
 
     async def submit_feedback(
         self,

@@ -122,6 +122,8 @@ A greeting or a question about the assistant needs no knowledge: a brief *Thinki
 
 When the turn runs into one of its limits, one quiet note says so where it happened, by kind: *Stopped: reached the step limit*, *Stopped: reached the action limit*, *Stopped: the time allowed ran out*, *One step took too long and was stopped*, *One step was stopped: it needed more than allowed*. The answer then presents what is finished and says what is not. The note belongs to the live flow only; the stored flow doesn't keep it.
 
+An answer is written by the assistant, not by the page: reload, close the tab or lose the connection and it goes on; opening the conversation again (here, in another tab, on another device) shows it still being written, or finished. Only Stop stops it.
+
 A stopped answer keeps what was written, then a quiet *Stopped* with one action: **Continue** (the latest answer only, when it has text) sends "Continue" as the next question; the assistant reads the stopped answer, which stays in the conversation's history marked as cut short, and picks up from it in a new answer, citing what it relies on. **Retry** (an icon beside it) writes the answer again from the start as a new attempt (‹ 1/2 ›). Any other question asked after a stop also reads what was written.
 
 The flow names what was done and found; it never shows counts or timings (documents, chunks, collections searched, seconds). Names and the matching quote tell the reader more, and nothing has to be counted or aggregated to draw it.

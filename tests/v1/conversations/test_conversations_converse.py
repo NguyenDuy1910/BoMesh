@@ -14,13 +14,10 @@ from fastapi import FastAPI
 from native_responses import completed, created, function_call, incomplete, message
 from sqlalchemy import select
 
-from bomesh.services.conversations.conversations import ConversationResourceService
-from bomesh.services.conversations.turn_store import ConversationService
-from bomesh.services.kernel.context import RequestContext
 from bomesh.db.engine import transaction_scope
 from bomesh.db.models import Conversation, Item, Message, MessageItem, SpaceMaterial
 from bomesh.document_structure import Highlight
-from bomesh.iam.authorizer import Authorizer, Principal, WorkspaceAccess
+from bomesh.iam.authorizer import Principal, WorkspaceAccess
 from bomesh.services.knowledge_items.item_store import ensure_personal_collection
 from conftest import Chat
 from conversations_support import (
@@ -402,27 +399,6 @@ async def test_model_failure_is_streamed_and_stored_failed(chat: Chat) -> None:
     ]
 
 
-async def test_closing_the_stream_stores_the_partial_answer_interrupted(chat: Chat) -> None:
-    script_model(chat.runtime, chat.fakes, answer("Partial ", "answer ", "never finished"))
-    code = _code(await chat.conversation())
-    service = ConversationResourceService.from_runtime(chat.runtime)
-    ctx = RequestContext(Principal(chat.member.id), Authorizer(chat.sessions))
-    seen: list[str] = []
-
-    events = await service.converse(
-        ctx, chat.workspace.id, code, message="Tell me", attachments=[], replace_from_message=None
-    )
-    async for event in events:
-        seen.append(event.type)
-        if seen.count("response.output_text.delta") >= 2:
-            break
-    await events.aclose()
-
-    stored = await _messages(chat, code)
-    assert stored[1]["state"] == "INTERRUPTED"
-    assert stored[1]["text"] == "Partial answer"
-
-
 async def test_a_stopped_answer_stays_in_history_marked_cut_short(chat: Chat) -> None:
     # The model stops early (response.incomplete): the answer is stored INTERRUPTED with the text it had.
     cut_short = [*created(), *message(item_id="msg_answer", output_index=0, deltas=("Step one, then",), phase="final_answer"), *incomplete("max_output_tokens")]
@@ -439,37 +415,33 @@ async def test_a_stopped_answer_stays_in_history_marked_cut_short(chat: Chat) ->
     assert follow_up.index("Step one, then") < follow_up.index("stopped this answer") < follow_up.index("Continue")
 
 
-async def test_a_disconnect_stores_the_partial_answer_before_the_response_ends(
-    chat: Chat, app: FastAPI, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    stored_states: list[str] = []
-    finish_turn = ConversationService.finish_turn
-
-    async def recording_finish_turn(self: ConversationService, *args: Any, **kwargs: Any) -> Any:
-        message = await finish_turn(self, *args, **kwargs)
-        stored_states.append(kwargs["state"])
-        return message
-
-    monkeypatch.setattr(ConversationService, "finish_turn", recording_finish_turn)
-    transport = script_model(chat.runtime, chat.fakes, answer("Partial ", "answer ", "never ", "finished"))
+def _held(chat: Chat, monkeypatch: pytest.MonkeyPatch, *answers: Any) -> tuple[anyio.Event, anyio.Event]:
+    """Script ``answers``; the model waits after its first text until ``go`` is set (``writing`` says it got there)."""
+    transport = script_model(chat.runtime, chat.fakes, *answers)
     replay = transport.stream_response
+    writing, go = anyio.Event(), anyio.Event()
 
-    async def still_writing(**kwargs: Any) -> Any:
+    async def held(**kwargs: Any) -> Any:
         events = await replay(**kwargs)
 
         async def iterator() -> Any:
             async for event in events:
                 yield event
                 if event.type == "response.output_text.delta":
-                    await anyio.sleep_forever()  # the model is still writing when the client goes away
+                    writing.set()
+                    await go.wait()
 
         return iterator()
 
-    monkeypatch.setattr(transport, "stream_response", still_writing)
-    code = _code(await chat.conversation())
+    monkeypatch.setattr(transport, "stream_response", held)
+    return writing, go
+
+
+async def _leave_mid_answer(chat: Chat, app: FastAPI, code: str, question: UUID) -> None:
+    """Send a question over HTTP and close the connection at the answer's first words (a page reload)."""
     api = await chat.api()
     path = conversation_url(chat.workspace, code, ":converse")
-    body = json.dumps({"message": "Tell me"}).encode()
+    body = json.dumps({"message": "Tell me", "clientMessageId": str(question)}).encode()
     gone = anyio.Event()
     requested = False
 
@@ -482,7 +454,6 @@ async def test_a_disconnect_stores_the_partial_answer_before_the_response_ends(
         return {"type": "http.disconnect"}
 
     async def send(message: dict[str, Any]) -> None:
-        # The client stops reading at the first answer delta, then goes away.
         if message["type"] == "http.response.body" and b"output_text.delta" in message.get("body", b""):
             gone.set()
             await anyio.sleep_forever()
@@ -507,11 +478,97 @@ async def test_a_disconnect_stores_the_partial_answer_before_the_response_ends(
     }
     await app(scope, receive, send)
 
-    # Stored by the time the response ended, not whenever the abandoned stream is collected.
-    assert stored_states == ["interrupted"]
+
+async def test_leaving_does_not_stop_the_answer_and_coming_back_reads_all_of_it(
+    chat: Chat, app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, go = _held(chat, monkeypatch, answer("The ", "whole ", "answer"))
+    code, question = _code(await chat.conversation()), uuid4()
+    api = await chat.api()
+    watch = conversation_url(chat.workspace, code, f"/messages/{question}:watch")
+
+    await _leave_mid_answer(chat, app, code, question)
+    # Still being written: nothing is stored for it, and the conversation takes no second turn.
+    assert [m["role"] for m in await _messages(chat, code)] == ["USER"]
+    second = await _converse(chat, code, message="And?")
+    assert (second.status_code, error_reason(second)) == (400, "TURN_RUNNING")
+
+    go.set()
+    whole = sse_events((await api.get(watch)).text)
+    assert [whole[0][0], whole[-1][0]] == ["response.created", "response.completed"]
+    assert "".join(e["delta"] for name, e in whole if name == "response.output_text.delta") == "The whole answer"
+    assert [e["sequence_number"] for _, e in whole] == list(range(1, len(whole) + 1))
+    # A client that already has some of it asks for the rest only.
+    rest = sse_events((await api.get(watch, params={"afterSequence": len(whole) - 2})).text)
+    assert rest == whole[-2:]
+
     stored = await _messages(chat, code)
-    assert [(m["role"], m["state"]) for m in stored] == [("USER", "COMPLETED"), ("ASSISTANT", "INTERRUPTED")]
-    assert stored[1]["text"] == "Partial"
+    assert [(m["role"], m["state"], m["text"]) for m in stored][1:] == [("ASSISTANT", "COMPLETED", "The whole answer")]
+
+
+async def test_interrupt_stops_the_answer_and_keeps_what_was_written(
+    chat: Chat, app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _held(chat, monkeypatch, answer("Partial ", "never sent"), answer("Next."))
+    code, question = _code(await chat.conversation()), uuid4()
+    api = await chat.api()
+    message = conversation_url(chat.workspace, code, f"/messages/{question}")
+    await _leave_mid_answer(chat, app, code, question)
+
+    stopped = await api.post(f"{message}:interrupt", json={})
+
+    assert stopped.status_code == 200, stopped.text
+    # Stored by the time it answers, and whoever watches gets the end.
+    assert [(m["state"], m["text"]) for m in await _messages(chat, code)][1:] == [("INTERRUPTED", "Partial")]
+    ended = sse_events((await api.get(f"{message}:watch")).text)[-1]
+    assert ended[0] == "response.incomplete"
+    assert ended[1]["response"]["incomplete_details"] == {"reason": "interrupted"}
+    # Stopping again changes nothing, and the conversation goes on.
+    assert (await api.post(f"{message}:interrupt", json={})).status_code == 200
+    assert (await _messages(chat, code))[1]["state"] == "INTERRUPTED"
+
+
+async def test_only_the_owner_follows_or_stops_an_answer(
+    chat: Chat, app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, go = _held(chat, monkeypatch, answer("Mine"))
+    code, question = _code(await chat.conversation()), uuid4()
+    await _leave_mid_answer(chat, app, code, question)
+    other = await chat.api(await chat.world.add_member(chat.workspace))
+    message = conversation_url(chat.workspace, code, f"/messages/{question}")
+
+    assert (await other.get(f"{message}:watch")).status_code == 403
+    assert (await other.post(f"{message}:interrupt", json={})).status_code == 403
+    go.set()
+    await (await chat.api()).get(f"{message}:watch")
+    assert (await _messages(chat, code))[1]["state"] == "COMPLETED"
+
+
+async def test_a_message_not_being_answered_cannot_be_watched(chat: Chat, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("bomesh.services.conversations.turns.RETENTION_SECONDS", 0)
+    script_model(chat.runtime, chat.fakes, answer("Done."))
+    code, question = _code(await chat.conversation()), uuid4()
+    await _converse(chat, code, message="Hello", clientMessageId=str(question))
+    await anyio.sleep(0.05)
+    api = await chat.api()
+
+    ended = await api.get(conversation_url(chat.workspace, code, f"/messages/{question}:watch"))
+    unknown = await api.get(conversation_url(chat.workspace, code, f"/messages/{uuid4()}:watch"))
+
+    assert (ended.status_code, error_reason(ended)) == (400, "TURN_NOT_RUNNING")
+    assert unknown.status_code == 404
+
+
+async def test_shutting_down_stores_what_was_written(
+    chat: Chat, app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _held(chat, monkeypatch, answer("Partial ", "never sent"))
+    code = _code(await chat.conversation())
+    await _leave_mid_answer(chat, app, code, uuid4())
+
+    await chat.runtime.turns().aclose()
+
+    assert [(m["state"], m["text"]) for m in await _messages(chat, code)][1:] == [("INTERRUPTED", "Partial")]
 
 
 async def test_client_message_id_names_the_question_and_starts_one_turn(chat: Chat) -> None:

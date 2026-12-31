@@ -14,12 +14,13 @@ import { toast } from "@/components/ui/Toast";
 import { chatText } from "@/i18n/messages/chat";
 import { useMessages as useCatalogMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
-import { invalidateArtifact, useComposerFiles } from "@/modules/artifacts";
+import { useComposerFiles } from "@/modules/artifacts";
 
-import { chatKeys, type ConversationScope, type Message } from "../api";
+import type { ConversationScope } from "../api";
 import { openAnswerCitation, openFoundSource } from "../open";
 import { useMessages } from "../queries";
 import { dismissTurn, sendTurn, sentFiles, stopTurn, useLiveShape, useStreamingConversation, type SentFile } from "../runtime";
+import { readWorkAgain, useRejoin } from "../useRejoin";
 import { buildThread, RETRY_MODIFIER, type AnswerView, type ThreadRow } from "../thread";
 import type { AnswerMarker, FoundSource } from "../turn";
 import { useStartConversation } from "../useStartConversation";
@@ -70,6 +71,7 @@ export function AskPanel({ going, ask, docs, space, placeholder, conversation, o
   const place = conversation ?? "ask";
   const files = useComposerFiles(place);
   const messages = useMessages(conversation ?? undefined);
+  useRejoin(conversation ?? undefined, messages.data);
   const live = useLiveShape(conversation ?? undefined);
   const streamingIn = useStreamingConversation();
   const busy = !!streamingIn;
@@ -98,12 +100,7 @@ export function AskPanel({ going, ask, docs, space, placeholder, conversation, o
       conversation,
       ...input,
       attachments,
-      /* As in the thread: a turn may change work an earlier answer made without naming it, so every work of the
-         conversation is read again — the page beside this panel shows it change. */
-      onSettled: (turn) => {
-        const stored = queryClient.getQueryData<Message[]>(chatKeys.messages(ws, conversation)) ?? [];
-        for (const a of new Set([...turn.artifacts, ...stored.flatMap((m) => m.artifacts ?? [])])) void invalidateArtifact(queryClient, ws, a);
-      },
+      onSettled: (turn) => readWorkAgain(queryClient, ws, conversation, turn),
     });
   };
 

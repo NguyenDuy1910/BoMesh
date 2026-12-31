@@ -257,8 +257,8 @@ class ChatService:
         sandbox: SandboxRuntime | None,
         work: WorkCreator | None,
     ) -> AsyncGenerator[AgentStreamEvent, None]:
-        """The turn's stream. A client that goes away closes it (``aclose``, which the API
-        does as soon as the response ends): the partial answer is then stored as interrupted."""
+        """The turn's events. It runs on its own (``turns.py``), whoever reads them; cancelled
+        (InterruptMessage, shutdown), its partial answer is stored as interrupted."""
         reply = _Reply(turn.request)
         yield reply.created()
         try:
@@ -277,8 +277,7 @@ class ChatService:
             reply.fail(Internal("The assistant failed.", reason="AGENT_EXECUTION_FAILED"))
         finally:
             await events.aclose()
-            # Persist even when the client went away: the stored message is
-            # the record of the turn, so cancellation must not skip it.
+            # The stored message is the record of the turn, so cancellation must not skip it.
             with anyio.CancelScope(shield=True):
                 await self._store(
                     turn,
@@ -429,7 +428,7 @@ class _Reply:
         self._failure = error
 
     def finish(self) -> None:
-        """The agent stream ended on its own (not cut by the client)."""
+        """The agent stream ended on its own (not interrupted)."""
 
         self._finished = self._incomplete is None and self._failure is None
         if self._finished and not self._answer:

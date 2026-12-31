@@ -844,8 +844,11 @@ async function feed(onText, text, alive) {
   }
   return true;
 }
-/** A reload mid-stream leaves 'streaming' messages behind; show them as stopped. */
-function settleStale(conv) { conv.messages.forEach(m => { if (m.state === 'streaming' && run?.msg !== m.id) { m.state = 'stopped'; m.phase = null; (m.work || []).forEach(s => (s.live = false)); } }); }
+/** An answer is written by the assistant, not by the page: after a reload the conversation opens on it still being written. */
+function rejoin(conv) {
+  const m = conv.messages.find(x => x.state === 'streaming');
+  if (m && !run) setTimeout(() => { if (!run && m.state === 'streaming') stream(conv, m); });
+}
 
 /* ═══════════════ Citations ═══════════════ */
 /** "Source 1: Travel & Expense Policy.pdf, Per diem · page 4" — what an inline marker reads out. */
@@ -928,7 +931,7 @@ P.chatThread = ({ params }) => {
     crumbs([{ label: 'Not found' }]);
     return `<div class="page">${emptyState({ icon: 'message', title: 'This conversation isn’t available', desc: 'It may have been deleted, or it belongs to someone else.', actions: btn('New chat', { v: 'primary', icon: 'message-plus', act: 'chat-new' }) })}</div>`;
   }
-  ensureSeed(conv); conv.scope ??= []; settleStale(conv);
+  ensureSeed(conv); conv.scope ??= []; rejoin(conv);
   const sp = holderSpace(conv);
   const proj = X.projects?.of(conv);
   // Its parent is where it lives, as in Delete (conversations.js): its project, else its space; else it stands alone (its row in
