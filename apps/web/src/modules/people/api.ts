@@ -172,11 +172,13 @@ export function updateRole(
   workspace: string,
   role: string,
   patch: Partial<Pick<Role, "displayName" | "description" | "includedPermissions">>,
+  /** The version being edited: a newer one answers ETAG_MISMATCH. */
+  etag?: string,
 ): Promise<Role> {
   return call(
     api.PATCH("/api/v1/workspaces/{workspace}/roles/{role}", {
       params: { path: { ...ws(workspace), role: resourceId(role) }, query: { updateMask: Object.keys(patch).join(",") } },
-      body: patch as Role,
+      body: { ...patch, etag } as Role,
     }),
   );
 }
@@ -202,6 +204,12 @@ export function getWorkspacePolicy(workspace: string): Promise<Policy> {
 
 export function setWorkspacePolicy(workspace: string, policy: Policy): Promise<Policy> {
   return call(api.POST("/api/v1/workspaces/{workspace}:setIamPolicy", { params: { path: ws(workspace) }, body: { policy } }));
+}
+
+/** Which of `permissions` the caller holds on the workspace. */
+export async function heldPermissions(workspace: string, permissions: readonly string[]): Promise<Set<string>> {
+  const held = await call(api.POST("/api/v1/workspaces/{workspace}:testIamPermissions", { params: { path: ws(workspace) }, body: { permissions: [...permissions] } }));
+  return new Set(held.permissions ?? []);
 }
 
 /**

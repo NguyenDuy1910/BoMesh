@@ -571,16 +571,15 @@
   };
 
   /* ══════════════ Roles ══════════════ */
-  /** Roles compared at a glance: permissions down the side, one column per role. Each permission group is a band led
-      by its tinted icon; each role column carries its own tone, its people and how many permissions it holds; every
-      cell answers yes (green check) or no (dash). Nothing is edited here: a role's name opens its drawer, where that
-      one role is renamed, described, switched and deleted (the Groups pattern). Phones show one role's column at a
-      time, picked above the table. */
-  const PERM_GROUP_MARK = { Workspace: ['building', 'blue'], People: ['users', 'violet'], Knowledge: ['book', 'teal'], 'Data sources': ['database', 'amber'], Activity: ['activity', 'pink'] };
+  /** Roles compared at a glance: what a role adds down the side, one column per role. Every member can already ask, browse,
+      contribute and send requests, so that is one line above the table, not rows. A custom role's cells are checkboxes, saved as
+      they are ticked (ticking back undoes it); its column head has the ⋯ menu (Rename, Delete). Built-in roles are read only. Phones show one role's column at a time, picked above the table. */
+  const PERM_GROUP_MARK = { Knowledge: ['book', 'teal'], People: ['users', 'violet'], Workspace: ['building', 'blue'] };
   const groupMark = g => itemIcon(...(PERM_GROUP_MARK[g.group] || ['shield', categoryTone(g.group)]), 'sm');
-  /** Built-in roles first, then custom ones; a role's tone is its place in that order, the same in the matrix and its drawer. */
+  /** Built-in roles first, then custom ones; a role's tone is its place in that order. */
   const orderedRoles = () => [...D.roles.filter(r => r.system), ...D.roles.filter(r => !r.system)];
   const roleTone = r => CATEGORY_TONES[Math.max(0, orderedRoles().indexOf(r)) % CATEGORY_TONES.length];
+  const holds = (perms, codes) => codes.every(c => perms.includes(c));
   function rolesTab() {
     const u = ui('pplR', {});
     return gate({
@@ -590,81 +589,47 @@
         const roles = orderedRoles();
         if (!roleById(u.focus)) u.focus = roles[0]?.id;
         const fc = r => r.id === u.focus && 'is-focus';
-        const codes = D.permCatalog.flatMap(g => g.items.map(([code]) => code));
-        const held = r => codes.filter(code => r.perms.includes(code)).length;
-        const colHead = r => `<th scope="col" class="${cx('table__column ppl-mx__role', fc(r))}"><div class="ppl-mx__head">${itemIcon('shield', roleTone(r), 'sm')}<button type="button" class="ppl-mx__name" data-act="ppl-role-open" data-id="${r.id}"><span class="truncate">${esc(r.name)}</span></button><div class="ppl-mx__count">${plural(roleCount(r.id), 'person', 'people')} · ${fmtNum(held(r))}/${plural(codes.length, 'permission')}</div></div></th>`;
-        const cell = (r, code) => `<td class="${cx('table__cell ppl-mx__cell', fc(r))}">${tick(r.perms.includes(code))}</td>`;
+        const people = r => { const n = roleCount(r.id), text = plural(n, 'person', 'people'); return n ? linkBtn(text, { act: 'ppl-role-members', data: { id: r.id } }) : text; };
+        const more = r => !r.system && can('role.manage') ? `<span class="ppl-mx__more">${iconBtn('more', 'Role actions', { menu: 'ppl-role-more', size: 'sm', data: { id: r.id } })}</span>` : '';
+        const colHead = r => `<th scope="col" class="${cx('table__column ppl-mx__role', fc(r))}"><div class="ppl-mx__head">${more(r)}${itemIcon('shield', roleTone(r), 'sm')}<span class="ppl-mx__name truncate">${esc(r.name)}</span><div class="ppl-mx__count">${people(r)}</div></div></th>`;
+        const edit = r => !r.system && can('role.manage');
+        const box = (r, [id, text, codes]) => { const all = holds(r.perms, codes), some = codes.some(c => r.perms.includes(c)); return checkbox({ id: `ppl-mx-${r.id}-${id}`, checked: all, indeterminate: !all && some, act: 'ppl-mx-perm', data: { role: r.id, perm: id }, aria: `${tr(text) ?? text} · ${r.name}`, disabled: !some && !codes.every(can) }); };
+        const cell = (r, item) => { const codes = item[2]; return edit(r) ? `<td class="${cx('table__cell ppl-mx__cell ppl-mx__cell--edit', fc(r))}">${box(r, item)}</td>` : `<td class="${cx('table__cell ppl-mx__cell', fc(r))}">${!holds(r.perms, codes) && codes.some(c => r.perms.includes(c)) ? '<span class="t-xs muted">Partly</span>' : tick(holds(r.perms, codes))}</td>`; };
         /* Group headings are interface words, even where a workspace record shares the name ("People"): localized here. */
-        const groupRow = g => `<tr class="ppl-mx__group"><th scope="rowgroup" colspan="${roles.length + 1}"><span class="ppl-mx__band">${groupMark(g)}<span class="ppl-mx__gname">${esc(tr(g.group) ?? g.group)}</span><span class="ppl-mx__gcount">${plural(g.items.length, 'permission')}</span></span></th></tr>`;
+        const groupRow = g => `<tr class="ppl-mx__group"><th scope="rowgroup" colspan="${roles.length + 1}"><span class="ppl-mx__band">${groupMark(g)}<span class="ppl-mx__gname">${esc(tr(g.group) ?? g.group)}</span></span></th></tr>`;
         const rows = D.permCatalog.map(g => groupRow(g)
-          + g.items.map(([code, text]) => `<tr class="table__row ppl-mx__row"><th scope="row" class="table__cell ppl-mx__perm">${esc(text)}</th>${roles.map(r => cell(r, code)).join('')}</tr>`).join(''));
+          + g.items.map(item => `<tr class="table__row ppl-mx__row"><th scope="row" class="table__cell ppl-mx__perm">${esc(item[1])}</th>${roles.map(r => cell(r, item)).join('')}</tr>`).join(''));
         const head = `<th scope="col" class="table__column ppl-mx__perm"><span class="sr-only">Permission</span></th>${roles.map(colHead).join('')}`;
         const pick = `<div class="ppl-mx-pick">${select({ id: 'ppl-mx-pick', value: u.focus, options: roles.map(r => [r.id, r.name]), change: 'ppl-mx-focus', label: 'Role to show' })}</div>`;
-        return pick + `<div class="ppl-mx">${table({ head, rows, stack: false, label: 'Roles and permissions' })}</div>`;
+        return `<p class="t-sm muted mb-16">Every member can ask questions, browse knowledge, contribute documents and send requests. ${roles.some(edit) ? 'Tick what a role adds; it applies right away.' : 'Roles add to that.'}</p>` + pick
+          + `<div class="ppl-mx">${table({ head, rows, stack: false, label: 'Roles and permissions' })}</div>`;
       },
     });
   }
   A['ppl-mx-focus'] = el => { ui('pplR').focus = el.value; refresh(); };
-
-  /* ── Role drawer ── */
-  function openRole(id) { if (!roleById(id)) return; ui('pplR', {}).focus = id; S.ui.pplRD = { id }; openDrawer('ppl-role', { id }); }
-  A['ppl-role-open'] = el => openRole(el.dataset.id);
-  /** Open a role from elsewhere (Activity). */
-  A['ppl-role-show'] = el => { go('/people?tab=roles'); setTimeout(() => openRole(el.dataset.id), 80); };
-  /** One role: who has it, then what it allows. Built-in: read-only, allowed permissions only, Duplicate to customise.
-      Custom: the name and description are click-to-edit, each permission a switch (at once with Undo), Delete in the header. */
-  DR['ppl-role'] = ({ id }) => {
-    const r = roleById(id);
-    if (!r) return { title: 'Role deleted', body: emptyState({ icon: 'shield', title: 'This role no longer exists', compact: true }) };
-    const st = S.ui.pplRD?.id === id ? S.ui.pplRD : (S.ui.pplRD = { id });
-    const manage = can('role.manage'), edit = manage && !r.system, n = roleCount(id);
-    const who = n ? linkBtn(`${plural(n, 'member')} with this role`, { act: 'ppl-role-members', data: { id }, icon: 'arrow-right' }) : `<span class="t-sm muted">No one has this role yet</span>`;
-    const builtIn = r.system ? `<div class="ppl-rd-note">${ic('lock', 'i-sm')}<span class="grow">Built-in, can’t be changed</span>${manage ? btn('Duplicate to customise', { v: 'secondary', size: 'sm', icon: 'copy', act: 'ppl-role-dup', data: { id } }) : ''}</div>` : '';
-    const perms = D.permCatalog.map(g => {
-      const items = edit ? g.items : g.items.filter(([c]) => r.perms.includes(c));
-      if (!items.length) return '';
-      const rows = edit ? items.map(([code, text]) => switchRow({ title: text, on: r.perms.includes(code), act: 'ppl-perm-toggle', data: { role: id, perm: code } })).join('')
-        : `<ul class="ppl-perms">${items.map(([, text]) => `<li class="ppl-perm">${tick(true)}<span>${esc(text)}</span></li>`).join('')}</ul>`;
-      return `<div class="ppl-perm-group"><h4 class="ppl-perm-group__title">${groupMark(g)}<span>${esc(tr(g.group) ?? g.group)}</span></h4>${rows}</div>`;
-    }).join('') || `<p class="t-sm muted">This role has no permissions yet.</p>`;
-    const name = { id: 'ppl-rd-name', value: st.edit === 'name' && st.err ? st.val : r.name, editing: st.edit === 'name', edit: 'ppl-rd-edit', commit: 'ppl-rd-done', cancel: 'ppl-rd-cancel', label: 'Rename role', maxlength: 40, error: st.edit === 'name' ? st.err : '', data: { id, f: 'name' } };
-    const desc = edit ? descEdit(st, r, { id: 'ppl-rd-desc', edit: 'ppl-rd-edit', commit: 'ppl-rd-done', cancel: 'ppl-rd-cancel' }, 90, 'What people with this role do') : r.desc ? esc(r.desc) : '';
-    return {
-      ...(edit ? { titleEdit: name } : { title: r.name }), desc, lead: itemIcon('shield', roleTone(r)),
-      body: (builtIn ? `<div class="mb-16">${builtIn}</div>` : '') + who + `<section class="drawer__section ppl-rd-perms" aria-label="Permissions">${perms}</section>`,
-      headActions: edit ? iconBtn('trash', 'Delete role', { act: 'ppl-role-delete', data: { id } }) : '',
-    };
-  };
-  const roleState = id => (S.ui.pplRD?.id === id ? S.ui.pplRD : null);
-  A['ppl-rd-edit'] = el => { const st = roleState(el.dataset.id), r = roleById(el.dataset.id); if (!st || !r || r.system || !can('role.manage')) return; Object.assign(st, { edit: el.dataset.f, err: '', val: '' }); refresh(); };
-  A['ppl-rd-cancel'] = el => { const st = roleState(el.dataset.id); if (!st?.edit) return; Object.assign(st, { edit: null, err: '', val: '' }); refresh(); };
-  A['ppl-rd-done'] = el => {
-    const r = roleById(el.dataset.id), st = roleState(el.dataset.id); if (!r || !st) return;
-    commitText(st, r, el.dataset.f, el.value, v => roleErr(v, r.id), { renamed: prev => `Renamed role from ${prev}`, desc: 'Edited role description' });
-  };
-  A['ppl-role-dup'] = el => openRoleForm({ from: el.dataset.id, copy: true });
-  A['ppl-role-delete'] = el => deleteRole(el.dataset.id);
-  /** A permission is a switch in the custom role's drawer: it applies at once with Undo. */
-  A['ppl-perm-toggle'] = el => {
+  /** One tick, saved at once. A role that adds nothing is the Member role, so the last permission stays. */
+  A['ppl-mx-perm'] = el => {
     const r = roleById(el.dataset.role); if (!r || r.system || !can('role.manage')) return;
-    const c = el.dataset.perm, prev = [...r.perms], on = !r.perms.includes(c);
-    r.perms = on ? [...r.perms, c] : r.perms.filter(x => x !== c);
-    const ev = audit('Changed role permissions', r.name); refresh();
-    toast(on ? `Turned on a permission for ${r.name}` : `Turned off a permission for ${r.name}`, { action: { label: 'Undo', run: () => { r.perms = prev; unaudit([ev]); refresh(); } } });
+    const codes = permItems().find(([id]) => id === el.dataset.perm)[2], off = holds(r.perms, codes) || !codes.every(can);
+    const perms = off ? r.perms.filter(c => !codes.includes(c)) : [...new Set([...r.perms, ...codes])];
+    if (permsErr({ perms })) { refresh(); toast('A role needs at least one permission', { tone: 'accent' }); return; }
+    r.perms = perms; audit('Changed role', r.name); refresh();
   };
+  /** Show a role from elsewhere (Activity): its column, picked on phones. */
+  A['ppl-role-show'] = el => { ui('pplR', {}).focus = el.dataset.id; go('/people?tab=roles'); };
+  MENUS['ppl-role-more'] = el => { const id = el.dataset.id; return [
+    { label: 'Rename role', icon: 'pencil', run: () => openRoleForm(id) }, { sep: true },
+    { label: 'Delete role', icon: 'trash', danger: true, run: () => deleteRole(id) }]; };
   A['ppl-role-members'] = el => {
     const fromBlocked = S.modal?.name === 'ppl-role-blocked'; closeModal();
-    if (S.drawer?.name === 'ppl-role') S.drawer = null;
     Object.assign(ui('pplM', {}), { q: '', role: el.dataset.id, status: '', page: 1 }); go('/people?tab=members');
     if (fromBlocked) toast('Select them, then use Change role to move them', { tone: 'accent' });
   };
-  function uniqueRoleName(base) { let n = `${base} copy`, i = 2; while (D.roles.some(r => r.name.toLowerCase() === n.toLowerCase())) n = `${base} copy ${i++}`; return n; }
   /** No one holds it (otherwise it's blocked), so deleting is reversible: at once, with Undo. */
   function deleteRole(id) {
     const r = roleById(id); if (!r || r.system) return;
     if (roleCount(id)) { openModal('ppl-role-blocked', { id }); return; }
     const i = D.roles.indexOf(r); D.roles.splice(i, 1); const ev = audit('Deleted role', r.name);
-    if (S.drawer?.name === 'ppl-role') S.drawer = null;
     refresh();
     toast(`Deleted ${r.name}`, { action: { label: 'Undo', run: () => { if (!roleById(r.id)) D.roles.splice(i, 0, r); unaudit([ev]); refresh(); } } });
   }
@@ -678,41 +643,45 @@
     };
   };
   const roleErr = (name, id) => { const n = name.trim(); if (!n) return 'Enter a role name.'; if (D.roles.some(r => r.id !== id && r.name.toLowerCase() === n.toLowerCase())) return 'A role with this name already exists.'; return ''; };
-  /** Creating a role is a small form with a starting point (another role's permissions, or none); the new role's drawer
-      opens next to adjust them. Duplicate to customise opens it with the copy's name selected. */
-  function openRoleForm({ from = 'r-member', copy = false } = {}) {
+  /** Create: name, description and what the role adds (at least one permission). Rename: name and description only, since
+      permissions are ticked in the table. A permission you don't hold yourself can't be added. */
+  function openRoleForm(id = null) {
     if (!can('role.manage')) return;
-    const src = roleById(from);
-    S.ui.pplRF = { name: copy && src ? uniqueRoleName(src.name) : '', desc: copy && src ? src.desc || '' : '', from, touched: false };
+    const r = id ? roleById(id) : null; if (id && (!r || r.system)) return;
+    S.ui.pplRF = { id, name: r?.name || '', desc: r?.desc || '', perms: [...(r?.perms || [])], touched: false };
     openModal('ppl-role-form', {});
-    if (copy) requestAnimationFrame(() => $('#ppl-rf-name')?.select());
   }
   A['ppl-role-create'] = () => openRoleForm();
+  const permItems = () => D.permCatalog.flatMap(g => g.items);
+  const permsErr = f => permItems().some(([, , codes]) => codes.some(c => f.perms.includes(c))) ? '' : 'Choose at least one permission.';
   M['ppl-role-form'] = p => {
     const f = ui('pplRF');
-    const err = f.touched || f.name.trim() ? roleErr(f.name) : ''; const dis = p.busy ? ' disabled' : '';
-    const total = D.permCatalog.reduce((n, g) => n + g.items.length, 0), src = roleById(f.from);
+    const err = f.touched || (!f.id && f.name.trim()) ? roleErr(f.name, f.id) : '', pErr = f.touched ? permsErr(f) : '', dis = p.busy ? ' disabled' : '';
+    const box = ([id, text, codes]) => checkbox({ id: 'ppl-rf-p-' + id, label: esc(text), checked: holds(f.perms, codes), indeterminate: !holds(f.perms, codes) && codes.some(c => f.perms.includes(c)), act: 'ppl-rf-perm', data: { id }, disabled: p.busy || (!holds(f.perms, codes) && !codes.every(can)) });
     return {
-      title: 'Create role', icon: 'shield',
-      desc: 'Pick a starting point, then fine-tune each permission.',
+      title: f.id ? 'Rename role' : 'Create role', icon: f.id ? 'pencil' : 'shield', size: f.id ? 'md' : 'lg',
+      desc: f.id ? '' : 'Everything a member can do, plus what you choose here.',
       body: field({ id: 'ppl-rf-name', label: 'Name', required: true, error: err, control: input({ id: 'ppl-rf-name', bind: 'pplRF.name', value: f.name, placeholder: 'e.g. Support lead', autofocus: true, invalid: !!err, attrs: `data-live maxlength="40"${dis}`, onEnter: 'ppl-rf-save' }) }) +
         field({ id: 'ppl-rf-desc', label: 'Description', optional: true, control: input({ id: 'ppl-rf-desc', bind: 'pplRF.desc', value: f.desc, placeholder: 'What people with this role do', attrs: `maxlength="90"${dis}`, onEnter: 'ppl-rf-save' }) }) +
-        field({ id: 'ppl-rf-from', label: 'Start from', desc: src ? esc(`${src.perms.length} of ${total} permissions`) : 'Turn on only what it needs', control: select({ id: 'ppl-rf-from', bind: 'pplRF.from', value: f.from, options: [...D.roles.map(r => [r.id, r.name]), ['empty', 'Start empty']], change: 'ppl-rf-from', attrs: dis }) }),
-      footStart: 'No one gets this role until you assign it.',
-      foot: btn('Cancel', { v: 'ghost', act: 'close-modal', disabled: p.busy }) + btn('Create role', { v: 'primary', icon: 'plus', act: 'ppl-rf-save', loading: p.busy }),
+        (f.id ? '' : `<fieldset class="fieldset ppl-rf-perms" ${pErr ? 'aria-describedby="ppl-rf-perms-err"' : ''}><legend class="fieldset__legend">Permissions<span class="label__req" aria-hidden="true">*</span></legend>${pErr ? `<div class="field-error" id="ppl-rf-perms-err" role="alert">${ic('alert-circle')}<span>${esc(pErr)}</span></div>` : ''}${D.permCatalog.map(g => `<div class="ppl-perm-group"><h4 class="ppl-perm-group__title">${esc(tr(g.group) ?? g.group)}</h4>${g.items.map(box).join('')}</div>`).join('')}</fieldset>`),
+      foot: btn('Cancel', { v: 'ghost', act: 'close-modal', disabled: p.busy }) + btn(f.id ? 'Save' : 'Create role', { v: 'primary', icon: f.id ? 'check' : 'plus', act: 'ppl-rf-save', loading: p.busy }),
     };
   };
-  A['ppl-rf-from'] = () => refreshLayer();
+  A['ppl-rf-perm'] = el => {
+    const f = ui('pplRF'), codes = permItems().find(([id]) => id === el.dataset.id)[2];
+    f.perms = holds(f.perms, codes) ? f.perms.filter(c => !codes.includes(c)) : [...new Set([...f.perms, ...codes])];
+    refreshLayer();
+  };
   A['ppl-rf-save'] = async () => {
     const p = S.modal?.props; if (!p || p.busy || S.modal.name !== 'ppl-role-form') return; const f = ui('pplRF'); f.touched = true;
-    if (roleErr(f.name)) { refreshLayer(); $('#ppl-rf-name')?.focus(); return; }
+    if (roleErr(f.name, f.id) || (!f.id && permsErr(f))) { refreshLayer(); (roleErr(f.name, f.id) ? $('#ppl-rf-name') : $('.ppl-rf-perms input'))?.focus(); return; }
     p.busy = true; p.guard = true; refreshLayer(); await sleep(500);
-    const name = f.name.trim().replace(/\s+/g, ' ');
-    const r = { id: uid('r'), name, system: false, desc: f.desc.trim(), perms: f.from === 'empty' ? [] : [...(roleById(f.from)?.perms || [])] };
-    D.roles.push(r); const ev = audit('Created role', name); closeModal();
+    const next = { name: f.name.trim().replace(/\s+/g, ' '), desc: f.desc.trim(), perms: [...new Set([...MEMBER_PERMS, ...f.perms])] };
+    const r = f.id ? roleById(f.id) : { id: uid('r'), system: false };
+    Object.assign(r, next); if (!f.id) D.roles.push(r);
+    audit(f.id ? 'Changed role' : 'Created role', r.name); ui('pplR', {}).focus = r.id; closeModal();
     if (S.cur.path !== '/people' || S.cur.query.tab !== 'roles') go('/people?tab=roles'); else refresh();
-    toast(`Created ${name}`, { action: { label: 'Undo', run: () => { D.roles = D.roles.filter(x => x !== r); if (S.drawer?.name === 'ppl-role') S.drawer = null; unaudit([ev]); refresh(); } } });
-    setTimeout(() => openRole(r.id), 80);
+    toast(f.id ? `Saved ${r.name}` : `Created ${r.name}`);
   };
 
   /* ══════════════ Requests ══════════════ */

@@ -58,7 +58,7 @@ One error per rule, across the API:
 | A forbidden change to yourself (own role, suspension, removal) | `FAILED_PRECONDITION` | `SELF_MODIFICATION` |
 | Removing the last workspace admin / space lead | `FAILED_PRECONDITION` | `LAST_ADMIN` / `LAST_SPACE_LEAD` |
 | A referenced resource (body field, filter, attachment, scope) the caller cannot read | `PERMISSION_DENIED` (never a precondition error that would reveal existence) | — |
-| Illegal state transition | `FAILED_PRECONDITION` | resource-specific: `INVALID_WORKSPACE_STATE` (workspace lifecycle), `INGESTION_ALREADY_PAUSED` / `INGESTION_NOT_PAUSED`, `MEMBER_NOT_ACTIVE` / `MEMBER_NOT_SUSPENDED`, `ROLE_DELETED` (update/delete of a deleted custom role), `KNOWLEDGE_GAP_NOT_OPEN` / `KNOWLEDGE_GAP_ALREADY_OPEN` (`:dismiss` / `:reopen`), `CONVERSATION_DELETED` (update, `:converse` or feedback of a deleted conversation) |
+| Illegal state transition | `FAILED_PRECONDITION` | resource-specific: `INVALID_WORKSPACE_STATE` (workspace lifecycle), `INGESTION_ALREADY_PAUSED` / `INGESTION_NOT_PAUSED`, `MEMBER_NOT_ACTIVE` / `MEMBER_NOT_SUSPENDED`, `ROLE_DELETED` (update/delete of a deleted custom role), `KNOWLEDGE_GAP_NOT_OPEN` / `KNOWLEDGE_GAP_ALREADY_OPEN` (`:dismiss` / `:reopen`), `CONVERSATION_DELETED` (update, `:converse` or feedback of a deleted conversation), `TURN_RUNNING` (`:converse` while the last question is being answered) / `TURN_NOT_RUNNING` (`:watch`) |
 | Operating inside a workspace that is not `ACTIVE` (§4) | `FAILED_PRECONDITION` | `WORKSPACE_CREATING` / `WORKSPACE_SUSPENDED` / `WORKSPACE_ARCHIVED` (writes) |
 | Adding a non-member user to a group (CreateMembership) or a policy binding | `FAILED_PRECONDITION` | `NOT_WORKSPACE_MEMBER` |
 | Stale `etag` | `ABORTED` | `ETAG_MISMATCH` |
@@ -108,6 +108,12 @@ also reaches every collection and space. Owner and self rules in
 | `spaceLead` | space | staff + update/delete the space, its IAM policy, members and request types |
 | `platformOperator` | platform | Accounts and workspaces (read), usage, pause/resume ingestion, ingestion runs/tasks (metadata), retry runs, audit metadata, connectors and ingestion policy (read), taxonomy templates (read), components, incidents |
 | `platformAdmin` | platform | operator + account and workspace lifecycle (create, suspend, activate, archive), connector and ingestion-policy changes, taxonomy templates (create, edit, publish), deciding `CONNECTOR` requests; never workspace content |
+
+Every ACTIVE member holds the `workspaceMember` permissions whatever roles they
+are granted; roles are additive. A custom role, held instead of or beside
+`workspaceMember`, therefore only adds to what a member can do and never takes
+the workspace itself away; deleting it leaves its holders plain members.
+Suspended members hold nothing.
 
 Custom roles live at `workspaces/{workspace}/roles/{role}`.
 
@@ -486,8 +492,8 @@ their own link sees exactly what others see.
 
 **Role** `…/roles/{role}` (custom) — `displayName`, `description`,
 `includedPermissions[]`, `state` (`ACTIVE`, `DELETED`), `etag`; CRUD with soft
-delete and `:undelete` (`roles.*`); a role cannot include permissions the
-caller lacks. `roles/{role}` (predefined) and `permissions/{permission}` are
+delete and `:undelete` (`roles.*`); a role includes at least one permission and
+none the caller lacks. `roles/{role}` (predefined) and `permissions/{permission}` are
 Get/List only.
 
 **AuditEvent** `…/auditEvents/{auditEvent}` and `auditEvents/{auditEvent}`
@@ -996,6 +1002,8 @@ choose the ID with `conversationId`), Get, List (own; filter `name` (batch read)
 | Method | HTTP | Rule |
 | --- | --- | --- |
 | ConverseConversation | `POST …/conversations/{conversation}:converse` `{message, attachments[] (readable document items; uploads are CreateItem with `purpose: CONVERSATION_ATTACHMENT` in the caller's personal collection), replaceFromMessage, editArtifact (a FILE of this conversation the message asks to change: the assistant writes its changed file under the same name, its next revision; asking for changes to a file in chat is always this turn), clientMessageId (client-generated UUID: the stored user message's ID and the turn's idempotency key; reused → ALREADY_EXISTS)}` → `text/event-stream` (OpenResponses events; `response.created` metadata names the assistant `message` and the user `question`) | owner; the server owns history |
+| WatchMessage | `GET …/messages/{question}:watch` (`afterSequence`: the last event the client has) → `text/event-stream`: the reply being written to that user message, the events already sent then the live ones; until 60 s after it ended, then FAILED_PRECONDITION `TURN_NOT_RUNNING` | owner; `messages.get` |
+| InterruptMessage | `POST …/messages/{question}:interrupt` `{}` → `{}` once the partial answer is stored `INTERRUPTED` (the Stop button; closing a stream stops nothing); not running → 200, unchanged | owner; `conversations.converse` |
 | ListMessages / GetMessage | `GET …/messages[/{message}]` — `role`, `text`, `citations[]`, `artifacts[]`, `state` (`COMPLETED`, `INTERRUPTED`, `FAILED`), `feedback`; List filter `role`, `state`, `citations.item:` (turns citing that live item) | owner |
 | SubmitMessageFeedback | `POST …/messages/{message}:submitFeedback` `{rating: HELPFUL\|UNHELPFUL\|RATING_UNSPECIFIED (clears), reason, comment}` | owner; feeds knowledge gaps |
 

@@ -87,13 +87,23 @@ conversation's Work artifacts, stores the user message
   `sequence_number`; after 15 s without an event a comment frame (`: ping`)
   keeps the connection open through proxies, so a client that receives no
   byte for 45 s treats the connection as lost. The turn never waits on its
-  reader: events queue while the client reads, and every frame already
-  queued goes out in one write. A client that disconnects while the answer
-  is being written leaves the partial answer stored as `INTERRUPTED` (an
-  answer finished before it left is stored as it ended); the response
-  finishes only once that answer is stored (the API closes the turn's
-  stream before the request ends), so storing never waits on garbage
-  collection of the abandoned stream.
+  reader, and every frame there is goes out in one write.
+- **A turn runs on its own.** From the moment its question is stored a turn
+  runs in a task of the API process (`services/conversations/turns.py`), not
+  in the request that started it. Closing the stream (a reload, a closed tab,
+  a sleeping phone, a lost network) stops nothing: the answer is written to
+  its end and stored as it ended. What the turn sent is kept in memory while
+  it runs and for 60 s after, so `WatchMessage`
+  (`GET …/messages/{question}:watch?afterSequence=N`) gives any of the owner's
+  clients the events after the last one it has, then the live ones; nothing of
+  it is stored. Only `InterruptMessage` (`POST …/messages/{question}:interrupt`,
+  the Stop button) stops a turn, and it answers once the partial answer is
+  stored `INTERRUPTED`; whoever watches gets `response.incomplete`. A
+  conversation answers one question at a time: another `:converse` meanwhile is
+  `FAILED_PRECONDITION` `TURN_RUNNING`. Turns live in the one API process (as
+  operations do): a graceful shutdown stores their partial answers as
+  `INTERRUPTED`; a killed process leaves the question unanswered, and the
+  client offers to ask it again.
 - **The client names its question.** `clientMessageId` (a client-generated
   UUID) becomes the stored user message's ID, so the client keys the turn by
   the same identity before and after it is stored. It is also the turn's
@@ -902,10 +912,16 @@ stream and lists conversations through the Conversation resource. The model
 context is the server's copy ("Conversation state"); the browser never sends
 history.
 
-- **An answer keeps streaming across pages.** The live answer belongs to the
-  client chat runtime, not to the page, so moving between chats or to the chat
-  list does not stop it. A turn left streaming (the tab closed) is restored as
-  interrupted.
+- **An answer keeps streaming across pages and reloads.** The live answer
+  belongs to the client chat runtime, not to the page, so moving between chats
+  or to the chat list does not stop it. The turn belongs to the server, not to
+  the client: opening a conversation whose last question has no answer yet
+  watches it (`WatchMessage` from the start), so a reload, a second tab or
+  another device shows the answer still being written; `TURN_NOT_RUNNING` shows
+  the question as not answered, with *Answer now*. A stream that breaks before
+  its terminal event is watched again from the last `sequence_number` read,
+  with retries while the server can't be reached, before the answer is said to
+  be cut short.
 - **One identity from send to stored.** The client generates the question's
   `clientMessageId` and keys the turn by it, so the question and the answer
   being written are the same rows (no re-mount) before and after the server

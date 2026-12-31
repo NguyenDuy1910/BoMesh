@@ -24,6 +24,7 @@ from bomesh.errors import (
     PermissionDenied,
 )
 from bomesh.iam.authorizer import ItemRef, SpaceRef, WorkspaceRef
+from bomesh.iam.catalog import MEMBER_PERMISSIONS
 from bomesh.iam.policy import (
     Binding,
     Policy,
@@ -414,7 +415,8 @@ async def test_a_custom_role_on_a_collection_confers_only_collection_permissions
     held = await authorizer.collection_permissions(principal(curator), document.id)
     assert {"items.get", "items.update"} <= held
     assert not {"members.list", "concepts.create"} & held
-    assert await authorizer.workspace_permissions(principal(curator), workspace.id) == frozenset()
+    # On the workspace they stay a plain member.
+    assert await authorizer.workspace_permissions(principal(curator), workspace.id) == MEMBER_PERMISSIONS
     # The same role on the workspace confers its workspace permissions too.
     await world.grant(curator, curator_role, on=workspace)
     assert {"members.list", "concepts.create"} <= await world.authorizer().workspace_permissions(

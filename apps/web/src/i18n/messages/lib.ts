@@ -182,6 +182,7 @@ const vi = {
       KNOWLEDGE_GAP_NOT_OPEN: "Khoảng trống kiến thức này đã được xử lý.",
       // Search and the assistant
       SEARCH_UNAVAILABLE: "Tìm kiếm đang tạm thời không phản hồi. Hãy thử lại.",
+      TURN_RUNNING: "Câu hỏi trước vẫn đang được trả lời. Hãy đợi xong hoặc dừng lại rồi gửi tiếp.",
       MODEL_STREAM_ERROR: ASSISTANT_FAILED,
       AGENT_EXECUTION_FAILED: ASSISTANT_FAILED,
       EMPTY_ANSWER: ASSISTANT_FAILED,
@@ -380,6 +381,7 @@ export const libText = defineMessages(vi, {
       KNOWLEDGE_GAP_ALREADY_OPEN: "This knowledge gap is already open.",
       KNOWLEDGE_GAP_NOT_OPEN: "This knowledge gap has already been handled.",
       SEARCH_UNAVAILABLE: "Search isn’t responding right now. Try again.",
+      TURN_RUNNING: "The last question is still being answered. Wait for it or stop it, then send again.",
       MODEL_STREAM_ERROR: EN_ASSISTANT_FAILED,
       AGENT_EXECUTION_FAILED: EN_ASSISTANT_FAILED,
       EMPTY_ANSWER: EN_ASSISTANT_FAILED,

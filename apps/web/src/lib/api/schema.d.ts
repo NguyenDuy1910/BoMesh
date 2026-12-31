@@ -962,7 +962,7 @@ export interface paths {
         put?: never;
         /**
          * Create a custom role.
-         * @description Taken `roleId` → ALREADY_EXISTS (409). Including permissions the caller lacks → PERMISSION_DENIED (403, reason ROLE_ESCALATION); unknown permission → INVALID_ARGUMENT (400).
+         * @description Holders get its permissions on top of the `roles/workspaceMember` ones every active member has. Taken `roleId` → ALREADY_EXISTS (409). Including permissions the caller lacks → PERMISSION_DENIED (403, reason ROLE_ESCALATION); no permission or an unknown one → INVALID_ARGUMENT (400).
          */
         post: operations["CreateRole"];
         delete?: never;
@@ -994,7 +994,7 @@ export interface paths {
         head?: never;
         /**
          * Update a custom role.
-         * @description Stale `etag` → ABORTED (409); deleted role → FAILED_PRECONDITION (400, reason ROLE_DELETED). Including permissions the caller lacks → PERMISSION_DENIED (403, reason ROLE_ESCALATION); unknown permission → INVALID_ARGUMENT (400).
+         * @description Stale `etag` → ABORTED (409); deleted role → FAILED_PRECONDITION (400, reason ROLE_DELETED). Including permissions the caller lacks → PERMISSION_DENIED (403, reason ROLE_ESCALATION); no permission or an unknown one → INVALID_ARGUMENT (400).
          */
         patch: operations["UpdateRole"];
         trace?: never;
@@ -4241,6 +4241,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace}/conversations/{conversation}/messages/{message}:watch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Follow the reply to a question that is being answered.
+         * @description Streams the reply to the user message `message` as ConverseConversation does (same events, same `id:` = `sequence_number`, `: ping` every 15 s): first every event after `afterSequence` the turn has already sent, then the live ones to its terminal event. A turn runs on the server whether or not anyone reads it, so this is how a client that reloaded, lost its connection or opened the conversation elsewhere shows the answer being written; any number may watch. A turn can be watched until 60 s after it ended. A question not being answered (its answer is stored, or the server that was writing it restarted) is 400 FAILED_PRECONDITION reason TURN_NOT_RUNNING: read ListMessages.
+         */
+        get: operations["WatchMessage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace}/conversations/{conversation}/messages/{message}:interrupt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop the reply to a question that is being answered.
+         * @description Stops the turn answering the user message `message` and answers once what it had written is stored (`INTERRUPTED`); everyone watching gets `response.incomplete`. Closing the stream does not stop a turn; this does. A question no longer being answered is left as it is (200).
+         */
+        post: operations["InterruptMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspace}/conversations/{conversation}/messages/{message}:submitFeedback": {
         parameters: {
             query?: never;
@@ -4272,7 +4312,7 @@ export interface paths {
         put?: never;
         /**
          * Send a turn and stream the assistant reply.
-         * @description Appends the user `message` (with optional `attachments`, DOCUMENT item names) to the server-held history and streams the assistant reply as Server-Sent Events following OpenResponses. Events (SSE `event:` names, JSON `data:`):
+         * @description Appends the user `message` (with optional `attachments`, DOCUMENT item names) to the server-held history and streams the assistant reply as Server-Sent Events following OpenResponses. The turn runs on the server from there: closing the stream does not stop it (InterruptMessage does), and WatchMessage reads it again from any event. While a conversation's last question is being answered another turn is FAILED_PRECONDITION reason TURN_RUNNING. Events (SSE `event:` names, JSON `data:`):
          *     - `response.created` — the reply started; `metadata.message` names the assistant message and `metadata.question` the stored user message.
          *     - `response.output_item.added` — a new output item (text, citation, artifact reference) began. Assistant text written before a tool call, or marked `phase: commentary`, is the model's progress commentary (clients show it as notes in the work flow); only the final answer is stored.
          *     - `response.output_text.delta` — incremental text (`delta`).
@@ -8249,6 +8289,10 @@ export interface components {
             /** Format: int32 */
             totalSize?: number;
         };
+        /** @description Empty. */
+        InterruptMessageRequest: Record<string, never>;
+        /** @description Empty. */
+        InterruptMessageResponse: Record<string, never>;
         SubmitMessageFeedbackRequest: {
             /**
              * @description RATING_UNSPECIFIED clears.
@@ -18966,6 +19010,75 @@ export interface operations {
                     "application/json": components["schemas"]["Message"];
                 };
             };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["PermissionDenied"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    WatchMessage: {
+        parameters: {
+            query?: {
+                /** @description The `sequence_number` of the last event the client has; 0 (default) replays the turn from its start. */
+                afterSequence?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Workspace ID. */
+                workspace: components["parameters"]["Workspace"];
+                /** @description Conversation ID. */
+                conversation: components["parameters"]["PathConversation"];
+                /** @description Message ID. */
+                message: components["parameters"]["PathMessage"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description SSE stream of OpenResponses events. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["PermissionDenied"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    InterruptMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace ID. */
+                workspace: components["parameters"]["Workspace"];
+                /** @description Conversation ID. */
+                conversation: components["parameters"]["PathConversation"];
+                /** @description Message ID. */
+                message: components["parameters"]["PathMessage"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InterruptMessageRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InterruptMessageResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["PermissionDenied"];
             404: components["responses"]["NotFound"];

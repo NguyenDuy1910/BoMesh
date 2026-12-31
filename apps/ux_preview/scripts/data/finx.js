@@ -69,10 +69,10 @@ seedWorkspace('ws-finx', () => {
   };
 
   /* ═══════════════ People ═══════════════ */
-  const KM_PERMS = ['tenant.read', 'knowledge.read', 'knowledge.contribute', 'knowledge.manage', 'source.manage', 'ingestion.read', 'ingestion.run'];
+  const KM_PERMS = ['tenant.read', 'knowledge.read', 'knowledge.contribute', 'knowledge.manage', 'source.manage', 'ingestion.read', 'ingestion.run', 'ingestion.manage'];
   D.roles = [
     { id: 'r-admin', name: 'Workspace admin', system: true, desc: 'Full control of this workspace.', perms: ALL_TENANT },
-    { id: 'r-member', name: 'Member', system: true, desc: 'Ask questions, browse the knowledge they can access, contribute documents for review and send requests.', perms: ['tenant.read', 'knowledge.read', 'knowledge.contribute'] },
+    { id: 'r-member', name: 'Member', system: true, desc: 'Ask questions, browse the knowledge they can access, contribute documents for review and send requests.', perms: ['knowledge.read', 'knowledge.contribute'] },
     { id: 'r-km', name: 'Knowledge owner', system: false, desc: 'Owns collections, reviews what is submitted to them and keeps their sources healthy.', perms: KM_PERMS },
     { id: 'r-auditor', name: 'Auditor', system: false, desc: 'Reviews activity and sign-ins for audits. Cannot change anything.', perms: ['tenant.read', 'knowledge.read', 'audit.read'] },
   ];

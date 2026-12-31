@@ -14,18 +14,18 @@ import {
   analyzePolicy,
   getMember,
   getWorkspacePolicy,
+  heldPermissions,
   listAccessRequestPage,
   listCustomRoles,
   listGroups,
   listMemberPage,
-  listPermissions,
   listPredefinedRoles,
   setWorkspacePolicy,
   type Group,
   type Member,
   type Policy,
 } from "./api";
-import { ADMIN_ROLE, directRoles, literal, primaryRole, roleCounts, withRoles, workspaceRoles, type GuardMember, type WorkspaceRole } from "./model";
+import { ADMIN_ROLE, ROLE_PERMISSIONS, directRoles, literal, primaryRole, roleCounts, withRoles, workspaceRoles, type GuardMember, type WorkspaceRole } from "./model";
 
 /** Query keys; every key starts with the workspace ID, mutations invalidate `[ws, "people"]`. */
 export const peopleKeys = {
@@ -39,7 +39,7 @@ export const peopleKeys = {
   requests: (ws: string) => [ws, "people", "requests"] as const,
   analysis: (ws: string, principal: string) => [ws, "people", "analysis", principal] as const,
   lastSignIn: (ws: string, user: string) => [ws, "people", "lastSignIn", user] as const,
-  permissions: ["permission-catalog"] as const,
+  ownPermissions: (ws: string) => [ws, "people", "own-permissions"] as const,
   predefinedRoles: ["predefined-roles"] as const,
 };
 
@@ -83,12 +83,12 @@ export function useRolesQuery() {
   };
 }
 
-/** Permission IDs custom roles may include. */
-export function usePermissionCatalog() {
+/** What the caller may put in a role: the permissions a role can add that they hold themselves. */
+export function useOwnPermissions() {
+  const { id } = useWorkspace();
   return useQuery({
-    queryKey: peopleKeys.permissions,
-    queryFn: async () => new Set((await listPermissions()).filter((p) => p.customRolesSupported !== false).map((p) => resourceId(p.name))),
-    staleTime: 30 * 60_000,
+    queryKey: peopleKeys.ownPermissions(id),
+    queryFn: () => heldPermissions(id, ROLE_PERMISSIONS.flatMap((item) => item.permissions)),
   });
 }
 

@@ -191,6 +191,14 @@ class ListMessagesResponse(ProtoMessage):
     total_size: int | None = None
 
 
+class InterruptMessageRequest(ProtoMessage):
+    pass
+
+
+class InterruptMessageResponse(ProtoMessage):
+    pass
+
+
 class SubmitMessageFeedbackRequest(ProtoMessage):
     rating: Literal["HELPFUL", "UNHELPFUL", "RATING_UNSPECIFIED"]
     reason: str | None = None

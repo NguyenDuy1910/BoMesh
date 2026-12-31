@@ -21,7 +21,7 @@ import { useSyncExternalStore } from "react";
 import { errorMessage } from "@/lib/api/client";
 import type { ComposerFile } from "@/modules/artifacts";
 
-import { chatKeys, converse, invalidateConversationLists, listMessages, type ConverseRequest, type Message } from "./api";
+import { chatKeys, converse, followReply, invalidateConversationLists, listMessages, type ConverseRequest, type Message } from "./api";
 import { getDraft, setDraft } from "./drafts.ts";
 import { onNextFrame } from "./frame.ts";
 import { isAiLimit, refreshAiQuota } from "./quota.ts";
@@ -192,7 +192,7 @@ export interface SendTurn extends Omit<ConverseRequest, "clientMessageId"> {
   onSettled?: (turn: Turn) => void;
 }
 
-/** When a stopped turn is read again: at once, then twice more while the server's copy hasn't shown up. */
+/** When a turn cut short is read again: at once, then twice more while the server's copy hasn't shown up. */
 const RECONCILE_DELAYS = [0, 1500, 3000];
 
 function wait(ms: number): Promise<void> {
@@ -200,8 +200,8 @@ function wait(ms: number): Promise<void> {
 }
 
 /**
- * Read ListMessages again until it holds `expect` (the server stores a stopped turn as the request closes; this
- * covers the read that races it). A read that never shows it is not taken unless `acceptServer`: the copy written
+ * Read ListMessages again until it holds `expect` (a turn whose connection was lost for good may still be
+ * being stored). A read that never shows it is not taken unless `acceptServer`: the copy written
  * from the stream stays. Nothing is written once `current()` is false: a newer turn of the conversation owns its
  * messages then, and an older read must not replace what that turn wrote.
  */
@@ -222,6 +222,89 @@ async function reconcile(queryClient: QueryClient, workspace: string, conversati
   if (acceptServer && last) queryClient.setQueryData(key, last);
 }
 
+/** The last turn of each conversation, until its stream has ended (a stopped one: until the server stored it). The
+ *  server answers one question of a conversation at a time, so the next one waits for it. */
+const ending = new Map<string, Promise<unknown>>();
+
+interface RunTurn {
+  /** Streams the turn: `sendTurn` asks, `rejoinTurn` follows. */
+  stream: (options: { signal: AbortSignal; onTurn: (turn: Turn) => void }) => Promise<Turn>;
+  /** The request was refused, not stopped: nothing is being answered. */
+  onRefused: (error: unknown, entry: LiveTurn) => Promise<Turn | undefined> | Turn | undefined;
+  onSettled?: (turn: Turn) => void;
+}
+
+/** Show `entry` live while `stream` runs, then hand it to the stored messages. */
+function runTurn(queryClient: QueryClient, entry: LiveTurn, { stream, onRefused, onSettled }: RunTurn) {
+  const { id, questionName, workspace, conversation, question, files, earlier, replaceFrom } = entry;
+  const controller = new AbortController();
+  controllers.set(conversation, controller);
+  /** No newer turn of this conversation has started since. */
+  const newest = () => controllers.get(conversation) === controller;
+  const messagesKey = chatKeys.messages(workspace, conversation);
+  put(entry);
+  emit();
+  const current = () => {
+    const now = live.get(conversation);
+    return now?.id === id ? now : undefined;
+  };
+
+  const update = (turn: Turn) => {
+    const now = current();
+    if (!now) return;
+    // After Stop, late frames must not reopen the turn.
+    if (now.turn.status !== "streaming" && turn.status === "streaming") return;
+    put({ ...now, turn: now.turn.status === "interrupted" && turn.status !== "completed" ? { ...turn, status: "interrupted", error: undefined } : turn });
+    emitSoon();
+  };
+
+  let final: Turn | undefined;
+  const streaming = stream({ signal: controller.signal, onTurn: update });
+  const ended = streaming.catch(() => undefined);
+  ending.set(conversation, ended);
+  void ended.then(() => {
+    if (ending.get(conversation) === ended) ending.delete(conversation);
+  });
+  void streaming
+    .then(async (streamed) => {
+      update(streamed);
+      const now = current();
+      if (!now) return; // discarded
+      const turn = (final = now.turn);
+      if (turn.message && earlier.length) variants.set(turn.message, earlier);
+      if (turn.message && files.length) answerFiles.set(turn.message, files);
+      // The stored copy keeps the flow it streamed with, so the answer row keeps its keys and nothing is re-mounted.
+      if (turn.message) answerWork.set(turn.message, { flow: turn.flow, startedAt: turn.startedAt, finishedAt: turn.finishedAt, cause: turn.reason });
+      // The stream is the stored turn: write it where the thread reads stored messages, then let the live copy go.
+      const settled = settledMessages({ questionName, question, turn });
+      queryClient.setQueryData<Message[]>(messagesKey, (stored) => withSettled(stored ?? [], settled, replaceFrom));
+      release(conversation, id);
+      emit();
+      void invalidateConversationLists(queryClient, workspace);
+      refreshAiQuota(queryClient, workspace);
+      // A retry or edit superseded messages the stream never names; of a turn cut short (stopped, or lost for good)
+      // the server's copy decides.
+      if (replaceFrom || turn.status !== "completed") await reconcile(queryClient, workspace, conversation, turn.message ?? questionName, !turn.message, newest);
+    })
+    .catch(async (error: unknown) => {
+      const now = current();
+      if (!now) return; // discarded
+      if (controller.signal.aborted) {
+        // Stopped before the question was sent, or as it was refused: whatever the server stored is the truth.
+        final = now.turn;
+        await reconcile(queryClient, workspace, conversation, questionName, true, newest);
+        release(conversation, id);
+        return;
+      }
+      final = await onRefused(error, now);
+    })
+    .finally(() => {
+      if (controllers.get(conversation) === controller) controllers.delete(conversation);
+      emit();
+      if (final) onSettled?.(final);
+    });
+}
+
 /**
  * Stream one turn. Returns false (and sends nothing) while another answer is
  * still being written.
@@ -229,82 +312,69 @@ async function reconcile(queryClient: QueryClient, workspace: string, conversati
 export function sendTurn(queryClient: QueryClient, input: SendTurn): boolean {
   if (streamingConversation()) return false;
   const { workspace, conversation, files = [], earlier = [], before, onSettled, ...request } = input;
-  const controller = new AbortController();
-  controllers.set(conversation, controller);
-  /** No newer turn of this conversation has started since. */
-  const newest = () => controllers.get(conversation) === controller;
   const id = crypto.randomUUID();
   const questionName = `workspaces/${workspace}/conversations/${conversation}/messages/${id}`;
-  const messagesKey = chatKeys.messages(workspace, conversation);
-  put({ id, questionName, workspace, conversation, question: request.message, files, replaceFrom: request.replaceFromMessage, earlier, turn: emptyTurn() });
-  emit();
-  const current = () => {
-    const entry = live.get(conversation);
-    return entry?.id === id ? entry : undefined;
-  };
-
-  const update = (turn: Turn) => {
-    const entry = current();
-    if (!entry) return;
-    // After Stop, late frames must not reopen the turn.
-    if (entry.turn.status !== "streaming" && turn.status === "streaming") return;
-    put({ ...entry, turn: entry.turn.status === "interrupted" && turn.status !== "completed" ? { ...turn, status: "interrupted", error: undefined } : turn });
-    emitSoon();
-  };
-
-  let final: Turn | undefined;
-  void (async () => {
-    await before;
-    return converse(workspace, conversation, { ...request, clientMessageId: id }, { signal: controller.signal, onTurn: update });
-  })()
-    .then(async (streamed) => {
-      update(streamed);
-      const entry = current();
-      if (!entry) return; // discarded
-      const turn = (final = entry.turn);
-      if (turn.message && earlier.length) variants.set(turn.message, earlier);
-      if (turn.message && files.length) answerFiles.set(turn.message, files);
-      // The stored copy keeps the flow it streamed with, so the answer row keeps its keys and nothing is re-mounted.
-      if (turn.message) answerWork.set(turn.message, { flow: turn.flow, startedAt: turn.startedAt, finishedAt: turn.finishedAt, cause: turn.reason });
-      // The stream is the stored turn: write it where the thread reads stored messages, then let the live copy go.
-      const settled = settledMessages({ questionName, question: request.message, turn });
-      queryClient.setQueryData<Message[]>(messagesKey, (stored) => withSettled(stored ?? [], settled, request.replaceFromMessage));
-      release(conversation, id);
-      emit();
-      void invalidateConversationLists(queryClient, workspace);
-      refreshAiQuota(queryClient, workspace);
-      // A retry or edit superseded messages the stream never names; a turn cut short (stopped, or the connection
-      // lost) is stored by the server as the request closes, so its copy decides.
-      if (request.replaceFromMessage || turn.status !== "completed") await reconcile(queryClient, workspace, conversation, turn.message ?? questionName, !turn.message, newest);
-    })
-    .catch(async (error: unknown) => {
-      const entry = current();
-      if (!entry) return; // discarded
-      if (controller.signal.aborted) {
-        // Stopped before the reply began: whatever the server stored is the truth. It may store
-        // the question a moment after the abort, so it stays until it shows up.
-        final = entry.turn;
-        await reconcile(queryClient, workspace, conversation, questionName, true, newest);
-        release(conversation, id);
-        return;
-      }
+  const previous = ending.get(conversation);
+  runTurn(
+    queryClient,
+    { id, questionName, workspace, conversation, question: request.message, files, replaceFrom: request.replaceFromMessage, earlier, turn: emptyTurn() },
+    {
+      stream: async (options) => {
+        await before;
+        await previous;
+        options.signal.throwIfAborted();
+        return converse(workspace, conversation, { ...request, clientMessageId: id }, options);
+      },
       // Refused before streaming: nothing was stored; keep the question with the error — and, when no AI allowance is
       // left, the words in the composer for when there is.
-      if (isAiLimit(error)) {
-        if (!getDraft(conversation)) setDraft(conversation, request.message);
-        refreshAiQuota(queryClient, workspace);
-      }
-      put({ ...entry, refused: true, turn: (final = endTurn(entry.turn, "failed", errorMessage(error))) });
-    })
-    .finally(() => {
-      if (controllers.get(conversation) === controller) controllers.delete(conversation);
-      emit();
-      if (final) onSettled?.(final);
-    });
+      onRefused: (error, entry) => {
+        if (isAiLimit(error)) {
+          if (!getDraft(conversation)) setDraft(conversation, request.message);
+          refreshAiQuota(queryClient, workspace);
+        }
+        const turn = endTurn(entry.turn, "failed", errorMessage(error));
+        put({ ...entry, refused: true, turn });
+        return turn;
+      },
+      onSettled,
+    },
+  );
   return true;
 }
 
-/** Stop the streaming answer; the server keeps it as INTERRUPTED. Settles at once, so another turn may start. */
+/** Questions found not being answered: they are not asked about again. */
+const unanswered = new Set<string>();
+
+/**
+ * Show the answer to `question` being written, if it is: a conversation whose last question has no answer yet was
+ * reloaded, or is being answered in another tab or on another device (conversation_loop.md "An answer keeps streaming
+ * across pages and reloads"). When it isn't, the stored messages are read again: it may just have been stored.
+ */
+export function rejoinTurn(queryClient: QueryClient, { workspace, conversation, question, onSettled }: { workspace: string; conversation: string; question: Message; onSettled?: (turn: Turn) => void }) {
+  const questionName = question.name;
+  if (!questionName || live.has(conversation) || unanswered.has(questionName)) return;
+  const id = questionName.split("/").at(-1)!;
+  const asked = question.createTime ? Math.min(Date.now(), Date.parse(question.createTime)) : Date.now();
+  runTurn(
+    queryClient,
+    { id, questionName, workspace, conversation, question: question.text ?? "", files: [], earlier: [], turn: emptyTurn(asked) },
+    {
+      stream: (options) => followReply({ workspace, conversation, question: id }, asked, options),
+      onRefused: async () => {
+        unanswered.add(questionName);
+        const stored = await listMessages(workspace, conversation).catch(() => undefined);
+        if (live.get(conversation)?.id !== id) return undefined;
+        if (stored) queryClient.setQueryData(chatKeys.messages(workspace, conversation), stored);
+        release(conversation, id);
+        return undefined;
+      },
+      onSettled,
+    },
+  );
+}
+
+/** Stop the streaming answer; the server keeps it as INTERRUPTED. Settles at once here; the conversation's next turn
+ *  is sent once the server stored it. */
 export function stopTurn(conversation: string) {
   const entry = live.get(conversation);
   if (entry) put({ ...entry, turn: endTurn(entry.turn, "interrupted") });

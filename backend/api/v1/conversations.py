@@ -6,14 +6,12 @@ Routes are mounted under ``/api/v1``; ``name`` is the contract ``operationId``.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncIterator
 from typing import Annotated
 from uuid import UUID
 
-import anyio
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
-from starlette.types import Receive, Scope, Send
 
 from api.aip import fieldmask
 from api.dto.conversations import (
@@ -23,6 +21,8 @@ from api.dto.conversations import (
     ChatMessage,
     ConversationMessage,
     ConverseRequest,
+    InterruptMessageRequest,
+    InterruptMessageResponse,
     ListConversationsResponse,
     ListMessagesResponse,
     SubmitMessageFeedbackRequest,
@@ -35,10 +35,10 @@ from api.dto.conversations import (
 )
 from api.v1.deps import Context, service
 from api.v1.listing import ListParams, list_query
-from bomesh.agent import AgentStreamEvent
 from bomesh.services.conversations.conversations import ConversationResourceService
 from bomesh.services.conversations.messages import MessageService
 from bomesh.services.conversations.records import conversation_name
+from bomesh.services.conversations.turns import RunningTurn
 
 router = APIRouter(tags=["Assistant"])
 
@@ -145,77 +145,39 @@ HEARTBEAT_SECONDS = 15.0
 
 
 class _TurnStream(StreamingResponse):
-    """The SSE response of one turn; it ends only once the turn is closed.
+    """The SSE response of one running turn, from the event after ``after`` to its end.
 
-    Every event frame carries ``id:`` (its ``sequence_number``) and, while
-    nothing happens for ``HEARTBEAT_SECONDS``, a comment frame (``: ping``)
-    goes out so proxies and the browser keep the connection open.
-
-    The turn runs in a task of its own and queues its events; the response
-    writes every frame already queued in one write. Deltas arrive in bursts
-    (several per network read of the model's stream), so a busy process makes
-    one write per burst instead of one per token, and no task is created per
-    event. Nothing waits to batch: a frame goes out as soon as it is queued.
-
-    When the client goes away Starlette cancels the streaming task. The turn's
-    task is then cancelled through its own cancel scope (so the turn's shielded
-    store still runs to the end) and awaited, and the event stream closed: the
-    partial answer is stored INTERRUPTED before the request ends instead of
-    whenever the abandoned stream is collected.
+    It only reads the turn, which runs on its own: a client that goes away ends
+    this response and nothing else. Every event frame carries ``id:`` (its
+    ``sequence_number``) and, while nothing happens for ``HEARTBEAT_SECONDS``, a
+    comment frame (``: ping``) goes out so proxies and the browser keep the
+    connection open. All the events there are go out in one write (deltas arrive
+    in bursts); nothing waits to batch.
     """
 
-    def __init__(self, events: AsyncGenerator[AgentStreamEvent, None]) -> None:
-        self._events = events
-        self._turn: asyncio.Task[None] | None = None
-        # An anyio scope, not ``Task.cancel``: a native cancel would break into the turn's shielded store.
-        self._cancel = anyio.CancelScope()
+    def __init__(self, turn: RunningTurn, *, after: int = 0) -> None:
         super().__init__(
-            self._frames(),
+            _frames(turn, after),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
 
-    async def _run(self, queue: asyncio.Queue[AgentStreamEvent | None]) -> None:
-        # Unbounded: a turn's events are bounded by the turn itself, and the end marker must always fit.
-        try:
-            with self._cancel:
-                async for event in self._events:
-                    queue.put_nowait(event)
-        finally:
-            queue.put_nowait(None)
 
-    async def _frames(self) -> AsyncGenerator[str, None]:
-        queue: asyncio.Queue[AgentStreamEvent | None] = asyncio.Queue()
-        self._turn = asyncio.create_task(self._run(queue))
-        while True:
+async def _frames(turn: RunningTurn, after: int) -> AsyncIterator[str]:
+    sent = after
+    while True:
+        if events := turn.events[sent:]:
+            sent += len(events)
+            yield "".join(map(sse_frame, events))
+        elif turn.done:
+            turn.raise_if_broken()  # a turn that broke fails the response
+            return
+        else:
             try:
                 async with asyncio.timeout(HEARTBEAT_SECONDS):
-                    event = await queue.get()
+                    await turn.changed()
             except TimeoutError:
                 yield ": ping\n\n"
-                continue
-            frames: list[str] = []
-            while event is not None:
-                frames.append(sse_frame(event))
-                if queue.empty():
-                    break
-                event = queue.get_nowait()
-            if frames:
-                yield "".join(frames)
-            if event is None:
-                await self._turn  # a turn that broke fails the response, as it always did
-                return
-
-    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        try:
-            await super().__call__(scope, receive, send)
-        finally:
-            # Shielded: this runs when the client has gone and the request is being cancelled.
-            with anyio.CancelScope(shield=True):
-                self._cancel.cancel()
-                if self._turn is not None:
-                    await asyncio.gather(self._turn, return_exceptions=True)
-                await self._events.aclose()
 
 
 @router.post(f"{_CONVERSATION}:converse", name="ConverseConversation")
@@ -226,7 +188,7 @@ async def converse_conversation(
     ctx: Context,
     conversations: Conversations,
 ) -> StreamingResponse:
-    events = await conversations.converse(
+    turn = await conversations.converse(
         ctx,
         workspace,
         conversation,
@@ -236,7 +198,7 @@ async def converse_conversation(
         edit_artifact=body.edit_artifact,
         client_message_id=body.client_message_id,
     )
-    return _TurnStream(events)
+    return _TurnStream(turn)
 
 
 # -- Messages ---------------------------------------------------------------------
@@ -266,6 +228,32 @@ async def get_message(
     workspace: UUID, conversation: str, message: UUID, ctx: Context, messages: Messages
 ) -> ChatMessage:
     return chat_message(await messages.get(ctx, workspace, conversation, message))
+
+
+@router.get(f"{_MESSAGE}:watch", name="WatchMessage")
+async def watch_message(
+    workspace: UUID,
+    conversation: str,
+    message: UUID,
+    ctx: Context,
+    messages: Messages,
+    after_sequence: Annotated[int, Query(alias="afterSequence", ge=0)] = 0,
+) -> StreamingResponse:
+    turn = await messages.watch(ctx, workspace, conversation, message)
+    return _TurnStream(turn, after=after_sequence)
+
+
+@router.post(f"{_MESSAGE}:interrupt", name="InterruptMessage")
+async def interrupt_message(
+    workspace: UUID,
+    conversation: str,
+    message: UUID,
+    _: InterruptMessageRequest,
+    ctx: Context,
+    messages: Messages,
+) -> InterruptMessageResponse:
+    await messages.interrupt(ctx, workspace, conversation, message)
+    return InterruptMessageResponse()
 
 
 @router.post(f"{_MESSAGE}:submitFeedback", name="SubmitMessageFeedback")

@@ -123,6 +123,16 @@ async def test_counting_needs_membership_and_a_bounded_batch(api: ApiClient, wor
         assert (await client.post(url, json={"queries": queries})).status_code == 400
 
 
+async def test_a_platform_admin_without_a_membership_does_not_open_a_workspace(
+    api: ApiClient, world: World
+) -> None:
+    workspace = await world.make_workspace(await world.make_user())
+    admin = await world.platform_admin(await world.make_user())
+    client = await api.as_(admin)
+    assert (await client.get(ws_path(workspace))).status_code == 200  # its metadata
+    assert (await client.get(f"{ws_path(workspace)}/context")).status_code in (403, 404)
+
+
 async def test_context_is_what_the_separate_reads_answer(api: ApiClient, world: World) -> None:
     owner, member = await world.make_user(), await world.make_user()
     workspace = await world.make_workspace(owner)

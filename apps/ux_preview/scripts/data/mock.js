@@ -25,7 +25,7 @@ const D = new Proxy({}, {
 });
 
 /* ═══════════════════════════ Personas & permissions ═══════════════════════════ */
-const ALL_TENANT = ['tenant.read', 'tenant.manage', 'user.manage', 'role.manage', 'group.manage', 'knowledge.read', 'knowledge.contribute', 'knowledge.manage', 'source.manage', 'ingestion.read', 'ingestion.run', 'ingestion.manage', 'access.manage', 'audit.read'];
+const ALL_TENANT = ['tenant.read', 'tenant.manage', 'user.manage', 'role.manage', 'group.manage', 'knowledge.read', 'knowledge.contribute', 'knowledge.manage', 'source.manage', 'ingestion.read', 'ingestion.run', 'ingestion.manage', 'access.manage', 'audit.read', 'space.manage'];
 const PLATFORM_PERMS = ['platform.tenant.read', 'platform.user.read', 'platform.audit.read', 'platform.health.read'];
 /** Demo people. `workspaces` = memberships; Finx personas are added by data/finx.js. */
 const PERSONAS = {
@@ -40,18 +40,18 @@ D.workspaces = [
   { id: 'ws-northwind', name: 'Northwind Group', code: 'northwind', color: '#36A92D', members: 214, docs: 2481, status: 'active', created: ago(410 * DAY), owner: 'Linh Tran', questions30: 18420, template: 'enterprise' },
   { id: 'ws-nwfin', name: 'Northwind Finance', code: 'northwind-finance', color: '#147D3F', members: 38, docs: 412, status: 'active', created: ago(180 * DAY), owner: 'Mai Hoang', questions30: 2210, template: 'enterprise' },
 ];
-/* Permissions in product language. Codes stay internal (tooltip only). */
+/* What a custom role can add, in product language: [id, text, codes it grants together]. Every member already asks, browses,
+   contributes and sends requests (MEMBER_PERMS), so those are never listed. Codes stay internal. */
+const MEMBER_PERMS = ['knowledge.read', 'knowledge.contribute'];
 D.permCatalog = [
-  { group: 'Workspace', items: [['tenant.read', 'View the workspace overview'], ['tenant.manage', 'Change workspace and assistant settings']] },
-  { group: 'People', items: [['user.manage', 'Add, suspend and remove members'], ['group.manage', 'Create and manage groups'], ['role.manage', 'Create and edit roles'], ['access.manage', 'Approve or deny access requests']] },
-  { group: 'Knowledge', items: [['knowledge.read', 'Ask questions and browse knowledge'], ['knowledge.contribute', 'Contribute documents for review'], ['knowledge.manage', 'Create collections and review what’s sent to them']] },
-  { group: 'Data sources', items: [['source.manage', 'Connect and manage sources'], ['ingestion.read', 'View sync history'], ['ingestion.run', 'Start syncs and reprocess documents'], ['ingestion.manage', 'Cancel any running sync']] },
-  { group: 'Activity', items: [['audit.read', 'View the activity log and sign-ins']] },
+  { group: 'Knowledge', items: [['knowledge', 'Manage collections and review submitted documents', ['knowledge.manage']], ['sources', 'Manage sources and syncs', ['source.manage', 'ingestion.read', 'ingestion.run', 'ingestion.manage']], ['spaces', 'Manage spaces and their requests', ['space.manage']]] },
+  { group: 'People', items: [['people', 'Manage members and groups', ['user.manage', 'group.manage']], ['roles', 'Manage roles', ['role.manage']], ['access', 'Approve or decline access requests', ['access.manage']]] },
+  { group: 'Workspace', items: [['overview', 'View the workspace overview', ['tenant.read']], ['activity', 'View activity and sign-ins', ['audit.read']], ['settings', 'Change workspace and assistant settings', ['tenant.manage']]] },
 ];
 D.roles = [
   { id: 'r-admin', name: 'Workspace admin', system: true, desc: 'Full control of this workspace.', perms: ALL_TENANT },
-  { id: 'r-member', name: 'Member', system: true, desc: 'Ask questions, browse the knowledge they can access and contribute documents for review.', perms: ['tenant.read', 'knowledge.read', 'knowledge.contribute'] },
-  { id: 'r-km', name: 'Knowledge manager', system: false, desc: 'Owns collections, reviews what is submitted to them and manages the sources that feed them.', perms: ['tenant.read', 'knowledge.read', 'knowledge.contribute', 'knowledge.manage', 'source.manage', 'ingestion.read', 'ingestion.run'] },
+  { id: 'r-member', name: 'Member', system: true, desc: 'Ask questions, browse the knowledge they can access and contribute documents for review.', perms: ['knowledge.read', 'knowledge.contribute'] },
+  { id: 'r-km', name: 'Knowledge manager', system: false, desc: 'Owns collections, reviews what is submitted to them and manages the sources that feed them.', perms: ['tenant.read', 'knowledge.read', 'knowledge.contribute', 'knowledge.manage', 'source.manage', 'ingestion.read', 'ingestion.run', 'ingestion.manage'] },
   { id: 'r-auditor', name: 'Auditor', system: false, desc: 'Reviews activity and sign-ins. Cannot change anything.', perms: ['tenant.read', 'knowledge.read', 'audit.read'] },
 ];
 D.groups = [

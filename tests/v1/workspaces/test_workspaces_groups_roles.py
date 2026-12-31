@@ -241,6 +241,36 @@ async def test_custom_role_escalation_and_permissions(client: ApiClient, world: 
     assert (await reader.post(f"{ws_path(workspace)}/roles", json={"displayName": "X", "includedPermissions": ["roles.get"]})).status_code == 403
 
 
+async def test_a_custom_role_adds_to_what_every_member_can_do(client: ApiClient, world: World) -> None:
+    """Holding only a custom role never locks a member out of the workspace; it adds its own permissions."""
+    owner = await world.make_user()
+    workspace = await world.make_workspace(owner)
+    auditor = await world.add_member(
+        workspace, role=await world.make_role(workspace, "auditor", ["auditEvents.list"])
+    )
+    api = await client.as_(auditor)
+
+    assert (await api.get(ws_path(workspace))).status_code == 200
+    assert (await api.get(f"{ws_path(workspace)}/members")).status_code == 200
+    assert (await api.get(f"{ws_path(workspace)}/auditEvents")).status_code == 200
+    held = await api.post(
+        f"{ws_path(workspace)}:testIamPermissions",
+        json={"permissions": ["conversations.create", "requests.create", "auditEvents.list", "members.create"]},
+    )
+    assert set(held.json()["permissions"]) == {"conversations.create", "requests.create", "auditEvents.list"}
+    # Not a member, or a suspended one: nothing at all.
+    outsider = await client.as_(await world.make_user())
+    assert (await outsider.get(f"{ws_path(workspace)}/members")).status_code in (403, 404)
+
+
+async def test_a_custom_role_needs_a_permission(client: ApiClient, world: World) -> None:
+    owner = await world.make_user()
+    workspace = await world.make_workspace(owner)
+    api = await client.as_(owner)
+    empty = await api.post(f"{ws_path(workspace)}/roles", json={"displayName": "Empty", "includedPermissions": []})
+    assert empty.status_code == 400
+
+
 # -- Predefined roles and permissions --------------------------------------------
 
 
