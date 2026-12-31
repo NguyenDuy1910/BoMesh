@@ -1773,7 +1773,7 @@ paths:
       operationId: GetWorkspaceContext
       summary: Get the workspace as the caller opens it.
       description: The workspace, the caller's membership, the settings, the assistant and the caller's permissions in one read, for a client opening the workspace.
-      x-authorization: Granted to every member; visitors of an ACTIVE PUBLIC workspace, without a token too, get the reduced parts (auth_contract.md "Visitor preview").
+      x-authorization: Granted to every member; visitors of an ACTIVE PUBLIC workspace, without a token too, get the reduced parts (auth_contract.md "Visitor preview"). A platform role without a membership is refused like anyone else.
       security:
         - {}
         - bearerAuth: []
