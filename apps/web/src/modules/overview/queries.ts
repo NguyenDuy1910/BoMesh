@@ -2,9 +2,10 @@
 
 import { useQuery } from "@tanstack/react-query";
 
+import { countResources } from "@/lib/api/counts";
 import { useWorkspace } from "@/lib/workspace";
 
-import { countItems, getOverview, listConnections, listRequestPage, listSources, listTopOpenGaps, type OverviewWindow } from "./api";
+import { getOverview, listConnections, listRequestPage, listSources, listTopOpenGaps, type OverviewWindow } from "./api";
 
 export const overviewKeys = {
   overview: (ws: string, window: OverviewWindow) => [ws, "overview", window] as const,
@@ -87,7 +88,7 @@ export function useSearchable() {
   return useQuery({
     queryKey: overviewKeys.searchable(id),
     queryFn: async () => {
-      const [published, ready] = await Promise.all([countItems(id, PUBLISHED), countItems(id, `${PUBLISHED} AND document.indexingState = SUCCEEDED`)]);
+      const [published, ready] = await Promise.all([countResources(id, "ITEMS", PUBLISHED), countResources(id, "ITEMS", `${PUBLISHED} AND document.indexingState = SUCCEEDED`)]);
       return { published, ready };
     },
     staleTime: 60_000,

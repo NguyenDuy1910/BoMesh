@@ -6,6 +6,7 @@ import { useCallback, useMemo, useRef } from "react";
 import { BuildingIcon, type IconComponent, LockIcon } from "@/components/ui/icons";
 import { curationCoreText } from "@/i18n/messages/curation-core";
 import { api, call, resourceId } from "@/lib/api/client";
+import { countResources } from "@/lib/api/counts";
 import { useMessages } from "@/lib/i18n";
 import { useTokenPages } from "@/lib/paging";
 import { useWorkspace } from "@/lib/workspace";
@@ -15,8 +16,6 @@ import { classSchemes, schemeOfConcept } from "@/modules/knowledge/taxonomy";
 
 import {
   batchGetItemTasks,
-  countContributions,
-  countItems,
   getRunTask,
   listActiveIngestionRuns,
   listRunTasksPage,
@@ -223,8 +222,8 @@ export const heldContributions = (held: ReadonlySet<string>) => [...held].filter
 
 /**
  * Items per Documents view for the collections the caller reviews (preview `X.reviewQueues`): the view tabs, the
- * Studio landing and Overview → Knowledge health. Each count is the view's server filter with `pageSize=1`
- * (`totalSize`), in parallel and under its own key, so a decision refreshes only counts. Review leaves out the
+ * Studio landing and Overview → Knowledge health. Each count is the view's server filter under its own key, so a
+ * decision refreshes only counts; they are read in one request (`useCounts`). Review leaves out the
  * decisions still in their Undo window; document counts need the caller's shared collections (none: 0, no request);
  * Possible duplicates aren't computed by the server (0). `data` stays undefined for callers who don't review.
  */
@@ -296,8 +295,10 @@ export const countKey = (ws: string, read: NonNullable<CountRead>) => [ws, read.
 
 const countData = (results: readonly { data?: number; isPending: boolean }[]) => ({ data: results.map((r) => r.data), pending: results.map((r) => r.isPending) });
 
+const COUNTED = { items: "ITEMS", contributions: "CONTRIBUTIONS" } as const;
+
 /**
- * Server counts (`pageSize=1` → `totalSize`), each under its own key, in parallel. Reads asking for the same count
+ * Server counts, each under its own key and all read in one request (`countResources`). Reads asking for the same count
  * (a page with no filter counts what the "all" total counts) share one query. A changed filter keeps the count last
  * shown at that position until the new one arrives (so a search never blanks the view), and `isPending` is true only
  * while some count has never been known. A null read counts 0, an undefined one stays pending.
@@ -314,7 +315,7 @@ export function useCounts(reads: readonly (CountRead | undefined)[], { enabled =
     return at;
   });
   const result = useQueries({
-    queries: distinct.map((r) => ({ queryKey: countKey(id, r), queryFn: () => (r.of === "items" ? countItems(id, r.filter) : countContributions(id, r.filter)), enabled })),
+    queries: distinct.map((r) => ({ queryKey: countKey(id, r), queryFn: () => countResources(id, COUNTED[r.of], r.filter), enabled })),
     combine: countData,
   });
   const shown = useRef<readonly (number | undefined)[]>([]);

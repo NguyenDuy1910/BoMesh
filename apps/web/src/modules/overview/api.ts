@@ -37,12 +37,6 @@ export function reopenGap(workspace: string, gap: string): Promise<KnowledgeGap>
   return call(api.POST("/api/v1/workspaces/{workspace}/knowledgeGaps/{knowledgeGap}:reopen", { params: { path: gapPath(workspace, gap) }, body: {} }));
 }
 
-/** Number of items matching a ListItems filter (`totalSize`). */
-export async function countItems(workspace: string, filter: string): Promise<number> {
-  const page = await call(api.GET("/api/v1/workspaces/{workspace}/items", { params: { path: { workspace }, query: { filter, pageSize: 1 } } }));
-  return page.totalSize ?? page.items?.length ?? 0;
-}
-
 export function listSources(workspace: string): Promise<Source[]> {
   return listAll((pageToken) => call(api.GET("/api/v1/workspaces/{workspace}/sources", { params: { path: { workspace }, query: { pageSize: 200, pageToken } } })), (p) => p.sources);
 }
@@ -51,7 +45,7 @@ export function listConnections(workspace: string): Promise<Connection[]> {
   return listAll((pageToken) => call(api.GET("/api/v1/workspaces/{workspace}/connections", { params: { path: { workspace }, query: { pageSize: 200, pageToken } } })), (p) => p.connections);
 }
 
-/** One page of requests matching `filter` (any kind); `pageSize: 1` reads a count from `totalSize`. */
+/** One page of requests matching `filter` (any kind). */
 export function listRequestPage(workspace: string, filter: string, pageSize: number, orderBy?: string) {
   return call(api.GET("/api/v1/workspaces/{workspace}/requests", { params: { path: { workspace }, query: { pageSize, filter, orderBy } } }));
 }

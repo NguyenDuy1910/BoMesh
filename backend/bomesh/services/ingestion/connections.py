@@ -25,7 +25,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import and_, exists, false, or_, select, true
+from sqlalchemy import ColumnElement, Select, and_, exists, false, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bomesh import etag as etags
@@ -69,7 +69,7 @@ from bomesh.services.ingestion.oauth_flow import IntegrationAuthorizationService
 from bomesh.services.kernel.audit import Audit
 from bomesh.services.kernel.context import RequestContext
 from bomesh.services.kernel.idempotency import Idempotency
-from bomesh.services.kernel.listing import ListQuery
+from bomesh.services.kernel.listing import ListQuery, count_each
 from bomesh.services.kernel.workspaces import (
     WorkspaceResolver,
     require_usable,
@@ -272,9 +272,27 @@ class ConnectionService:
         self, ctx: RequestContext, workspace_id: UUID, query: ListQuery
     ) -> tuple[list[ConnectionView], int]:
         """Workspace-owned connections (with ``connections.get``) and the caller's own."""
+        statement = await self._readable(ctx, workspace_id)
+        async with transaction_scope(self._sessions) as session:
+            total = int(await session.scalar(query.count(statement)) or 0)
+            rows = list(await session.scalars(query.apply(statement)))
+            return await self._views(session, ctx, rows), total
+
+    async def count(
+        self, ctx: RequestContext, workspace_id: UUID, filters: Sequence[ColumnElement[bool]]
+    ) -> list[int]:
+        """ListConnections' ``totalSize`` for each of ``filters``, without reading a page."""
+        statement = await self._readable(ctx, workspace_id)
+        async with transaction_scope(self._sessions) as session:
+            return await count_each(session, statement, filters)
+
+    async def _readable(
+        self, ctx: RequestContext, workspace_id: UUID
+    ) -> Select[tuple[IntegrationConnection]]:
+        """The live connections the caller may read: the workspace's and their own."""
         await self._open(ctx, workspace_id, "connections.list", write=False)
         readable = await self._held(ctx, workspace_id, "connections.get")
-        statement = select(IntegrationConnection).where(
+        return select(IntegrationConnection).where(
             IntegrationConnection.tenant_id == workspace_id,
             IntegrationConnection.deleted_at.is_(None),
             or_(
@@ -285,10 +303,6 @@ class ConnectionService:
                 ),
             ),
         )
-        async with transaction_scope(self._sessions) as session:
-            total = int(await session.scalar(query.count(statement)) or 0)
-            rows = list(await session.scalars(query.apply(statement)))
-            return await self._views(session, ctx, rows), total
 
     async def get(self, ctx: RequestContext, workspace_id: UUID, code: str) -> ConnectionView:
         held = await self._open(ctx, workspace_id, "connections.get", write=False)

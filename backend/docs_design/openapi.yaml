@@ -1766,6 +1766,33 @@ paths:
           $ref: '#/components/responses/PermissionDenied'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/v1/workspaces/{workspace}/context:
+    get:
+      tags:
+        - Workspaces
+      operationId: GetWorkspaceContext
+      summary: Get the workspace as the caller opens it.
+      description: The workspace, the caller's membership, the settings, the assistant and the caller's permissions in one read, for a client opening the workspace.
+      x-authorization: Granted to every member; visitors of an ACTIVE PUBLIC workspace, without a token too, get the reduced parts (auth_contract.md "Visitor preview").
+      security:
+        - {}
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceContext'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+      x-permission: workspaces.get
   /api/v1/workspaces/{workspace}/overview:
     get:
       tags:
@@ -2449,6 +2476,36 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
       x-permission: workspaces.testIamPermissions
+  /api/v1/workspaces/{workspace}:countResources:
+    post:
+      tags:
+        - Workspaces
+      operationId: CountWorkspaceResources
+      summary: Count the resources matching several filters.
+      description: Read-only. Each query answers the `totalSize` its List method would, without reading a page. A query that method would refuse (permission, module off, invalid filter) carries that `error`; the others still answer.
+      x-authorization: Each query needs its collection's List permission and counts only what the caller can list (`items.list`, `contributions.list`, `requests.list`, `sources.list`, `connections.list`, `notifications.list`).
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CountWorkspaceResourcesRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CountWorkspaceResourcesResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+      x-permission: workspaces.get
   /api/v1/workspaces:exportUsage:
     post:
       tags:
@@ -12961,6 +13018,95 @@ components:
           format: binary
           description: PNG, JPEG or WebP, at most 1 MB (square recommended); its file name becomes `fileName`.
       additionalProperties: false
+    WorkspaceContext:
+      type: object
+      description: A workspace as its caller opens it (output-only singleton), each part exactly as its own Get returns it. For a visitor the parts are their reduced forms and `member` is absent.
+      required:
+        - name
+        - workspace
+        - settings
+        - assistant
+        - permissions
+        - hasSpaces
+        - hasRequests
+      properties:
+        name:
+          type: string
+          description: '`workspaces/{workspace}/context`.'
+          readOnly: true
+        workspace:
+          $ref: '#/components/schemas/Workspace'
+        member:
+          $ref: '#/components/schemas/Member'
+        settings:
+          $ref: '#/components/schemas/WorkspaceSettings'
+        assistant:
+          $ref: '#/components/schemas/WorkspaceAssistant'
+        permissions:
+          type: array
+          description: Every permission the caller holds on the workspace, sorted (a visitor's are those of `roles/workspaceMember`).
+          readOnly: true
+          items:
+            type: string
+            example: items.publish
+        hasSpaces:
+          type: boolean
+          description: The `spaces` module is on and the caller can see a space.
+          readOnly: true
+        hasRequests:
+          type: boolean
+          description: The `requests` module is on, and a space the caller can see has a request type or the caller has sent a request.
+          readOnly: true
+    CountWorkspaceResourcesRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - queries
+      properties:
+        queries:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/ResourceCountQuery'
+    ResourceCountQuery:
+      type: object
+      additionalProperties: false
+      required:
+        - collection
+      properties:
+        collection:
+          type: string
+          description: The list counted; `NOTIFICATIONS` are the caller's own.
+          enum:
+            - ITEMS
+            - CONTRIBUTIONS
+            - REQUESTS
+            - SOURCES
+            - CONNECTIONS
+            - NOTIFICATIONS
+        filter:
+          type: string
+          description: The `filter` of that collection's List method; omitted counts everything the caller can list.
+    CountWorkspaceResourcesResponse:
+      type: object
+      required:
+        - counts
+      properties:
+        counts:
+          type: array
+          description: One per query, in the order of `queries`.
+          items:
+            $ref: '#/components/schemas/ResourceCount'
+    ResourceCount:
+      type: object
+      description: Exactly one of `totalSize` and `error`.
+      properties:
+        totalSize:
+          type: integer
+          format: int32
+        error:
+          $ref: '#/components/schemas/Status'
     WorkspaceAssistant:
       type: object
       description: Workspace assistant configuration (singleton).

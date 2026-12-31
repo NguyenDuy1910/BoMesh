@@ -4,10 +4,10 @@ import { keepPreviousData, useQueries, useQuery, useQueryClient } from "@tanstac
 import { useMemo } from "react";
 
 import { resourceId } from "@/lib/api/client";
+import { countResources } from "@/lib/api/counts";
 import { useWorkspace } from "@/lib/workspace";
-import { countContributions } from "@/modules/curation/api";
 
-import { listAllItems, listItems, quote } from "../api";
+import { listAllItems, quote } from "../api";
 import { knowledgeKeys, useKnowledgeBases } from "../queries";
 import { getItemIamPolicy, listAccessRequests, listGroups, searchActiveMembers } from "./api";
 import {
@@ -49,12 +49,12 @@ export function useCollectionReviewCounts(collection: Item | null | undefined, e
   const failed = `itemKind = DOCUMENT AND ancestors:${quote(name)} AND document.indexingState = FAILED`;
   const submissions = useQuery({
     queryKey: knowledgeKeys.contributionList(id, `collectionReview|${inReview}`),
-    queryFn: () => countContributions(id, inReview),
+    queryFn: () => countResources(id, "CONTRIBUTIONS", inReview),
     enabled: enabled && !!name,
   });
   const problems = useQuery({
     queryKey: [...knowledgeKeys.items(id), "count", failed],
-    queryFn: async () => (await listItems(id, { filter: failed, pageSize: 1, view: "BASIC" })).totalSize ?? 0,
+    queryFn: () => countResources(id, "ITEMS", failed),
     enabled: enabled && !!name,
   });
   return { submissions: submissions.data ?? 0, problems: problems.data ?? 0 };
@@ -129,14 +129,14 @@ export function usePendingRequestsFor(base: Item | null | undefined) {
   return { ...query, data, total: query.data?.totalSize ?? data.length };
 }
 
-/** How many pending requests others sent for each collection the caller owns (one `pageSize=1` count each), keyed by name. */
+/** How many pending requests others sent for each collection the caller owns, keyed by name. */
 export function usePendingRequestCounts(collections: readonly Item[]): ReadonlyMap<string, number> {
   const { id, member, hasModule } = useWorkspace();
   const owned = hasModule("requests") ? collections.filter((c) => isOwner(c) && c.name) : [];
   return useQueries({
     queries: owned.map((c) => {
-      const filter = pendingFor(c.name ?? "", { not: member?.name ?? "" });
-      return { queryKey: [...basesKeys.requests(id), "count", filter], queryFn: async () => (await listAccessRequests(id, filter, 1)).totalSize ?? 0, staleTime: 30_000 };
+      const filter = `kind = COLLECTION_ACCESS AND ${pendingFor(c.name ?? "", { not: member?.name ?? "" })}`;
+      return { queryKey: [...basesKeys.requests(id), "count", filter], queryFn: () => countResources(id, "REQUESTS", filter), staleTime: 30_000 };
     }),
     combine: (results) => new Map(results.flatMap((r, i) => (r.data === undefined ? [] : [[owned[i]?.name ?? "", r.data] as const]))),
   });
@@ -205,12 +205,12 @@ export function useFolderIndexes(roots: readonly string[]): ReadonlyMap<string, 
   });
 }
 
-/** How many folders a collection holds (Collections cards); one page of one item, counted by the server. */
+/** How many folders a collection holds (Collections cards), counted by the server. */
 export function useFolderCount(root: string | null | undefined): number {
   const { id } = useWorkspace();
   const query = useQuery({
     queryKey: basesKeys.folderCount(id, root ?? ""),
-    queryFn: async () => (await listItems(id, { filter: foldersFilter(root ?? ""), pageSize: 1, view: "BASIC" })).totalSize ?? 0,
+    queryFn: () => countResources(id, "ITEMS", foldersFilter(root ?? "")),
     enabled: !!root,
     staleTime: 60_000,
   });
