@@ -21,6 +21,7 @@ from bomesh.agent.tools import ToolRegistry
 from bomesh.agent.tools.create_quiz import CreateQuiz
 from bomesh.agent.tools.create_report import CreateReport
 from bomesh.agent.tools.export_sandbox_file import ExportSandboxFile
+from bomesh.agent.tools.find_resources import FindResources
 from bomesh.agent.tools.inspect_resource import InspectResource
 from bomesh.agent.tools.knowledge_search import KnowledgeSearch
 from bomesh.agent.tools.materialize_sandbox_resource import MaterializeSandboxResource
@@ -580,6 +581,7 @@ class AppRuntime:
                     tracer=tracer,
                 )
             )
+            registry.register(FindResources(max_characters=agent.max_resource_read_characters))
             registry.register(InspectResource())
             registry.register(
                 ReadResource(max_characters=agent.max_resource_read_characters)

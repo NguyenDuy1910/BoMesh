@@ -119,7 +119,7 @@ async def test_a_practice_turn_has_its_mode_tools_and_instructions_and_sees_its_
     await _settled(chat, reported["operation"])
     request = transport.requests[0]
     assert [tool["name"] for tool in request["tools"]] == [
-        "knowledge_search", "inspect_resource", "read_resource", "create_quiz", "revise_artifact",
+        "knowledge_search", "find_resources", "inspect_resource", "read_resource", "create_quiz", "revise_artifact",
     ]
     assert "<mode>This conversation is practice" in request["instructions"]
     assert '<skill name="quiz-writing">' in request["instructions"]

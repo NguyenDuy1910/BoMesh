@@ -65,8 +65,8 @@ conversation's Work artifacts, stores the user message
   them. What a member uploads is not indexed until someone processes it
   (`document_contract.md` "Adding is not processing"), so search alone never
   finds it: when the user means files by where they are or who added them
-  ("the files I uploaded", "what is in this folder"), the agent lists the
-  collection and picks by name, then reads the files or uses them as sources.
+  ("the files I uploaded", "what is in this folder"), the agent finds them with
+  `find_resources`, then reads the files or uses them as sources.
   A scope is still a limit: My files is not named in a conversation limited to
   something else.
 
@@ -235,7 +235,7 @@ authorized in one batched visibility check, not one per item.
   quotes or cites an unpublished document; a document the member attaches to
   the turn is read through its Structured Document, as an explicit choice, and
   so is a file listed in their own My files. An empty search tells the model
-  that files not indexed yet are found by listing their collection.
+  that files not indexed yet are found by `find_resources`.
 - **Query interpretation (taxonomy).** The input schema does not change: the
   tool reads every query itself (`bomesh.services.taxonomy.query`), the way
   SearchItems does. Published labels of every classification scheme, the
@@ -330,6 +330,48 @@ authorized in one batched visibility check, not one per item.
 - `SearchItems` uses the same interpretation and ranking with a single query
   (`api_design.md` §Items, `interpretation`).
 
+## Finding, inspecting and reading resources
+
+The agent's own tools are few verbs over one resource model; none knows a
+feature. A new kind of resource (or of Work) is a new value of
+`RESOURCE_TYPES`, never a new tool.
+
+| Tool | Question it answers |
+| --- | --- |
+| `knowledge_search` | What do documents say about this? (indexed passages, citable) |
+| `find_resources` | Which things are there? (by facts, indexed or not) |
+| `inspect_resource` | What is this one? (facts, never content) |
+| `read_resource` | What does this one contain? |
+
+`find_resources(name, types, origin, within, added_from, added_to, order,
+offset, limit)` finds collections, documents and the caller's Work in one
+query. The filtering and ordering are the tool's work, not the model's: "the
+last quiz I made" is `types [quiz]`, `origin made`, `order newest`, `limit 1`.
+
+- **Name.** Every word must be in the name, in any order and case; a word typed
+  without accents matches either way. When no name holds them all, those
+  holding most come first and the result says so.
+- **Types.** `collection`, a kind of Work (`quiz`, `report`, `study_guide`,
+  `evidence_review`) or a file class (`Item.item_type`).
+- **Origin.** `uploaded` by the caller, `made` for them by the assistant,
+  `mine` for both.
+- **Where.** `within` is a collection by id or name, at any depth (every one of
+  that name); without it, everything the conversation covers: its scope, or for
+  a conversation without one everything the caller can read.
+- **What is found.** Each entry passes the catalog visibility rule
+  (`item_model.md` §6). Unpublished documents are found only in the caller's
+  own My files. There the same file uploaded again (name, type and size) is one
+  entry with its count, and the copy of a quiz or report they still have
+  (`item_model.md` 4.5) is that work: its type and its page. Every entry becomes
+  a resource of the turn, to read, copy, use as a source or link.
+- **Dates.** The turn's resource message says today's date (UTC), so "this
+  week" can be counted.
+
+All of these only read. A tool that changes something exists only where its
+result is a draft the user then sees (`create_quiz`, `create_report`,
+`revise_artifact`, `export_sandbox_file`); sharing, moving, renaming and
+deleting stay with the user.
+
 ## Sandbox file work (`run_shell`, `read_resource`, `inspect_resource`, `materialize_sandbox_resource`, `export_sandbox_file`)
 
 Exact work over a file (finding a code in a spreadsheet, filtering rows,
@@ -350,16 +392,8 @@ are generic and the same for every format.
   characters is several) from `offset`, at most
   `BOMESH_MAX_RESOURCE_READ_CHARACTERS` (default 20 000) a call, with the
   lines shown, the total and the offset to continue from; a file that cannot
-  be read says why. For a collection it returns its sub-collections and then
-  its documents by name, indexed or not, that are published and pass the
-  catalog visibility rule (`item_model.md` §6),
-  a page of `offset`/`limit` entries with ids, file class, date and the total,
-  every listed entry
-  becoming a resource of the turn (search returns only the closest passages;
-  listing is how "every document of a folder" is covered). The caller's own My
-  files lists every file they keep there; the same file uploaded again (name,
-  type and size) is one entry with its count, and the copies of the
-  assistant's work (`item_model.md` 4.5) come last, marked. A resource can be
+  be read says why. A collection has no
+  text: `find_resources` finds what it holds. A resource can be
   named by its id, by its name, or by an id with a wrong character after the
   first block, when only one resource of the turn can be meant (models miscopy
   long ids); nothing outside the turn is reached. A sandbox text
@@ -368,7 +402,8 @@ are generic and the same for every format.
   document too) as image content (downscaled to a 1,568 px long edge), and PDF
   pages rendered in the sandbox with `pdftoppm` (≤ 4 per call) as image
   content; other binary files are refused with a hint to inspect them with
-  code. `inspect_resource` returns metadata only (a sandbox file's kind, size,
+  code. `inspect_resource` returns metadata only (an Item's name, type, whose,
+  dates, size and format; a Work artifact's state; a sandbox file's kind, size,
   type, lines or pages). Image content travels as one user message after the
   tool outputs, so every transport carries it. Files are created and changed
   only by code (`run_shell`); there are no write or edit tools.
@@ -788,11 +823,11 @@ instructions and preloads its skills.
   names `practice` or `report`, and the web renders what
   `WorkspaceAssistant.modes` lists.
 - **Built-ins.** `ask` (no body, no preloaded skill; its tools are
-  `knowledge_search`, `inspect_resource`, `read_resource`,
+  `knowledge_search`, `find_resources`, `inspect_resource`, `read_resource`,
   `create_quiz`, `create_report`, `revise_artifact` and the sandbox tools, so
   what was made in Ask is changed there too: "ten more", "make question 3
   harder"); `practice` (`requires: [work]`, templates `QUIZ`, tools
-  `knowledge_search`, `inspect_resource`, `read_resource`, `create_quiz`,
+  `knowledge_search`, `find_resources`, `inspect_resource`, `read_resource`, `create_quiz`,
   `revise_artifact`, preloads `quiz-writing`): a study partner that makes a
   quiz, explains answers from their sources, changes questions with
   `revise_artifact` and makes the next round on what was missed; `report`
@@ -980,6 +1015,28 @@ Implementation status: the Message resource has no `workLog`, follow-up
 suggestions or question attachments yet, so the web client shows the work
 line and attachment chips only for turns streamed in the current page
 session, and no follow-up chips.
+
+## Links in an answer
+
+An answer that is a file (find it, open it, send its link again) links its
+title: `[title](/doc/{item})`, `/work/{artifact}` for a quiz or a report,
+`/knowledge?kb={item}` for a collection.
+The model writes one form, `/doc/<id>`; `answer_links.py` reads each link's
+target while the text streams, before it is shown or stored:
+
+- a target naming a file of the turn (its resources and the conversation's
+  Work) by id, or by the first block of a miscopied id, becomes that file's
+  address; the copy of a quiz or report opens the work itself while that work
+  exists;
+- an address that opens nothing (`sandbox:`, `file:`, a path in the sandbox)
+  is resolved the same way, then by the link's title; one that names nothing
+  keeps only its text in the client;
+- every other target (the web, a passage's deep link, a file an earlier answer
+  linked) stays as written. A link grants nothing: the page checks access.
+
+Only the target is held back, until its `)`. A shared conversation shows the
+titles without links, and copying or downloading an answer writes full
+addresses.
 
 ## Citations in an answer
 

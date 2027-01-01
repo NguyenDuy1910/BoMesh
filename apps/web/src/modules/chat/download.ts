@@ -42,6 +42,8 @@ export function downloadWord(title: string, answerElement: HTMLElement | null, t
     const copy = answerElement.cloneNode(true) as HTMLElement;
     copy.querySelectorAll("button.cite").forEach((b) => b.replaceWith(Object.assign(document.createElement("sup"), { textContent: `[${b.textContent}]` })));
     copy.querySelectorAll(".chat-caret").forEach((c) => c.remove());
+    // An address of the app opens from the file too.
+    copy.querySelectorAll<HTMLAnchorElement>("a[href]").forEach((a) => a.setAttribute("href", a.href));
     body = copy.innerHTML;
   } else {
     body = text.split(/\n{2,}/).map((p) => `<p>${escapeHtml(p)}</p>`).join("");
@@ -97,6 +99,9 @@ export function downloadPdf(title: string, text: string, sources: readonly Answe
   save(`${fileBase(title)}.pdf`, pdf, "application/pdf");
 }
 
+/** An answer's links to pages of the app with the app's address, so they open from wherever the text is pasted. */
+export const withFullLinks = (markdown: string, origin = window.location.origin) => markdown.replace(/\]\(\/(?!\/)/g, `](${origin}/`);
+
 /** Clipboard with a toast either way (preview `copyText`); the success toast defaults to "Copied". */
 export async function copyText(value: string, success?: string): Promise<boolean> {
   const t = textOf(chatText);
@@ -114,7 +119,9 @@ export async function copyText(value: string, success?: string): Promise<boolean
  * One Copy for an answer (preview `chat-copy`): the answer as formatted text, with Markdown as the plain-text flavour,
  * so it pastes well in documents and in chat tools. Falls back to Markdown only.
  */
-export async function copyRich(markdown: string, html: string | null): Promise<boolean> {
+export async function copyRich(answer: string, answerHtml: string | null): Promise<boolean> {
+  const markdown = withFullLinks(answer);
+  const html = answerHtml?.replace(/ href="\/(?!\/)/g, ` href="${window.location.origin}/`) ?? null;
   if (!html || typeof ClipboardItem === "undefined") return copyText(markdown);
   try {
     await navigator.clipboard.write([

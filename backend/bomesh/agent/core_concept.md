@@ -107,12 +107,15 @@ decides how to inspect, plan, build and verify (taught by the base prompt's
 - **Discovered resources.** What the conversation covers (`AgentContext.scope`:
   its collections and documents, or the caller's My files) is there from the
   first step. Documents a search found and the collections they
-  live in join `TurnContext.resources` (`add_found_resources`); reading a
-  collection (`ResourceResolver.list`, catalog visibility, indexed or not)
-  lists what it holds and adds every entry (`add_resources`). Search returns
-  the closest indexed passages; listing is how a task finds the user's own
-  files and covers every document of a folder, then reads each to its end or
-  copies it into the sandbox like an attachment.
+  live in join `TurnContext.resources` (`add_found_resources`); so does
+  everything `find_resources` finds (`ResourceResolver.find`, catalog
+  visibility, indexed or not; `add_resources`). Search returns the closest
+  indexed passages; finding is how a task gets the user's own files, the latest
+  of a kind or every document of a folder, then reads each to its end or copies
+  it into the sandbox like an attachment.
+- **Few verbs, no features.** Resource tools are `find_resources` (by facts),
+  `inspect_resource`, `read_resource`. They take filters, never special cases:
+  a new kind of resource is a new `RESOURCE_TYPES` value.
 - **Hooks** (`hooks.py`) are format-agnostic and pluggable: `PresentCheck`s
   run inside the present action (opens via a skill's `verify` script, no
   internal IDs, verified after the last write); `TurnHook`s run when the model

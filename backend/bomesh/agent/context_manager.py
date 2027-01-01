@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from datetime import UTC, datetime
 from collections.abc import Sequence
 from xml.sax.saxutils import escape
 
@@ -391,15 +392,17 @@ def _resource_context(
         "read_resource when its contents are needed. Semantic knowledge search "
         "returns only indexed evidence. Images supplied in the current turn may "
         "be native model input.</policy>",
+        # What "today", "this week" or "the newest" are counted from.
+        f"<today>{datetime.now(UTC).date().isoformat()}</today>",
     ]
     if scope:
         lines.extend((
             "<scope>",
-            "<policy>What this conversation covers. read_resource with a collection's id "
-            "lists the files in it, searchable or not; each listed file can then be read in "
-            "full or used as a source. When the user means files by where they are or who "
-            "added them (their files, what they uploaded, what a folder holds), list the "
-            "collection and choose by name instead of searching.</policy>",
+            "<policy>What this conversation covers. find_resources finds what is in it, "
+            "searchable or not; each thing found can then be read in full, used as a source "
+            "or linked. When the user means files by where they are, who added them or when "
+            "(their files, the latest, what a folder holds), find them instead of "
+            "searching.</policy>",
         ))
         for resource in scope[:_MAX_SCOPE_ENTRIES]:
             lines.extend(_resource_lines(resource))
@@ -446,7 +449,7 @@ def _resource_lines(resource: ResourceRef) -> list[str]:
         lines.append(
             "<about>The user's own files (\"My files\", \"Tệp của tôi\"): everything they "
             "uploaded, chat attachments included, and copies of what was made for them. "
-            "Usually not indexed, so knowledge_search does not find them.</about>"
+            "Usually not indexed: find_resources finds them, knowledge_search does not.</about>"
         )
     if resource.size_bytes is not None:
         lines.append(f"<size_bytes>{resource.size_bytes}</size_bytes>")

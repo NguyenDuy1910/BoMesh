@@ -21,9 +21,11 @@ sys.path.insert(0, str(_TESTS_ROOT.parent / "backend"))
 from PIL import Image
 
 from bomesh.agent import (
+    COLLECTION_MIME_TYPE,
     ListedResource,
     ResolvedStepSettings,
     ResourceListing,
+    ResourceQuery,
     ResourceRef,
     ResourceText,
     TextInput,
@@ -35,6 +37,7 @@ from bomesh.agent.execution import ShellCommandResult, ShellRun
 from bomesh.agent.models import AgentContext, ToolResult
 from bomesh.agent.protocol import InputImage, InputText
 from bomesh.agent.tools import ToolCallSource, ToolInvocation, ToolPayload, ToolProgress
+from bomesh.agent.tools.find_resources import FindResources
 from bomesh.agent.tools.inspect_resource import InspectResource
 from bomesh.agent.tools.read_resource import ReadResource
 from bomesh.agent.tools.sandbox_files import MAX_IMAGE_EDGE, normalize_sandbox_path
@@ -122,9 +125,10 @@ class FakeResolver:
         self.materialized.append(resource)
         return (InputImage(image_url="data:image/png;base64,AAAA"),)
 
-    async def list(self, resource: ResourceRef, *, offset: int, limit: int) -> ResourceListing:
-        page = self.entries[offset - 1 : offset - 1 + limit]
-        return ResourceListing(entries=page, total=len(self.entries), offset=offset)
+    async def find(self, query: ResourceQuery, *, within: tuple[ResourceRef, ...] = ()) -> ResourceListing:
+        self.asked = (query, within)
+        page = self.entries[query.offset - 1 : query.offset - 1 + query.limit]
+        return ResourceListing(entries=page, total=len(self.entries), offset=query.offset)
 
 
 def _turn() -> TurnContext:
@@ -153,6 +157,11 @@ class Harness:
         self.turn = _turn()
         self.resources = resources
         self.progress: list[ToolProgress] = []
+
+    def cover(self, *scope: ResourceRef) -> None:
+        self.turn.environment = TurnEnvironmentSnapshot(
+            agent_context=AgentContext(user_id="u", tenant_id="t", scope=scope)
+        )
 
     async def _report(self, progress: ToolProgress) -> None:
         self.progress.append(progress)
@@ -438,27 +447,64 @@ async def test_a_found_documents_collection_lists_every_document_as_a_resource(s
     harness.resources = harness.turn.resources
     harness.resolver.entries = (
         *(
-            ListedResource(ResourceRef(id=f"plan-{letter}", name=f"Plan {letter}", mime_type="application/pdf"), "pdf")
+            ListedResource(ResourceRef(id=f"plan-{letter}", name=f"Plan {letter}", mime_type="application/pdf"), "pdf", "Course plans")
             for letter in "AB"
         ),
         ListedResource(
-            ResourceRef(id="plan-C", name="Plan C", mime_type="application/pdf"), "pdf", copies=2, made_by_assistant=True
+            ResourceRef(id="plan-C", name="Plan C", mime_type="application/pdf"), "quiz", copies=2, made_by_assistant=True
         ),
     )
 
     assert [(r.id, r.is_collection) for r in harness.turn.resources] == [
         ("8c1f2d3e-0000-4000-8000-00000000000a", False), ("col-1", True),
     ]
-    first = await harness.call(ReadResource(), resource_id="col-1", limit=2)
-    rest = await harness.call(ReadResource(), resource_id="col-1", offset=3)
+    refused = await harness.call(ReadResource(), resource_id="col-1")
+    first = await harness.call(FindResources(), within="col-1", order="name", limit=2)
+    rest = await harness.call(FindResources(), within="col-1", order="name", offset=3)
 
-    assert first.content.splitlines()[1:3] == ["- Plan A (id plan-A) | pdf", "- Plan B (id plan-B) | pdf"]
-    assert first.content.endswith("More entries: read it again with offset 3.")
+    assert refused.error is not None and "find_resources" in refused.error
+    assert [place.id for place in harness.resolver.asked[1]] == ["col-1"]
+
+    assert first.content.splitlines()[1:3] == [
+        "- Plan A (id plan-A) | pdf | in Course plans", "- Plan B (id plan-B) | pdf | in Course plans",
+    ]
+    assert first.content.endswith("More: ask again with offset 3.")
     assert rest.content.splitlines()[1:] == [
-        "- Plan C (id plan-C) | pdf | uploaded 2 times | made by the assistant, not uploaded",
+        "- Plan C (id plan-C) | quiz | uploaded 2 times | made by the assistant",
     ]
     assert {"plan-A", "plan-B", "plan-C"} <= {r.id for r in harness.turn.resources}
     assert {"plan-A", "plan-B", "plan-C"} <= harness.turn.found_resource_ids
+
+@pytest.mark.asyncio
+async def test_finding_stays_in_what_the_conversation_covers(sandbox: FakeSandbox) -> None:
+    own = ResourceRef(id="mine", name="My files", mime_type=COLLECTION_MIME_TYPE, personal=True)
+    course = ResourceRef(id="course", name="Course", mime_type=COLLECTION_MIME_TYPE)
+    harness = Harness(sandbox)
+
+    # Without a scope only My files is named, and everything the user can read is covered.
+    harness.cover(own)
+    await harness.call(FindResources(), name="routing", types=["quiz"], origin="made", order="newest", limit=1)
+    query, within = harness.resolver.asked
+    assert within == () and (query.name, query.types, query.origin, query.limit) == ("routing", ("quiz",), "made", 1)
+    # A scoped conversation looks only there.
+    harness.cover(course)
+    await harness.call(FindResources(), order="newest")
+    assert harness.resolver.asked[1] == (course,)
+    # A collection can be named: every one of that name, else those near it are offered.
+    folders = tuple(
+        ListedResource(ResourceRef(id=f"f{n}", name=name, mime_type=COLLECTION_MIME_TYPE), "collection")
+        for n, name in enumerate(("Plans", "Plans 2026"))
+    )
+    harness.resolver.entries = folders
+    await harness.call(FindResources(), within="plans", order="name")
+    assert harness.resolver.asked[1] == (folders[0].resource,)
+    offered = await harness.call(FindResources(), within="pla", order="name")
+    assert "f0" in str(offered.error) and "f0" in {r.id for r in harness.turn.resources}
+    harness.resolver.entries = ()
+    assert "No collection" in str((await harness.call(FindResources(), within="elsewhere", order="name")).error)
+    # A day that is none is said.
+    assert "added_from" in str((await harness.call(FindResources(), added_from="last week", order="name")).error)
+
 
 @pytest.mark.asyncio
 async def test_inspect_sandbox_paths_returns_metadata_only(sandbox: FakeSandbox) -> None:

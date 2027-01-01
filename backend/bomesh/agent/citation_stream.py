@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from bomesh.agent.answer_links import AnswerLinks
 from bomesh.agent.models import CitationReferences, Evidence
 from bomesh.agent.protocol import (
     DOCUMENT_CITATION_TYPE,
@@ -44,6 +45,9 @@ class CitationProjection:
     decides what the citation shows (:class:`~bomesh.agent.citation_alignment.Passages`):
     the issued passage that states it, and the part of that passage quoted.
     Markers written back to back share one claim.
+
+    ``links`` corrects the answer's links first, so a citation's position counts
+    the text as the reader gets it.
     """
 
     def __init__(
@@ -52,10 +56,12 @@ class CitationProjection:
         *,
         workspace_id: str,
         references: CitationReferences | None = None,
+        links: AnswerLinks | None = None,
     ) -> None:
         self._evidence = evidence
         self._workspace_id = workspace_id
         self._references = references or CitationReferences()
+        self._links = links
         self._buffers: dict[_PartKey, str] = {}
         self._text: dict[_PartKey, list[str]] = {}
         self._annotations: dict[_PartKey, list[Annotation]] = {}
@@ -118,7 +124,8 @@ class CitationProjection:
     ) -> tuple[ResponseStreamEvent, ...]:
         key = (event.output_index, event.content_index)
         events: list[ResponseStreamEvent] = []
-        for visible_text, evidence_id in self._push(key, event.delta):
+        text = self._links.push(key, event.delta) if self._links is not None else event.delta
+        for visible_text, evidence_id in self._push(key, text):
             if visible_text:
                 self._append_text(key, visible_text)
                 events.append(event.model_copy(update={"delta": visible_text}))
@@ -131,7 +138,7 @@ class CitationProjection:
         self, event: ResponseOutputTextDoneEvent
     ) -> tuple[ResponseStreamEvent, ...]:
         key = (event.output_index, event.content_index)
-        trailing = self._buffers.pop(key, "")
+        trailing = self._buffers.pop(key, "") + (self._links.flush(key) if self._links is not None else "")
         if not trailing:
             return ()
         # The text ended: a marker still open (``[[cite:ref_1`` or ``[[cite:ref_1]``) is

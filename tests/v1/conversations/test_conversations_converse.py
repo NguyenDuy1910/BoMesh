@@ -246,23 +246,26 @@ async def test_scope_documents_search_only_those_documents(chat: Chat) -> None:
     assert revoked.status_code == 403
 
 
-def _listing(collection_id: UUID) -> list[Any]:
-    """One sampling request that lists a collection with ``read_resource``."""
-    arguments = {"resource_id": str(collection_id), "offset": None, "limit": None, "pages": None}
+def _finding(**facts: Any) -> list[Any]:
+    """One sampling request that calls ``find_resources``."""
+    arguments = {
+        "name": None, "types": None, "origin": None, "within": None, "added_from": None, "added_to": None,
+        "order": "newest", "offset": None, "limit": None, **facts,
+    }
     return [
-        *created("resp_list"),
+        *created("resp_find"),
         *function_call(
-            item_id="fc_list",
+            item_id="fc_find",
             output_index=0,
-            call_id="call_list",
-            name="read_resource",
+            call_id="call_find",
+            name="find_resources",
             argument_deltas=[json.dumps(arguments)],
         ),
-        *completed("resp_list"),
+        *completed("resp_find"),
     ]
 
 
-async def test_the_agent_lists_uploaded_files_no_index_holds(chat: Chat) -> None:
+async def test_the_agent_finds_uploaded_files_no_index_holds(chat: Chat) -> None:
     async with transaction_scope(chat.sessions) as session:
         own_id = await ensure_personal_collection(session, chat.workspace.id, chat.member.id)
         own = await session.get_one(Item, own_id)
@@ -270,7 +273,7 @@ async def test_the_agent_lists_uploaded_files_no_index_holds(chat: Chat) -> None
 
     # The files are the conversation's scope; one without scope names them too.
     for body in ({"scope": {"collections": [item_name(own)]}}, {}):
-        transport = script_model(chat.runtime, chat.fakes, _listing(own_id), answer("One file."))
+        transport = script_model(chat.runtime, chat.fakes, _finding(origin="uploaded"), answer("One file."))
         code = _code(await chat.conversation(**body))
         response = await _converse(chat, code, message="Which files did I upload?")
         assert response.status_code == 200, response.text
@@ -278,12 +281,14 @@ async def test_the_agent_lists_uploaded_files_no_index_holds(chat: Chat) -> None
         assert "<scope>" in context and str(own_id) in context
         assert f"- Routing.pptx (id {upload.id}) | " in str(transport.requests[1]["input"])
 
-    # A conversation limited to another folder is told of that folder, not of the user's files.
-    transport = script_model(chat.runtime, chat.fakes, answer("Nothing."))
+    # A conversation limited to another folder is told of that folder and finds what is in it, not the user's files.
+    transport = script_model(chat.runtime, chat.fakes, _finding(), answer("One policy."))
     code = _code(await chat.conversation(scope={"collections": [item_name(chat.handbook)]}))
     await _converse(chat, code, message="Which files are here?")
     context = str(transport.requests[0]["input"])
     assert str(chat.handbook.id) in context and str(own_id) not in context
+    found = str(transport.requests[1]["input"])
+    assert "Leave policy" in found and "Routing.pptx" not in found
 
 
 async def test_attachments_must_be_readable_documents(chat: Chat) -> None:

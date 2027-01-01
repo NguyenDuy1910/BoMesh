@@ -6,7 +6,7 @@ from enum import StrEnum
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any, Literal, TypeAlias
 
-from bomesh.agent import ModelContent, ResourceRef, ResourceResolver
+from bomesh.agent import ArtifactRef, ModelContent, ResourceRef, ResourceResolver, StartedArtifact
 from bomesh.agent.models import AgentContext, CitationReferences, ToolResult
 from bomesh.agent.protocol import FunctionCallOutputItem, FunctionTool
 from bomesh.errors import NotFound, PermissionDenied
@@ -129,6 +129,17 @@ class ToolInvocation:
                 close.append(resource)
         meant = named or close
         return meant[0] if len(meant) == 1 else None
+
+    def artifact(self, artifact_id: str) -> ArtifactRef | StartedArtifact | None:
+        """The conversation's Work artifact of this id (listed for the turn, or started in it)."""
+
+        # Only a session with the Work port has artifacts; a resource call never needs one.
+        services = getattr(self.session, "services", None)
+        creator = services.work_creator if services is not None else None
+        if creator is None:
+            return None
+        known = (*creator.artifacts, *self.agent_context.artifacts)
+        return next((artifact for artifact in known if artifact.id == artifact_id), None)
 
     async def report_progress(self, event_type: str, data: dict[str, Any]) -> None:
         """Send a non-terminal update without coupling a tool to transport."""

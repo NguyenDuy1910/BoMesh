@@ -19,8 +19,8 @@ import type { AnswerState } from "../thread";
 import { flowRows, notePlacement, stepLabel, type AnswerMarker, type AnswerSource, type FlowEntry, type FoundSource, type RuntimeLimit, type StepKind, type WorkStep } from "../turn";
 import { AnswerMarkdown } from "./AnswerMarkdown";
 
-/** The rail's kind of a turn step: only searches and reads are shown (`WorkStep.shown`); the rest is work behind the answer. */
-const FLOW_KIND: Partial<Record<StepKind, FlowKind>> = { search: "search", read: "read" };
+/** The rail's kind of a turn step: only searches, look-ups and reads are shown (`WorkStep.shown`); the rest is work behind the answer. */
+const FLOW_KIND: Partial<Record<StepKind, FlowKind>> = { search: "search", find: "search", read: "read" };
 
 /** The folded flow in one line (preview `stepsSummary`): what was done, never how many or how long. `files`: the answer
  *  has artifacts; a quiz or a report it started (create_quiz, create_report) is said as what it is, not as a file. */
@@ -75,8 +75,7 @@ function ActionRow({ step: s, folded, foldKey, cited, answered, onOpenSource }: 
   return <StepRow step={step} fresh={fresh} folded={folded} foldKey={foldKey} answered={answered} onOpenDoc={open} />;
 }
 
-/** Reads that follow one another (`flowRows`): what is read now, then how many documents were, with their first pages. A
- *  collection or folder that was only listed is not a document read. */
+/** Reads that follow one another (`flowRows`): what is read now, then how many documents were, with their first pages. */
 function ReadsActionRow({ reads, folded, foldKey, cited, onOpenDoc }: { reads: readonly WorkStep[]; folded: boolean; foldKey?: string; cited: ReadonlyMap<string, number[]>; onOpenDoc: (doc: FlowDoc) => void }) {
   const t = useMessages(chatText);
   const f = useMessages(flowText);
@@ -94,8 +93,7 @@ function ReadsActionRow({ reads, folded, foldKey, cited, onOpenDoc }: { reads: r
     return [{ ...itemDoc(item), ...(ns?.length ? { cited: ns } : {}), ...(name === now ? { reading: true } : {}) }];
   });
   const title = now ? docs.find((d) => d.item === now)?.title : undefined;
-  const listed = names.length > 0 && names.every((name) => items.get(name)?.itemKind === "COLLECTION");
-  const label = live ? (title ? f.step.reading(title) : t.steps.read.live) : docs.length ? f.step.read(docs.length) : listed ? t.steps.listed : t.steps.read.done;
+  const label = live ? (title ? f.step.reading(title) : t.steps.read.live) : docs.length ? f.step.read(docs.length) : t.steps.read.done;
   return <ReadsRow step={{ name: reads[0].id, kind: "read", label, live: !!live, docs }} fresh={fresh} folded={folded} foldKey={foldKey} inline onOpenDoc={onOpenDoc} />;
 }
 

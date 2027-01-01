@@ -17,6 +17,7 @@ from bomesh.agent import (
     TurnLimits,
     duration_ms,
 )
+from bomesh.agent.answer_links import AnswerLinks, LinkTarget
 from bomesh.agent.artifact_stream import ArtifactProjection
 from bomesh.agent.citation_stream import CitationProjection
 from bomesh.agent.hooks import HookContext, finish_nudge
@@ -304,6 +305,24 @@ def _runtime_activity_event(update: ToolProgress) -> AgentStreamEvent:
     )
 
 
+def _link_targets(session: Session, turn: TurnContext, step: StepContext) -> tuple[LinkTarget, ...]:
+    """The files an answer of this step can link: the turn's resources and the conversation's Work."""
+
+    creator = session.services.work_creator
+    works = {
+        artifact.id: LinkTarget(artifact.id, artifact.title, f"/work/{artifact.id}")
+        for artifact in (
+            *turn.environment.agent_context.artifacts,
+            *(creator.artifacts if creator is not None else ()),
+        )
+    }
+    files = {
+        resource.id: LinkTarget(resource.id, resource.name, resource.address)
+        for resource in (*step.resources, *turn.resources)
+    }
+    return (*works.values(), *files.values())
+
+
 async def run_sampling_request(
     session: Session,
     turn: TurnContext,
@@ -320,6 +339,7 @@ async def run_sampling_request(
         turn.evidence,
         workspace_id=turn.environment.agent_context.tenant_id,
         references=turn.references,
+        links=AnswerLinks(lambda: _link_targets(session, turn, step_context)),
     )
     artifacts = ArtifactProjection(
         tuple(
