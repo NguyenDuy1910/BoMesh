@@ -1,0 +1,152 @@
+kind: QUIZ
+order: 3
+featured: false
+mode: practice
+template: exam
+difficulty: BALANCED
+displayName: 'Thi thử: Tiếng Anh'
+description: Thì, câu bị động và câu tường thuật, từ loạt bài Everyday Grammar của VOA Learning English.
+prompt: Tạo đề thi thử 15 câu, mức vừa, làm trong 30 phút từ tài liệu này về thì, câu bị động và câu tường thuật. Câu hỏi bằng tiếng Anh, giải thích bằng tiếng Việt.
+starts:
+- template: quick
+  prompt: Tạo 5 câu dễ từ tài liệu này để kiểm tra nhanh thì, câu bị động và câu tường thuật. Câu hỏi bằng tiếng Anh, giải thích bằng tiếng Việt.
+- template: deep
+  prompt: Tạo 10 câu khó từ tài liệu này về thì, câu bị động và câu tường thuật, có giải thích từng bước. Câu hỏi bằng tiếng Anh, giải thích bằng tiếng Việt.
+source: tieng-anh
+timeLimitMinutes: 30
+questions:
+- topic: Tenses
+  question: Which sentence correctly describes a movie watched at a specific time last night?
+  options:
+  - I saw the movie last night.
+  - I am seeing the movie last night.
+  - I had seen the movie last night.
+  - I have seen the movie last night.
+  explanation: Thì quá khứ đơn được dùng cho một hành động đã hoàn tất tại thời điểm cụ thể trong quá khứ, như “last night”.
+  quote: “I saw the movie” suggests that you saw the movie at a specific time in the past.
+- topic: Tenses
+  question: Which sentence uses the present perfect to emphasize a past event whose exact time is not important?
+  options:
+  - I have graduated from college.
+  - I graduated from college in 2020.
+  - I had graduated from college last year.
+  - I was graduating from college yesterday.
+  explanation: Thì hiện tại hoàn thành nhấn mạnh ảnh hưởng hiện tại của sự kiện trong quá khứ và không nêu thời điểm chính xác.
+  quote: The exact time of the graduation is not important.
+- topic: Tenses
+  question: 'Complete the sentence: “She ______ the movie three times so far.”'
+  options:
+  - has seen
+  - has saw
+  - is seeing
+  - was seeing
+  explanation: 'Hành động đã lặp lại nhiều lần tính đến nay dùng thì hiện tại hoàn thành: has + past participle. Past participle của “see” là “seen”, không phải “saw”.'
+  quote: When an action happened more than one time in the past, use the present perfect.
+- topic: Tenses
+  question: 'Complete the sentence: “I ______ English for ten years, and I am still studying it.”'
+  options:
+  - have studied
+  - am studied
+  - have study
+  - was studied
+  explanation: '“For” kèm một khoảng thời gian còn kéo dài đến hiện tại đi với hiện tại hoàn thành: have + past participle. “Have study” thiếu đuôi của past participle.'
+  quote: Second, it is common to use the present perfect with the words “for” and “since.”
+- topic: Tenses
+  question: Which sentence correctly uses “never” with the present perfect?
+  options:
+  - I have never been to France.
+  - I was never go to France.
+  - I did never go to France.
+  - I never have went to France.
+  explanation: “Never” yêu cầu hiện tại hoàn thành trong ví dụ này, và động từ “be” dùng past participle là “been”.
+  quote: Third, the negative adverb “never” requires the present perfect.
+- topic: Tenses
+  question: Which sentence correctly completes the question about any experience of flying in an airplane?
+  options:
+  - Have you ever flown in an airplane?
+  - Did you ever flew in an airplane?
+  - Have you ever fly in an airplane?
+  - Were you ever flown in an airplane?
+  explanation: Câu hỏi hiện tại hoàn thành dùng “Have” và “ever”, theo sau là past participle “flown”.
+  quote: Finally, when asking a question in the present perfect, use “ever,” as in,
+- topic: Passive Voice
+  question: Which sentence is correctly formed in the passive voice?
+  options:
+  - My wallet was stolen.
+  - My wallet was stealing.
+  - My wallet did steal.
+  - My wallet stole.
+  explanation: Câu bị động được tạo bằng một dạng của “be” theo sau bởi past participle; “was stolen” phù hợp với chủ ngữ “my wallet”.
+  quote: To form the passive, use a form of the verb "be" followed by a past participle verb form.
+- topic: Passive Voice
+  question: Why is “My wallet was stolen” an appropriate passive sentence?
+  options:
+  - The actor who stole it is unknown.
+  - The verb “steal” cannot take an object.
+  - The wallet performs the action.
+  - The sentence describes a repeated action.
+  explanation: Câu bị động thường được dùng khi người thực hiện hành động không được biết hoặc không quan trọng.
+  quote: The most common reason to use the passive is when the actor is unknown or unimportant.
+- topic: Passive Voice
+  question: Which sentence correctly uses the passive voice with an identified actor?
+  options:
+  - Great Expectations was written by Charles Dickens.
+  - Great Expectations did write by Charles Dickens.
+  - Great Expectations was writing Charles Dickens.
+  - Great Expectations wrote Charles Dickens.
+  explanation: Khi nêu người thực hiện hành động trong câu bị động, dùng “by” trước actor; “was written by Charles Dickens” là cấu trúc đúng.
+  quote: In this case, use the word by followed by the actor.
+- topic: Passive Voice
+  question: Which sentence uses an informal alternative with “get” instead of “be”?
+  options:
+  - I got hit by a car.
+  - I get hitting by a car.
+  - I got hit a car by.
+  - I was get hit by a car.
+  explanation: Trong lời nói không trang trọng, “get” có thể thay cho “be” trong câu bị động, tạo thành “got hit”.
+  quote: In informal speech, the verb "be" can be replaced with the verb "get."
+- topic: Passive Voice
+  question: Which sentence best avoids naming the person responsible for an error?
+  options:
+  - Mistakes were made.
+  - Someone is making mistakes.
+  - The manager was making mistakes.
+  - The manager made mistakes.
+  explanation: Cụm bị động “mistakes were made” được dùng để thừa nhận sai lầm mà không nêu người thực hiện.
+  quote: Another reason to use the passive is to avoid naming the person who performed an action.
+- topic: Passive Voice
+  question: Which sentence cannot be changed into a passive construction because its verb is intransitive?
+  options:
+  - The train arrived.
+  - The chef prepared the meal.
+  - The teacher praised the student.
+  - The company imported the car.
+  explanation: Chỉ động từ chuyển tiếp, tức động từ có thể nhận direct object, mới dùng được ở thể bị động; “arrive” là động từ không chuyển tiếp.
+  quote: Intransitive verbs, or verbs that cannot take a direct object, cannot be passive.
+- topic: Reported Speech
+  question: Which reported sentence correctly changes “I am buying my ticket” after the reporting verb “said”?
+  options:
+  - He said he was buying his ticket.
+  - He said he was buy his ticket.
+  - He said he has buying his ticket.
+  - He said he did buying his ticket.
+  explanation: 'Khi reporting verb ở thì quá khứ, present continuous được backshift thành past continuous: “was buying”.'
+  quote: When the reporting verb is in the past tense, the verb in the reported clause is in the past tense, too.
+- topic: Reported Speech
+  question: Which sentence correctly reports the question “Do you like pizza?”
+  options:
+  - He asked me if I liked pizza.
+  - He asked me whether liked I pizza.
+  - He asked me if did I like pizza.
+  - He asked me do I like pizza.
+  explanation: Câu hỏi yes/no trong reported speech bỏ auxiliary ban đầu, thêm “if” và dùng trật tự câu kể.
+  quote: 'To report that question, drop the auxiliary and add if:'
+- topic: Reported Speech
+  question: Which sentence correctly reports “Where are you going?”
+  options:
+  - She asked me where I was going.
+  - She asked me where am I going.
+  - She asked me where was I going.
+  - She asked me if where I was going.
+  explanation: 'Với information question, từ để hỏi được giữ lại nhưng trật tự chuyển thành trật tự câu kể: “where I was going”.'
+  quote: To report on these, simply change the pronoun and word order.

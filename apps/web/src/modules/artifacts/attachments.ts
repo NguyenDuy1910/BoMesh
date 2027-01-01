@@ -48,6 +48,10 @@ export interface ComposerFile extends ChipFile {
 export interface SampleFile {
   /** Sample ID (CopySample). */
   id: string;
+  /** The template its request makes; empty for a question. */
+  template: string;
+  /** The picture of the document. */
+  coverUri: string;
   /** The request that came with it. */
   prompt: string;
   /** The same request, for a file of the person's own. */
@@ -185,7 +189,7 @@ export function useComposerFiles(key: string): ComposerAttachments {
   const offerSample = useCallback(
     (name: string, sample: SampleFile) => {
       if (ownFiles(storeKey).length) return false;
-      set(storeKey, [{ key: `f${++seq}`, name, mime: "application/pdf", kind: "ref", base: textOf(artifactsText).chip.sample, ready: true, sample }]);
+      set(storeKey, [{ key: `f${++seq}`, name, mime: "application/pdf", kind: "ref", base: textOf(artifactsText).chip.sample, ready: true, cover: { kind: "PAGE", imageUri: sample.coverUri }, sample }]);
       return true;
     },
     [storeKey],

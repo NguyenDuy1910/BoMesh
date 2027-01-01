@@ -744,7 +744,6 @@
     const score = qs.filter((q, i) => isRight(q, answers[i])).length;
     const att = { id: uid('at'), user: me().id, at: Date.now(), answers, qids: qs.map(q => q.id), score, total: qs.length, format: formatOf(w, t), ...(t.subset ? { retry: true } : {}), ...(timeUp ? { timeUp: true } : {}) };
     (d.attempts ??= []).push(att);
-    if (w.sample && !t.subset) w.sample.onScore(score, qs.length);
     if (!isPractice(w)) {
       const s = d.stats ??= { attempts: 0, avg: 0, byQuestion: [] }, n = s.attempts || 0;
       s.byQuestion = all.map((q, j) => { const k = att.qids.indexOf(q.id), prev = s.byQuestion?.[j] ?? 0; return k < 0 ? prev : (prev * n + (isRight(q, answers[k]) ? 1 : 0)) / (n + 1); });
@@ -1003,18 +1002,18 @@
   }
   /** A quiz behind a public or invited link (features/shares.js): taken as Practice right there, graded here. The same paper,
       question list and graded paper, without what belongs to a workspace: no cover, no source to open, no new quiz, no chat.
-      Nothing is stored: leaving the page forgets it. A sample (features/samples.js) passes `sample`: the question already
-      answered on its card, and who to tell about the question answered on screen and the score. */
+      Nothing is stored: leaving the page forgets it. A sample (features/samples.js) passes `sample`: who to tell
+      about the question answered on screen. */
   function sharedQuiz(token, questions, sample = null) {
     if (!linked.has(token)) linked.set(token, { id: token, linked: true, kind: 'quiz', workflow: 'practice-quiz', owner: null, options: {}, sources: [], data: { attempts: [] } });
     const w = linked.get(token), t = take(w), a = X.work.myAttempt(w);
     w.data.questions = questions;
     w.sample = sample;
-    if (!a && t.mode !== 'taking') { Object.assign(t, clone(FRESH), { mode: 'taking' }); if (sample?.first != null) { t.answers[questions[0].id] = sample.first; t.at = questions[0].id; } }
+    if (!a && t.mode !== 'taking') { Object.assign(t, clone(FRESH), { mode: 'taking' }); }
     if (sample && t.mode === 'taking') { const q = currentQ(w, t); sample.onAt(t.answers[q.id] == null ? null : questions.indexOf(q)); }
     return t.mode === 'taking' ? paperView(w, t) : gradedView(w, a, {});
   }
-  X.quiz = { questionAt, pickReplace, pickAdd, apply, topicSet, shared: sharedQuiz };
+  X.quiz = { questionAt, pickReplace, pickAdd, apply, topicSet, shared: sharedQuiz, sharedDone: token => !!X.work.myAttempt(linked.get(token)) };
   /** Where the viewer stands on a quiz they started (features/work.js `cardStatus`, `goOn`): the question they are on while
       taking it, their last score once submitted; `format` is how they take it. Null before they start — a practice only
       opened, with nothing answered, hasn't; an exam has: its clock runs. */

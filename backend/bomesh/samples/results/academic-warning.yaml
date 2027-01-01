@@ -2,27 +2,30 @@ kind: ANSWER
 order: 1
 featured: true
 mode: ask
-displayName: "Khi nào sinh viên bị cảnh báo học vụ?"
-description: "Trả lời từ một quy chế đào tạo, mỗi ý kèm chỗ trong văn bản."
-prompt: "Khi nào sinh viên bị cảnh báo học vụ?"
+displayName: Khi nào sinh viên bị cảnh báo học tập?
+description: Trả lời từ Quy chế đào tạo đại học (Thông tư 56/2026/TT-BGDĐT), mỗi ý kèm chỗ trong văn bản.
+prompt: Khi nào sinh viên học theo tín chỉ bị cảnh báo học tập?
 source: quy-che-dao-tao
-answer: |
-  Theo Điều 12, cuối mỗi học kỳ chính, sinh viên bị cảnh báo học vụ khi thuộc **ít nhất một** trong ba trường hợp [1]:
+answer: 'Theo Điều 14, với đào tạo theo tín chỉ, sinh viên được xét cảnh báo học tập vào **cuối năm học**, dựa trên một số điều kiện [1]:
 
-  - **Điểm trung bình học kỳ thấp:** dưới 0,8 ở học kỳ đầu của khóa học, hoặc dưới 1,0 ở các học kỳ sau [2].
-  - **Điểm trung bình tích lũy thấp:** dưới 1,2 với năm thứ nhất, 1,4 với năm thứ hai, 1,6 với năm thứ ba và 1,8 từ năm thứ tư [3].
-  - **Không đạt hoặc nợ nhiều tín chỉ:** không đạt quá một nửa số tín chỉ đã đăng ký trong học kỳ, hoặc còn nợ quá 24 tín chỉ từ đầu khóa [4].
 
-  **Nếu bị cảnh báo**, bạn phải gặp cố vấn học tập trong hai tuần đầu của học kỳ kế tiếp [5] và chỉ được đăng ký tối đa 14 tín chỉ trong học kỳ đó [6]. Cảnh báo được gỡ khi hết một học kỳ chính sau đó mà bạn không còn thuộc trường hợp nào ở trên [7]. Bị cảnh báo ba học kỳ chính liên tiếp thì bị buộc thôi học [8].
+  - **Không đạt hoặc nợ nhiều tín chỉ:** không đạt quá 50% khối lượng đã đăng ký trong học kỳ, hoặc nợ quá 24 tín chỉ từ đầu khóa [2].
 
-  Đây là quy chế mẫu; mức điểm ở trường bạn có thể khác, hãy đọc quy chế chính thức của trường [9].
+  - **Điểm trung bình học kỳ thấp:** dưới 0,80 ở học kỳ đầu của khóa học, dưới 1,00 ở các học kỳ tiếp theo [3].
+
+  - **Điểm trung bình tích lũy thấp:** dưới 1,20 với năm thứ nhất, 1,40 với năm thứ hai, 1,60 với năm thứ ba và 1,80 với các năm tiếp theo [4].
+
+
+  **Nếu bị cảnh báo nhiều lần**, sinh viên bị buộc thôi học khi số lần hoặc mức cảnh báo vượt giới hạn của trường [5]. Mỗi trường tự chọn điều kiện áp dụng và đặt giới hạn, nhưng không quá 3 lần cảnh báo liên tiếp [6].
+
+
+  Vì vậy, bạn cần xem thêm quy chế của trường mình để biết trường áp dụng điều kiện nào.
+
+  '
 citations:
-  - "Cuối mỗi học kỳ chính, Phòng Đào tạo xét kết quả học tập và cảnh báo học vụ đối với sinh viên thuộc ít nhất một trong ba trường hợp nêu tại khoản 2 của điều này."
-  - "Điểm trung bình học kỳ dưới 0,8 ở học kỳ đầu của khóa học, hoặc dưới 1,0 ở các học kỳ sau."
-  - "Điểm trung bình tích lũy dưới 1,2 đối với sinh viên năm thứ nhất, dưới 1,4 đối với năm thứ hai, dưới 1,6 đối với năm thứ ba và dưới 1,8 đối với năm thứ tư trở đi."
-  - "Số tín chỉ không đạt trong học kỳ vượt quá một nửa số tín chỉ đã đăng ký, hoặc số tín chỉ còn nợ từ đầu khóa vượt quá 24."
-  - "Sinh viên bị cảnh báo phải gặp cố vấn học tập trong hai tuần đầu của học kỳ kế tiếp để lập kế hoạch học tập"
-  - "Sinh viên đang bị cảnh báo học vụ chỉ được đăng ký tối đa 14 tín chỉ trong học kỳ chính kế tiếp."
-  - "Cảnh báo học vụ được gỡ khi kết thúc một học kỳ chính sau đó mà sinh viên không còn thuộc trường hợp nào tại khoản 2."
-  - "Sinh viên bị buộc thôi học khi bị cảnh báo học vụ ở ba học kỳ chính liên tiếp"
-  - "Sinh viên cần đọc quy chế chính thức của trường mình."
+- Cuối năm học, sinh viên được cảnh báo học tập dựa trên một số điều kiện
+- Tổng số tín chỉ không đạt trong học kỳ vượt quá 50% khối lượng đã đăng ký học trong học kỳ, hoặc tổng số tín chỉ nợ đọng từ đầu khóa học vượt quá 24;
+- Điểm trung bình học kỳ đạt dưới 0,80 đối với học kỳ đầu của khóa học, dưới 1,00 đối với các học kỳ tiếp theo;
+- Điểm trung bình tích lũy đạt dưới 1,20 đối với sinh viên trình độ năm thứ nhất; dưới 1,40 đối với sinh viên trình độ năm thứ hai; dưới 1,60 đối với sinh viên trình độ năm thứ ba; dưới 1,80 đối với sinh viên các năm tiếp theo.
+- Số lần cảnh báo học tập hoặc mức cảnh báo học tập vượt quá giới hạn theo quy định của cơ sở đào tạo;
+- Việc lựa chọn áp dụng một số điều kiện cảnh báo học tập, giới hạn số lần hoặc mức cảnh báo học tập nhưng không vượt quá 3 lần cảnh báo liên tiếp;

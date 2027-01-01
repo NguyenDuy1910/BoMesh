@@ -79,7 +79,7 @@
 .tpl-strip { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
 .tpl-strip__title { margin: 0; text-align: center; font-size: var(--text-xs); line-height: var(--leading-xs); font-weight: var(--weight-medium); color: var(--muted); }
 .tpl-strip__frame { position: relative; margin: 0 -4px; }
-.tpl-strip__row { display: flex; gap: 16px; padding: 4px 4px 6px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scroll-padding-inline: 4px; scrollbar-width: none; outline: none; }
+.tpl-strip__row { display: flex; justify-content: safe center; gap: 16px; padding: 4px 4px 6px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scroll-padding-inline: 4px; scrollbar-width: none; outline: none; }
 .tpl-strip__row::-webkit-scrollbar { display: none; }
 .tpl-strip__row > .tpl { flex: none; width: 184px; scroll-snap-align: start; }
 .tpl-strip__frame.can-prev > .tpl-strip__row { mask-image: linear-gradient(to right, transparent, #000 36px); }

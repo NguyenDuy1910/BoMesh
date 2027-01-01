@@ -1,0 +1,106 @@
+kind: QUIZ
+order: 4
+featured: false
+mode: practice
+template: deep
+difficulty: HARD
+displayName: 'Đào sâu: Cơ sở dữ liệu'
+description: Phụ thuộc hàm, hệ tiên đề Armstrong và chuẩn hóa đến BCNF, từ sách Database Design của BCcampus.
+prompt: Tạo 10 câu khó từ tài liệu này về phụ thuộc hàm và chuẩn hóa, có giải thích từng bước. Viết bằng tiếng Việt.
+starts:
+- template: exam
+  prompt: Tạo đề thi thử 15 câu, mức vừa, làm trong 30 phút từ tài liệu này về phụ thuộc hàm và chuẩn hóa. Viết bằng tiếng Việt.
+- template: quick
+  prompt: Tạo 5 câu dễ từ tài liệu này để kiểm tra nhanh phụ thuộc hàm và chuẩn hóa. Viết bằng tiếng Việt.
+source: co-so-du-lieu
+questions:
+- topic: Phụ thuộc hàm
+  question: Bảng Student có StudentNo → ProgramID và ProgramID → ProgramName. Theo tiên đề bắc cầu, suy ra được phụ thuộc nào?
+  options:
+  - StudentNo → ProgramName
+  - ProgramName → StudentNo
+  - ProgramID → StudentNo
+  - ProgramName → ProgramID
+  explanation: 'X xác định Y và Y xác định Z thì X xác định Z, nên StudentNo → ProgramName. Tiên đề không cho suy ngược chiều mũi tên: nhiều sinh viên cùng học một chương trình.'
+  quote: The axiom of transitivity says if X determines Y, and Y determines Z, then X must also determine Z (see Figure 11.3).
+- topic: Phụ thuộc hàm
+  question: Hai bảng có cùng khóa SIN, trong đó một bảng có SIN xác định EmpName và bảng kia có SIN xác định SpouseName. Nếu áp dụng quy tắc hợp để gộp các phụ thuộc, kết quả nào đúng?
+  options:
+  - SIN xác định EmpName và SpouseName
+  - SpouseName xác định SIN và EmpName
+  - SIN và EmpName xác định SpouseName
+  - EmpName xác định SIN và SpouseName
+  explanation: Quy tắc hợp kết hợp hai phụ thuộc có cùng vế trái thành một phụ thuộc với các thuộc tính ở cả hai vế phải. Vì vậy, SIN xác định đồng thời EmpName và SpouseName.
+  quote: It states that if X determines Y and X determines Z then X must also determine Y and Z (see Figure 11.4).
+- topic: Phụ thuộc hàm
+  question: Cho X → Y. Theo tiên đề tăng trưởng, phụ thuộc nào luôn đúng với mọi tập thuộc tính Z?
+  options:
+  - XZ → YZ
+  - YZ → XZ
+  - X → YZ
+  - Z → Y
+  explanation: Thêm cùng một tập Z vào cả hai vế thì phụ thuộc vẫn đúng, nên XZ → YZ. X → YZ thì không chắc, vì X chưa xác định được Z.
+  quote: The axiom of augmentation, also known as a partial dependency, says if X determines Y, then XZ determines YZ for any Z (see Figure 11.2 ).
+- topic: Phụ thuộc hàm
+  question: Nếu một bảng có phụ thuộc SIN xác định EmpName, SpouseName và muốn tách hai thực thể thành hai bảng, phép tách phù hợp nhất là gì?
+  options:
+  - Một bảng SIN, EmpName và một bảng SIN, SpouseName
+  - Một bảng SIN, EmpName và một bảng EmpName, SpouseName
+  - Một bảng SIN, EmpName, SpouseName và một bảng SIN
+  - Một bảng EmpName, SpouseName và một bảng SIN
+  explanation: Quy tắc phân rã tách các thuộc tính ở vế phải thành những phụ thuộc riêng nhưng giữ nguyên yếu tố xác định SIN. Vì vậy có thể tạo hai bảng dùng SIN làm khóa tương ứng.
+  quote: This rule states that if X determines Y and Z, then X determines Y and X determines Z separately (see Figure 11.5).
+- topic: Phụ thuộc hàm
+  question: Trong sơ đồ phụ thuộc của bảng có khóa ghép ProjectNo và EmpNo, DeptNo xác định DeptName. Phụ thuộc nào là phụ thuộc bắc cầu được nêu trong sơ đồ?
+  options:
+  - DeptNo xác định DeptName
+  - ProjectNo xác định ProjName
+  - EmpNo xác định EmpName, DeptNo
+  - ProjectNo, EmpNo xác định HrsWork
+  explanation: DeptNo là thuộc tính không khóa và nó xác định DeptName, nên đây là phụ thuộc bắc cầu được chỉ ra trong sơ đồ. Các phụ thuộc từ ProjectNo hoặc EmpNo đến thuộc tính khác là phụ thuộc bộ phận, còn khóa ghép xác định HrsWork là phụ thuộc đầy đủ.
+  quote: 'The following dependencies are identified in this table:'
+- topic: Các dạng chuẩn
+  question: StudentCourse ở 1NF có khóa ghép StudentNo, CourseNo; các thuộc tính CourseName và InstructorNo chỉ phụ thuộc vào CourseNo. Cách xử lý nào đưa thiết kế tiến tới 2NF?
+  options:
+  - Đưa thông tin khóa học vào bảng Course theo CourseNo
+  - Giữ nguyên bảng vì quan hệ đã đạt 2NF
+  - Đưa Grade vào bảng Course theo CourseNo
+  - Gộp StudentNo và CourseNo thành một thuộc tính mới
+  explanation: Các thuộc tính khóa học chỉ phụ thuộc vào một phần của khóa ghép nên tạo ra phụ thuộc bộ phận. Tách chúng vào bảng Course với CourseNo loại bỏ phụ thuộc đó, trong khi Grade vẫn thuộc về quan hệ StudentNo, CourseNo.
+  quote: • When examining the Student Course table, we see that not all the attributes are fully dependent on the PK; specifically, all course information.
+- topic: Các dạng chuẩn
+  question: Quan hệ St_Maj_Adv có Student_id, Major xác định Advisor và Advisor xác định Major. Vì Advisor không phải là khóa ứng viên của quan hệ ban đầu, cách phân rã nào đưa quan hệ về BCNF theo ví dụ?
+  options:
+  - St_Adv(Student_id, Advisor) và Adv_Maj(Advisor, Major)
+  - Student(Student_id) và Major_Advisor(Major, Advisor)
+  - St_Maj_Adv(Student_id, Major, Advisor) và Adv(Advisor, Major)
+  - St_Maj(Student_id, Major) và Advisor(Advisor)
+  explanation: BCNF yêu cầu mọi thuộc tính xác định phải là khóa ứng viên, nhưng Advisor xác định Major mà không phải khóa ứng viên của quan hệ ban đầu. Phân rã thành St_Adv và Adv_Maj tách phụ thuộc này thành cấu trúc phù hợp với BCNF.
+  quote: 'To reduce the St_Maj_Adv relation to BCNF, you create two new tables:'
+- topic: Các dạng chuẩn
+  question: Student_Grade_Report chứa nhiều thông tin khóa học lặp lại cho một sinh viên. Khi đưa quan hệ này về 1NF, khóa của quan hệ StudentCourse nên là gì để nhận diện duy nhất mỗi đăng ký khóa học?
+  options:
+  - StudentNo và CourseNo
+  - CourseNo
+  - StudentNo
+  - StudentName và CourseName
+  explanation: Sau khi loại bỏ nhóm lặp, một sinh viên có thể xuất hiện ở nhiều khóa học và một khóa học có thể có nhiều sinh viên. Vì vậy cần kết hợp StudentNo và CourseNo làm khóa của StudentCourse.
+  quote: • The PK must uniquely identify the attribute value (StudentNo and CourseNo).
+- topic: Các dạng chuẩn
+  question: Trong quan hệ Client_Interview, phụ thuộc StaffNo, InterviewDate xác định RoomNo được xử lý riêng để đạt BCNF. Bảng nào được tạo cho phụ thuộc này?
+  options:
+  - StaffRoom(StaffNo, InterviewDate, RoomNo)
+  - ClientRoom(ClientNo, RoomNo)
+  - StaffDate(StaffNo, InterviewDate)
+  - InterviewRoom(InterviewTime, RoomNo)
+  explanation: Phụ thuộc StaffNo, InterviewDate xác định RoomNo được đưa vào bảng StaffRoom. Các thuộc tính StaffNo, InterviewDate và RoomNo cùng giữ thông tin cần thiết cho phụ thuộc này.
+  quote: We need to create a table that incorporates the first three FDs (Client_Interview2 table) and another table (StaffRoom table) for the fourth FD.
+- topic: Các dạng chuẩn
+  question: Một quan hệ đã đạt 1NF và có khóa chính chỉ gồm một thuộc tính. Kết luận nào chắc chắn đúng?
+  options:
+  - Quan hệ đạt 2NF
+  - Quan hệ đạt 3NF
+  - Quan hệ đạt BCNF
+  - Quan hệ chưa đạt 2NF
+  explanation: Khóa một thuộc tính thì không thể có phụ thuộc vào một phần của khóa, nên quan hệ tự động đạt 2NF. Nó vẫn có thể có phụ thuộc bắc cầu, nên chưa chắc đạt 3NF hay BCNF.
+  quote: The relation is automatically in 2NF if, and only if, the PK comprises a single attribute.

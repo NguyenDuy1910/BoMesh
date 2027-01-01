@@ -1,0 +1,35 @@
+kind: REPORT
+order: 3
+featured: true
+mode: report
+template: thesis
+displayName: "Khóa luận: Thực trạng sử dụng ChatGPT trong học tập của sinh viên"
+description: "Khóa luận năm chương phân tích khảo sát đã công bố về 906 sinh viên, có đủ năm bảng số liệu, so sánh nhóm, rủi ro và khuyến nghị."
+prompt: "Viết khóa luận về thực trạng sử dụng ChatGPT trong học tập của sinh viên, dựa trên bài báo này. Đưa đủ năm bảng số liệu vào các chương phân tích, nêu đúng phương pháp khảo sát và nói rõ đây là khảo sát của tác giả bài báo, không phải của tôi."
+# Other templates the source fits: what a quick start sends with it.
+starts:
+  - template: course
+    prompt: "Viết báo cáo môn học nhận xét kết quả khảo sát trong bài báo này: mẫu, thang đo, ba kết quả chính và hạn chế. Chỉ dùng số liệu của bài báo."
+source: khao-sat-chatgpt
+citations:
+  - "Tại Việt Nam, nhiều cơ sở giáo dục chưa có định hướng cụ thể trong việc hướng dẫn người học khai thác công cụ này một cách hiệu quả."
+  - "Việc sử dụng ChatGPT một cách có định hướng được chứng minh là có mối tương quan tích cực với thành tích học tập (Deng et al., 2025)."
+  - "Hơn nữa, việc lạm dụng công cụ có thể làm suy giảm khả năng tư duy phản biện, viết sáng tạo và tư duy độc lập của người học (Donald et al., 2024)."
+  - "Bên cạnh đó, hiệu quả sử dụng ChatGPT còn phụ thuộc vào ba yếu tố quan trọng: mức độ nhận thức, mục đích và hình thức khai thác (Liu et al., 2025)."
+  - "SV thuộc đủ các khối lớp: 259 SV năm nhất (28,6%), 215 năm hai (23,7%), 205 năm ba (22,6%) và 227 năm tư (25,1%)."
+  - "Ngoài ra chúng tôi còn sử dụng phương pháp phỏng vấn trực tiếp với GgV và SV để làm rõ hơn số liệu."
+  - "Dựa vào giá trị trung bình (Mean), mức độ đánh giá được phân loại như sau: 1,00-1,79 (rất thấp), 1,80-2,59 (thấp), 2,60-3,39 (trung bình), 3,40-4,19 (cao), và 4,20-5,00 (rất cao)."
+  - "Phép phân tích ANOVA một yếu tố được sử dụng để kiểm định sự khác biệt giữa giới tính, năm học và ngành học, kèm kiểm định đồng nhất phương sai."
+  - "Độ tin cậy của thang đo được kiểm định bằng hệ số Cronbach’s Alpha (0,8-0,98), cho thấy thang đo đạt độ tin cậy cao và phù hợp để phân tích."
+  - "Điều này chứng tỏ nhận thức giữa các giới tính khá đồng đều - cơ sở thuận lợi để triển khai chương trình đào tạo chung."
+  - "Về số năm học, SV năm thứ 4 đạt điểm trung bình cao nhất (C1.1 = 4.2952; C1.5 = 4.2907), trong khi năm 2 thấp nhất (C1.2 = 3.9674; C1.3 = 3.9860)."
+  - "Về ngành học, ngành Công nghệ thông tin có điểm trung bình cao nhất ở 4/5 biến khảo sát, phản ánh sự thành thạo công nghệ và mức độ quen thuộc cao với ChatGPT."
+  - "Các biến còn lại (C1.2-C1.5) không có khác biệt thống kê đáng kể (Sig. > 0.05), cho thấy nhận thức về chức năng ChatGPT tương đối phổ biến giữa các ngành."
+  - "Bảng 2 cho thấy, SV sử dụng ChatGPT trong học tập với tần suất tương đối cao, khi tất cả các phát biểu đều có điểm trung bình trên 3.7."
+  - "Phổ biến nhất là “Gợi ý hoặc hỗ trợ giải bài tập” (Mean = 3.7230), “Tìm kiếm ví dụ minh họa” (Mean = 3.7009)."
+  - "Phổ biến nhất là qua ứng dụng điện thoại (Mean = 3.7936) và tài khoản miễn phí dạng prompt (Mean = 3.7903)."
+  - "Trong khi đó, hình thức ít được sử dụng nhất là tích hợp ChatGPT vào bài giảng chính thức (Mean = 3.3146), cho thấy AI chưa được khai thác mạnh mẽ trong chương trình học."
+  - "Lớn nhất là lo ngại lệ thuộc công cụ (Mean = 3.9481) và chưa hiểu rõ cách vận hành (Mean = 3.9183), cho thấy thiếu kiến thức nền về AI."
+  - "Ngoài ra, nguy cơ vi phạm đạo đức học tập (Mean = 3.7472) và lo ngại quyền riêng tư (Mean = 3.6987) cũng được ghi nhận."
+  - "Hạn chế của bài nghiên cứu là phạm vi khảo sát chỉ tập trung tại một trường đại học địa phương, chưa phản ánh toàn cảnh giáo dục đại học Việt Nam."
+  - "Trong các nghiên cứu tiếp theo, cần mở rộng phạm vi khảo sát, so sánh theo vùng miền, ngành học và kết hợp thêm quan sát thực hành để xây dựng mô hình ứng dụng AI hiệu quả và có trách nhiệm hơn trong giáo dục đại học."

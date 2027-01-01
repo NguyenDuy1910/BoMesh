@@ -69,7 +69,7 @@ export function SamplesPage() {
         actions={
           list.length ? (
             <Button size="sm" onPress={() => withMyFile()}>
-              {t.home.myFile}
+              {t.myFile}
             </Button>
           ) : null
         }

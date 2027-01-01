@@ -23,7 +23,7 @@ from api.dto.samples import (
     sample_message,
 )
 from api.v1.deps import Context, service
-from bomesh.samples import DOCX, PDF
+from bomesh.samples import DOCX, PDF, WEBP
 from bomesh.services.samples import SampleFileKind, SampleService
 
 router = APIRouter(tags=["Assistant"])
@@ -57,7 +57,7 @@ async def get_sample(sample: str) -> SampleMessage:
     "/samples/{sample:id}:readFile",
     name="ReadSampleFile",
     response_class=Response,
-    responses={200: {"content": {PDF: {}, DOCX: {}}}},
+    responses={200: {"content": {WEBP: {}, PDF: {}, DOCX: {}}}},
 )
 def read_sample_file(
     sample: str,

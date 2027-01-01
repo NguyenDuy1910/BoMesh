@@ -591,13 +591,13 @@ const MAX = 5, MAXB = 100 * 1048576;
     full name in its tooltip) and one muted line (the state while it isn't ready, else the type · the collection of a
     reference or the size); × in the corner while it can be removed (`x`); selecting it opens the document preview once
     the file is stored (`doc`). Shared by Ask's composer, the job composer, sent messages and a run's request. */
-function fileCard({ name, type, doc, meta = '', state = '', busy, pct = 0, bad, err, locked, ref, draft, x = '', tip = '' }) {
+function fileCard({ name, type, doc, meta = '', state = '', busy, pct = 0, bad, err, locked, ref, draft, x = '', tip = '', sample }) {
   const t = type || name.split('.').pop().toLowerCase();
   const shown = name.toLowerCase().endsWith('.' + t) ? bareName(name) : name;
   const open = doc && !locked && !busy && !err;
   const d = doc && docById(doc);
   const tile = (tone, icon) => `<div class="${cx('doc-thumb doc-thumb--blank', tone && 'doc-thumb--' + tone)}" aria-hidden="true">${icon}</div>`;
-  const media = err ? tile('danger', ic('alert-circle', 'file-card__warn')) : locked ? tile('', ic('lock')) : d && !busy ? X.res.media(d) : tile('', fileIcon(t, 'lg'));
+  const media = err ? tile('danger', ic('alert-circle', 'file-card__warn')) : locked ? tile('', ic('lock')) : d && !busy ? X.res.media(d) : sample ? `<div class="doc-thumb doc-thumb--page" aria-hidden="true"><div class="doc-cover__paper"><img class="doc-cover__img" src="assets/samples/${X.samples.byId(sample).source.doc}.webp" alt=""></div></div>` : tile('', fileIcon(t, 'lg'));
   const lead = busy === 'prep' ? spinner('sm') : bad ? ic('alert', 'i-xs file-card__warn') : '';
   const line = state ? `<span class="truncate">${esc(state)}</span>` : `<span class="truncate" translate="no">${esc([t.toUpperCase().slice(0, 4), meta].filter(Boolean).join(' · '))}</span>`;
   const cls = cx('file-card', open && 'is-open', busy && 'is-busy', bad && 'is-bad', err && 'is-err', locked && 'is-locked', ref && 'is-ref', draft && 'is-draft');
@@ -614,7 +614,7 @@ function chipHtml(f, i, inComposer) {
   const state = uploading ? `Uploading ${Math.round(f.progress)}%` : !f.ready && inComposer ? 'Reading…' : '';
   const size = f.size || doc?.size;
   const meta = f.sample ? inLang('Sample', 'Mẫu') : f.proj ? 'Project' : f.kind === 'ref' ? (locked ? 'No access' : kbById(doc?.kb)?.name || 'Knowledge') : size ? fmtSize(size) : '';
-  return fileCard({ name: f.name, type: f.type, doc: f.ready || !inComposer ? doc?.id : null, meta, state, busy: uploading ? 'upload' : state ? 'prep' : null, pct: f.progress, locked, ref: f.kind === 'ref', x, tip: f.name });
+  return fileCard({ name: f.name, type: f.type, doc: f.ready || !inComposer ? doc?.id : null, meta, state, busy: uploading ? 'upload' : state ? 'prep' : null, pct: f.progress, locked, ref: f.kind === 'ref', x, tip: f.name, sample: f.sample });
 }
 function paintFiles(key) {
   if (C().composerKey() !== key) return;

@@ -1,0 +1,152 @@
+kind: QUIZ
+order: 1
+featured: true
+mode: practice
+template: exam
+difficulty: BALANCED
+displayName: 'Thi thử: Mạng máy tính'
+description: Địa chỉ IP, mặt nạ mạng, chia mạng con, CIDR và vạch đường, từ giáo trình của Trường Đại học Cần Thơ.
+prompt: Tạo đề thi thử 15 câu, mức vừa, làm trong 30 phút từ tài liệu này về địa chỉ IP, mặt nạ mạng, chia mạng con và vạch đường.
+starts:
+- template: quick
+  prompt: Tạo 5 câu dễ từ tài liệu này để kiểm tra nhanh địa chỉ IP, mặt nạ mạng, chia mạng con và vạch đường.
+- template: deep
+  prompt: Tạo 10 câu khó từ tài liệu này về địa chỉ IP, mặt nạ mạng, chia mạng con và vạch đường, có giải thích từng bước.
+source: mang-may-tinh
+timeLimitMinutes: 30
+questions:
+- topic: Địa chỉ IP
+  question: Địa chỉ IP của mỗi máy tính trên mạng TCP/IP có chiều dài bao nhiêu bit?
+  options:
+  - 32 bit
+  - 16 bit
+  - 48 bit
+  - 64 bit
+  explanation: Mỗi máy tính trên mạng TCP/IP phải được gán một địa chỉ luận lý dài 32 bit, gọi là địa chỉ IP.
+  quote: Mỗi máy tính trên mạng TCP/IP phải được gán một địa chỉ luận lý có chiều dài 32 bits, gọi là địa chỉ
+- topic: Địa chỉ IP
+  question: Trong địa chỉ IP, phần nhận dạng máy tính dùng để làm gì?
+  options:
+  - Xác định một máy tính trong mạng
+  - Xác định giao thức tầng trên
+  - Xác định đường truyền vật lý
+  - Xác định phiên bản IP
+  explanation: Phần nhận dạng máy tính, hay Host Id, được dùng để nhận dạng một máy tính cụ thể trong một mạng.
+  quote: Phần nhận dạng máy tính dùng để nhận dạng một máy tính trong một mạng.
+- topic: Địa chỉ IP
+  question: Giá trị hợp lệ của mỗi byte trong cách viết thập phân có dấu chấm của địa chỉ IP nằm trong khoảng nào?
+  options:
+  - Từ 0 đến 255
+  - Từ 0 đến 127
+  - Từ 1 đến 254
+  - Từ 0 đến 256
+  explanation: Địa chỉ IP dài 32 bit được chia thành bốn byte, mỗi byte có giá trị thập phân từ 0 đến 255.
+  quote: Giá trị của mỗi bytes được viết lại dưới dạng thập phân, với giá trị hợp lệ nằm trong khoản từ 0 đến 255.
+- topic: Địa chỉ IP
+  question: Địa chỉ nào được dùng để kiểm tra giao thức IP trên chính máy hiện tại?
+  options:
+  - 127.0.0.1
+  - 192.168.0.1
+  - 255.255.255.255
+  - 10.0.0.1
+  explanation: Địa chỉ 127.0.0.1 có giá trị cục bộ trong phạm vi một máy tính và thường được dùng để kiểm tra IP trên máy đó.
+  quote: Địa chỉ này thông thường để kiểm tra xem giao thức IP trên máy hiện tại có hoạt động không.
+- topic: Mặt nạ và mạng con
+  question: Mặt nạ mạng mặc định của địa chỉ lớp C là địa chỉ nào?
+  options:
+  - 255.255.255.0
+  - 255.0.0.0
+  - 255.255.255.255
+  - 255.255.0.0
+  explanation: Mặt nạ mạng mặc định tương ứng với lớp C là 255.255.255.0.
+  quote: 'Mặt nạ mạng lớp C : 255.255.255.0'
+- topic: Mặt nạ và mạng con
+  question: Với IP 198.53.147.45 và netmask 255.255.255.0, địa chỉ mạng thu được là gì?
+  options:
+  - 198.53.147.0
+  - 198.53.147.45
+  - 198.0.0.0
+  - 198.53.0.0
+  explanation: Phép AND bit giữa địa chỉ IP và netmask giữ lại ba byte đầu, nên kết quả là 198.53.147.0.
+  quote: Với một địa chỉ IP và một Netmask cho trước, ta có thể dùng phép toán AND BIT để tính ra được địa chỉ mạng mà địa chỉ IP này thuộc về.
+- topic: Mặt nạ và mạng con
+  question: Địa chỉ nào là địa chỉ quảng bá của mạng 10.0.0.0 theo ví dụ trong tài liệu?
+  options:
+  - 10.255.255.255
+  - 10.0.0.1
+  - 10.0.255.255
+  - 10.255.255.0
+  explanation: Địa chỉ quảng bá có tất cả các bit Host Id bằng 1; với mạng 10.0.0.0, địa chỉ này là 10.255.255.255.
+  quote: Là địa chỉ IP mà giá trị của tất cả các bits ở phần nhận dạng máy tính đều là 1, được sử dụng để chỉ tất cả các máy tính trong mạng.
+- topic: Mặt nạ và mạng con
+  question: Một mạng dùng 4 bit cho phần nhận dạng mạng con có thể sử dụng bao nhiêu mạng con theo quy tắc trong tài liệu?
+  options:
+  - 14 mạng con
+  - 12 mạng con
+  - 16 mạng con
+  - 18 mạng con
+  explanation: Bốn bit tạo ra về lý thuyết $2^4=16$ giá trị, nhưng hai giá trị toàn 0 và toàn 1 không được dùng, còn 14 mạng con.
+  quote: Nói tóm lại, với n bits làm phần nhận dạng mạng con ta chỉ có thể phân ra được 2 n -2 mạng con mà thôi.
+- topic: Mặt nạ và mạng con
+  question: Mạng 192.168.1.0 dùng subnet mask 255.255.255.192. Địa chỉ nào là một trong các địa chỉ mạng con được liệt kê?
+  options:
+  - 192.168.1.64
+  - 192.168.1.224
+  - 192.168.1.32
+  - 192.168.1.96
+  explanation: Với mặt nạ 255.255.255.192, các địa chỉ mạng con được liệt kê gồm 192.168.1.0, 192.168.1.64, 192.168.1.128 và 192.168.1.192.
+  quote: Xét trường hợp phân mạng con cho mạng trên sử dụng 2 bits để làm phần nhận dạng mạng con.
+- topic: CIDR và cấp phát
+  question: Trong địa chỉ CIDR 206.13.01.48/25, số 25 cho biết điều gì?
+  options:
+  - 25 bit đầu dùng nhận dạng mạng
+  - 25 bit cuối dùng nhận dạng máy
+  - Địa chỉ có 25 byte
+  - Mạng có 25 router
+  explanation: Ký hiệu /25 cho biết 25 bit đầu của địa chỉ IP được dùng để nhận dạng duy nhất một mạng; các bit còn lại nhận dạng máy tính.
+  quote: Với địa chỉ CIDR 206.13.01.48/25 thì chuỗi số "/25" chỉ ra rằng 25 bits đầu tiên trong địa chỉ IP được dùng để nhận dạng duy nhất một mạng
+- topic: CIDR và cấp phát
+  question: Sơ đồ đánh địa chỉ CIDR ra đời chủ yếu để khắc phục tình trạng nào?
+  options:
+  - Cấp địa chỉ theo lớp làm lãng phí và thiếu địa chỉ IP
+  - Gói tin IP bị phân mảnh khi đi qua nhiều mạng
+  - Máy tính không tự kiểm tra được giao thức IP
+  - Router không có giao diện để nối các mạng với nhau
+  explanation: Cấp địa chỉ theo lớp buộc người cần 100 địa chỉ phải nhận cả một lớp C và bỏ phí phần còn lại, nên Internet thiếu địa chỉ. Các phương án khác không phải lý do tài liệu nêu cho CIDR.
+  quote: Chính vì thế sơ đồ đánh địa chỉ mới CIDR ra đời để khắc phục tình trạng trên.
+- topic: CIDR và cấp phát
+  question: So với cách phân lớp cũ, CIDR cho phép phần nhận dạng mạng có độ dài như thế nào?
+  options:
+  - Từ 13 đến 27 bit
+  - Luôn đúng 32 bit
+  - Chỉ 8, 16 hoặc 24 bit
+  - Từ 1 đến 8 bit
+  explanation: CIDR không giới hạn phần nhận dạng mạng ở các độ dài 8, 16 hoặc 24 bit mà sử dụng phạm vi tổng quát từ 13 đến 27 bit.
+  quote: Thay vì phần nhận dạng mạng được giới hạn với 8, 16 hoặc 24 bits, CIDR sử dụng phần nhận dạng mạng có tính tổng quát từ 13 đến 27 bits.
+- topic: ARP và vạch đường
+  question: Theo bảng chọn đường của router R3, gói tin đến mạng 192.168.1.0 được chuyển đi như thế nào?
+  options:
+  - Tới 192.168.4.1, qua giao diện 192.168.4.3
+  - Tới 192.168.4.3, qua giao diện 192.168.4.1
+  - Tới 192.168.3.1, qua giao diện 192.168.3.3
+  - Tới 192.168.1.2, qua giao diện 192.168.1.0
+  explanation: Với mạng đích 192.168.1.0, router kế tiếp là R1 ở địa chỉ 192.168.4.1 và gói tin đi ra giao diện 192.168.4.3. Đảo hai địa chỉ này là nhầm router kế tiếp với giao diện của chính R3.
+  quote: Bảng chọn đường cho thấy, với đích đến là mạng 192.168.1.0 thì cần phải chuyển gói tin cho router R1 ở địa chỉ 192.168.4.1 thông qua giao diện 192.168.4.3.
+- topic: ARP và vạch đường
+  question: Máy 192.168.3.3 gửi gói tin đến 192.168.1.2. Khung đầu tiên sẽ được gửi đến địa chỉ vật lý của thiết bị nào?
+  options:
+  - Giao diện 192.168.3.1 của router R3
+  - Máy 192.168.3.2
+  - Máy 192.168.1.2
+  - Giao diện 192.168.4.1 của router R1
+  explanation: Đích nằm ngoài mạng 192.168.3.0 nên máy gửi chuyển khung đầu tiên đến router R3 tại 192.168.3.1. Địa chỉ IP đích vẫn là 192.168.1.2.
+  quote: Theo như bảng chọn đường của máy gởi, các gói tin có địa chỉ nằm ngoài mạng 192.168.3.0 sẽ được chuyển đến router R3 (địa chỉ 192.168.3.1).
+- topic: ARP và vạch đường
+  question: Khi gói tin đi qua nhiều mạng, đặc điểm nào luôn đúng?
+  options:
+  - Địa chỉ IP của gói tin luôn không đổi
+  - Mỗi mạng dùng cùng một khung
+  - Địa chỉ MAC của gói tin không đổi
+  - Gói tin chỉ cần một địa chỉ nhận vật lý
+  explanation: Mỗi chặng sử dụng một khung có địa chỉ nhận khác nhau, nhưng địa chỉ của gói tin IP không đổi trong suốt đường đi.
+  quote: Mỗi khung sẽ có địa chỉ nhận khác nhau, tuy nhiên địa chỉ của gói tin thì luôn luôn không đổi.

@@ -7,8 +7,8 @@
      sideways (snap, swipe, chevrons on hover when it overflows), from the templates the server lists for that kind
      (data/templates.js, the skills' profiles). Each tile is a scene drawn from the template's own data in its tone
      (core/sketch.js art) and its icon; under it only the title and a two-line description. A tile fills the composer
-     with the template's request (features/chat-modes.js `cm-template`); nothing is selected or set. Prefix: cx-; tiles
-     tt-. */
+     with the template's request (features/chat-modes.js `cm-template`). With a sample document attached the row
+     gives way to the real documents the template can start from (`startedFrom`). Prefix: cx-; tiles tt-. */
 (() => {
   'use strict';
 
@@ -57,8 +57,19 @@
         <span class="cx-tile__desc" translate="no">${esc(txt(t.description))}</span>
       </button>
     </div>`;
-  /** A mode's starters: its kind's templates. */
-  const templates = mode => templateStrip('Quick starts', (X.chatModes?.templatesOf(mode) || []).map(tile));
+  /** A mode's starters: its kind's templates; once one is pressed, the real documents it starts from take their place. */
+  const templates = mode => { const list = X.chatModes?.templatesOf(mode) || [], on = started(list); return on ? startedFrom(on) : templateStrip('Quick starts', list.map(tile)); };
+  /** The template whose sample document waits in the composer, while it does: { t, sample }. */
+  function started(list) {
+    const at = (X.chat.composer('new').files || []).find(f => f.sample), t = at && list.find(x => x.key === ui('cxStart', {}).key);
+    return t ? { t, sample: at.sample } : null;
+  }
+  /** The real documents a template can start from, each with its first page; the attached one is checked and another takes
+      its place at one press. Above them: back to the templates, and the finished result made from the attached document. */
+  function startedFrom({ t, sample }) {
+    const row = d => X.samples.docCard(d, { act: 'cm-doc', on: d.id === sample, title: d.source.subject[S.lang] || d.source.subject.en, name: d.source.name, meta: `PDF · ${inLang(plural(d.doc.pages, 'page'), `${d.doc.pages} trang`)}` });
+    return `<section class="${cx('cx-docs', arrival())}" aria-labelledby="cx-docs-h"><div class="cx-docs__head"><button type="button" class="cx-docs__back" data-act="cm-back" aria-label="${esc(inLang('Back to quick starts', 'Quay lại các dạng bài'))}">${ic('chevron-left', 'i-sm')}</button><h2 class="cx-docs__title" id="cx-docs-h" translate="no">${esc(txt(t.title))}</h2><a class="link-button" href="#/samples/${sample}">${esc(inLang('See a finished one', 'Xem mẫu làm sẵn'))}</a></div><div class="cx-docs__grid">${X.samples.fitting(t.key).map(row).join('')}</div></section>`;
+  }
 
   /* ═══════════════ Example questions ═══════════════ */
   /** The starters the workspace set for the caller (Assistant settings), else the mode's own examples; six at most. */

@@ -1,0 +1,106 @@
+kind: QUIZ
+order: 2
+featured: false
+mode: practice
+template: deep
+difficulty: HARD
+displayName: 'Đào sâu: Toán rời rạc'
+description: Logic, tập hợp và quy nạp, từ đề giữa kỳ có lời giải của Trường Đại học Khoa học Tự nhiên, ĐHQG Hà Nội.
+prompt: Tạo 10 câu khó từ tài liệu này về logic mệnh đề, tập hợp và quy nạp, có giải thích từng bước.
+starts:
+- template: exam
+  prompt: Tạo đề thi thử 15 câu, mức vừa, làm trong 30 phút từ tài liệu này về logic mệnh đề, tập hợp và quy nạp.
+- template: quick
+  prompt: Tạo 5 câu dễ từ tài liệu này để kiểm tra nhanh logic mệnh đề, tập hợp và quy nạp.
+source: toan-roi-rac
+questions:
+- topic: Logic và tập hợp
+  question: Cho p và q đều đúng. Với mọi giá trị của r, hai mệnh đề $p \to (\neg q \to r)$ và $p \to (\neg q \land r)$ nhận giá trị nào?
+  options:
+  - Mệnh đề thứ nhất đúng, mệnh đề thứ hai sai
+  - Mệnh đề thứ nhất sai, mệnh đề thứ hai đúng
+  - Cả hai mệnh đề đều đúng
+  - Cả hai mệnh đề đều sai
+  explanation: Khi q đúng thì ¬q sai, nên mệnh đề kéo theo ¬q → r đúng; vì p đúng, mệnh đề thứ nhất đúng. Mệnh đề ¬q ∧ r sai, nên mệnh đề thứ hai sai.
+  quote: (a) Hai mệnh đề đã cho không tương đương lôgic.
+- topic: Logic và tập hợp
+  question: Điều kiện nào dưới đây mô tả đúng việc một phần tử x thuộc $A - (B \cap C)$?
+  options:
+  - x thuộc A, đồng thời x không thuộc B hoặc x không thuộc C
+  - x thuộc A, đồng thời x thuộc $B \cap C$
+  - x không thuộc A, đồng thời x không thuộc B hoặc x không thuộc C
+  - x không thuộc A, đồng thời x thuộc B hoặc x thuộc C
+  explanation: Một phần tử thuộc A − (B ∩ C) khi nó thuộc A nhưng không thuộc đồng thời cả B và C. Điều này tương đương với việc nó không thuộc B hoặc không thuộc C.
+  quote: Các tập hợp A − (B ∩ C) và (A − B) ∪ (A − C) có bằng nhau hay không?
+- topic: Logic và tập hợp
+  question: Cho một phần tử x thỏa mãn x thuộc A, x thuộc B và x thuộc C. Kết luận nào đúng về hai tập hợp $A - (B \cap C)$ và $(A - B) \cup (A - C)$ đối với x?
+  options:
+  - x không thuộc cả hai tập hợp
+  - x chỉ thuộc tập hợp thứ hai
+  - x chỉ thuộc tập hợp thứ nhất
+  - x thuộc cả hai tập hợp
+  explanation: Vì x thuộc cả B và C nên x thuộc B ∩ C, do đó x bị loại khỏi A − (B ∩ C). Đồng thời x không thuộc A − B và không thuộc A − C, nên cũng không thuộc hợp của chúng.
+  quote: Hai tập hợp A − (B ∩ C) và (A − B) ∪ (A − C) bằng nhau.
+- topic: Quy nạp mạnh
+  question: Nếu đã biết $a_k \leq 3^k$ và $a_{k-1} \leq 3^{k-1}$, cận trên nào thu được cho $a_{k+1}$ từ công thức truy hồi?
+  options:
+  - $2\cdot3^k+3\cdot3^{k-1}=3^{k+1}$
+  - $2\cdot3^{k-1}+3\cdot3^k=5\cdot3^k$
+  - $3^k+3^{k-1}$
+  - $3^{k+1}+3^{k-1}$
+  explanation: Từ truy hồi, $a_{k+1}=2a_k+3a_{k-1}\leq2\cdot3^k+3\cdot3^{k-1}$. Biểu thức này bằng $(2+1)3^k=3^{k+1}$.
+  quote: Do k ≥ 2, giả thiết quy nạp cho ta P(k) và P(k − 1) đúng
+- topic: Quy nạp mạnh
+  question: Theo truy hồi $a_n = 2a_{n-1} + 3a_{n-2}$ với $a_1=2$ và $a_2=9$, giá trị của $a_3$ là bao nhiêu?
+  options:
+  - '24'
+  - '15'
+  - '18'
+  - '27'
+  explanation: Thay n = 3 vào công thức truy hồi, ta được $a_3=2a_2+3a_1=2\cdot9+3\cdot2=24$.
+  quote: 'Cho dãy {an} được định nghĩa một cách đệ quy như sau: a1 = 2, a2 = 9, an = 2an−1 + 3an−2 (n ≥ 3).'
+- topic: Quy nạp mạnh
+  question: Khi chứng minh bất đẳng thức $a_n \leq 3^n$ tại bước từ k sang k+1, những giả thiết quy nạp nào cần được sử dụng trực tiếp?
+  options:
+  - Cả $a_k \leq 3^k$ và $a_{k-1} \leq 3^{k-1}$
+  - Chỉ $a_k \leq 3^k$
+  - Chỉ hai mệnh đề cơ sở tại n = 1 và n = 2
+  - Chỉ $a_{k-1} \leq 3^{k-1}$
+  explanation: Công thức của $a_{k+1}$ chứa cả $a_k$ và $a_{k-1}$, nên cần áp dụng hai bất đẳng thức tương ứng. Đây là lý do bước quy nạp sử dụng các giả thiết đã đúng với mọi chỉ số không vượt quá k.
+  quote: Do k ≥ 2, giả thiết quy nạp cho ta P(k) và P(k − 1) đúng
+- topic: Quy nạp cấu trúc
+  question: Cặp nào sau đây không thể thu được từ (0, 0) sau đúng hai bước đệ quy?
+  options:
+  - (4, 5)
+  - (4, 6)
+  - (6, 4)
+  - (5, 5)
+  explanation: Mỗi bước làm tổng hai thành phần tăng thêm 5, nên sau hai bước tổng phải bằng 10. Cặp (4, 5) có tổng 9 nên không thu được; ba cặp còn lại đều có tổng 10 và tạo được bằng hai bước.
+  quote: Nếu (a, b) ∈ S, thì (a + 2, b + 3) ∈ S và (a + 3, b + 2) ∈ S
+- topic: Quy nạp cấu trúc
+  question: Bắt đầu từ cặp (0, 0), cặp nào có thể thu được sau đúng một bước đệ quy?
+  options:
+  - (2, 3)
+  - (1, 1)
+  - (4, 5)
+  - (3, 3)
+  explanation: Mỗi bước cho phép thay (a, b) bằng (a + 2, b + 3) hoặc (a + 3, b + 2). Từ (0, 0), hai cặp có thể tạo ra là (2, 3) và (3, 2).
+  quote: Nếu (a, b) ∈ S, thì (a + 2, b + 3) ∈ S và (a + 3, b + 2) ∈ S
+- topic: Quy nạp cấu trúc
+  question: Nếu một cặp trong S có tổng hai thành phần bằng 10, tổng của mỗi cặp được tạo ra từ nó bằng bao nhiêu?
+  options:
+  - '15'
+  - '10'
+  - '12'
+  - '13'
+  explanation: Mỗi phép biến đổi cộng thêm 2 và 3, hoặc 3 và 2, nên tổng luôn tăng thêm 5. Vì vậy từ tổng 10, mỗi cặp con có tổng bằng 15.
+  quote: Thật vậy, với cặp (a + 2, b + 3), ta có (a + 2) + (b + 3) = (a + b) + 5.
+- topic: Phương trình nghiệm nguyên
+  question: Xét phương trình $x^4+y^4=100$ với x, y nguyên dương. Nếu x = 2 thì giá trị lớn nhất của $x^4+y^4$ là bao nhiêu?
+  options:
+  - '97'
+  - '32'
+  - '82'
+  - '162'
+  explanation: Với x = 2, y chỉ có thể là 1, 2 hoặc 3. Các tổng tương ứng là 17, 32 và 97, nên giá trị lớn nhất là 97.
+  quote: Do x ∈ Z +, ta có 1 ≤ x ≤ 3.

@@ -300,6 +300,16 @@ function smallTalk(q) {
     : `I’m the ${curWs().name} assistant. I answer from the knowledge you can access and cite the documents I use. Ask me about a policy, a process or a document.`;
   return { text, citations: [], activity: [], files: false };
 }
+/** Looking for one of your own files ("find the quiz I just made", "send the link again"): they are looked up by name, type
+    and date (`find_resources`), and the answer is the link that opens it — a quiz or a report on its own page. Never an address that opens nothing. */
+const OWN_FILE = /\bmy (?:files?|quiz|report|draft)\b|\bi (?:just )?(?:made|created|uploaded)\b|\b(?:send|give|resend)\b.*\blink\b|tệp của tôi|tôi (?:mới |vừa )?(?:tạo|tải lên)|(?:gửi|cho).*\blink\b/i;
+function ownFile(q) {
+  const works = (D.works || []).filter(w => w.owner === me().id && w.status === 'ready'), docs = D.docs.filter(d => d.kb === mineKb() && !d.archived);
+  const all = [...works.map(w => ({ title: w.title, at: w.created || w.changed || 0, to: `/work/${w.id}`, w: w.kind })), ...docs.map(d => ({ title: docTitle(d), at: d.updated || 0, to: `/doc/${d.id}` }))]
+    .sort((a, b) => b.at - a.at);
+  const f = (/quiz|đề/i.test(q) && all.find(x => x.w === 'quiz')) || (/report|báo cáo/i.test(q) && all.find(x => x.w === 'report')) || all[0];
+  return f && { text: `[${f.title}](${f.to})`, citations: [], activity: [{ kind: 'find', label: 'Looked for files' }], files: false };
+}
 function answer(q, scope = [], fileNames = [], space = null) {
   const readable = visibleKbs().filter(canReadKb);
   const inScope = id => !scope.length || scope.includes(id);
@@ -310,7 +320,7 @@ function answer(q, scope = [], fileNames = [], space = null) {
   const table = ANSWER_TABLES[S.ws];
   const t = (table?.answers || ANSWERS).find(x => x.k.test(q) && (!x.when || x.when()));
   if (t?.live) return t.live(q);
-  const chat = !fileNames.length && smallTalk(q);
+  const chat = !fileNames.length && (smallTalk(q) || (!t && OWN_FILE.test(q) && ownFile(q)));
   if (chat) return chat;
   const ctx = { q, p: me().profile || null };
   const files = t?.files ?? table?.files;
@@ -545,7 +555,7 @@ function userHtml(m) {
     behind an answer or a file (a secure workspace, instructions, code, looking at a file, saving it) is not shown: the
     answer and the file card are its result. A kind not listed here shows nothing. While such a step runs, the live row
     only says the assistant is working. */
-const STEPS = { search: { icon: 'search', live: 'Searching your knowledge' }, read: { icon: 'file-text', live: 'Reading a document' } };
+const STEPS = { search: { icon: 'search', live: 'Searching your knowledge' }, find: { icon: 'search', live: 'Looking for files' }, read: { icon: 'file-text', live: 'Reading a document' } };
 const stepShown = s => !!STEPS[s.k];
 /** Flow entries the reader sees: notes, limits and the steps shown. */
 const visibleWork = s => s.k === 'note' || s.k === 'limit' || stepShown(s);
@@ -582,6 +592,7 @@ function liveLabel(s) {
 function stepsSummary(m) {
   const steps = (m.work || []).filter(s => !s.live && stepShown(s)); const parts = [];
   const search = steps.find(s => s.k === 'search'); if (search) parts.push(clean(search.label));
+  const find = steps.find(s => s.k === 'find'); if (find) parts.push(clean(find.label));
   const reads = steps.filter(s => s.k === 'read');
   if (reads.length) parts.push(reads.length === 1 && reads[0].doc ? `Read ${stemName(docById(reads[0].doc)?.name)}` : 'Read the closest matches');
   const arts = m.artifacts || [], files = arts.filter(r => !r.work);
@@ -900,10 +911,9 @@ P.chats = ({ query = {} } = {}) => {
   const head = { title: isNew ? `Welcome, ${me().name}` : D.assistant?.welcome || inLang('What would you like to ask today?', 'Bạn cần hỏi gì hôm nay?'), lead: (isNew && M?.isDefault(key) && inLang('Ask, practise and write reports from documents.', 'Hỏi, luyện tập và viết báo cáo từ tài liệu.')) || (mode ? M.txt(mode.description) : 'Answers come from the documents you can read, each with its source.') };
   const hasTemplates = !!mode && M.templatesOf(mode).length > 0;
   const loading = pageLoading(), fresh = arrival();
-  // First use (features/samples.js): samples come before the mode's quick starts; Ask's example questions only show with the
-  // workspace's own starters over documents to ask about. With work of one's own, New chat is as it always was.
-  const samples = X.samples.home(mode, M?.isDefault(key) ?? true);
-  const first = samples.stage !== 'own';
+  // First use (features/samples.js): Ask offers questions on real documents; its own example questions only show with the
+  // workspace's own starters over documents to ask about.
+  const samples = X.samples.home(mode), first = samples.asks;
   const starters = (hasTemplates ? X.chatExamples?.templates(mode) : !first || (X.assistantStarters?.().length && X.samples.hasKnowledge()) ? X.chatExamples?.questions(mode) : '') || '';
   let rest = '';
   if (!hasTemplates && !loading) {
@@ -917,8 +927,8 @@ P.chats = ({ query = {} } = {}) => {
   return `<div class="chat-canvas chat-drop" data-drop="new"${loading ? ' aria-busy="true"' : ''}><div class="chat-canvas__inner">
     <h1 class="chat-canvas__title">${esc(head.title)}</h1>
     ${head.lead ? `<p class="chat-canvas__lead">${esc(head.lead)}</p>` : ''}
-    <div class="chat-ask" id="chat-ask">${M ? M.selector(key) : ''}${composerHtml({ key: 'new', holder: c, lg: true, placeholder: mode ? M.txt(mode.placeholder) : '' })}${quotaNote()}${first && hasTemplates && !samples.hidden ? '' : starters}</div>
-    ${first ? samples.html : ''}${first && hasTemplates && !samples.hidden ? starters : ''}${rest}${first ? '' : samples.html}
+    <div class="chat-ask" id="chat-ask">${M ? M.selector(key) : ''}${composerHtml({ key: 'new', holder: c, lg: true, placeholder: mode ? M.txt(mode.placeholder) : '' })}${quotaNote()}${starters}</div>
+    ${first ? samples.html : ''}${rest}${first ? '' : samples.html}
   </div></div>`;
 };
 AFTER.chats = ({ changed }) => { if (changed) { cui().panel = null; cui().edit = null; } afterComposer(changed); X.chatModes?.after(); };
@@ -1310,7 +1320,7 @@ A['esc-page'] = () => {
 const touch = () => matchMedia('(hover: none)').matches;
 const TOUR = [
   { id: 'ask', sel: '#chat-ask', title: 'Ask anything', body: () => `Answers come only from documents you can read in ${curWs().name}, with their sources. Attach files or choose what to search; the suggestions are questions people in your role ask.` },
-  { id: 'start', sel: '#home-samples', title: inLang('Try a sample', 'Thử với tài liệu mẫu'), body: () => inLang('Finished results from a sample document: answer a question, read an answer with its source, open a report.', 'Kết quả đã làm xong từ tài liệu mẫu: trả lời một câu hỏi, đọc câu trả lời có nguồn, mở một báo cáo.') },
+  { id: 'start', sel: '#home-samples', title: inLang('Try a sample', 'Thử với tài liệu mẫu'), body: () => inLang('Questions on real documents. Press one and the document is attached with the question, ready to send.', 'Câu hỏi trên tài liệu thật. Bấm một câu là tài liệu được đính kèm cùng câu hỏi, chỉ cần gửi.') },
   { id: 'knowledge', sel: '#nav-knowledge', title: 'Knowledge', body: () => 'Everything the workspace holds, by domain, work, document type and audience. A topic opens its documents.' },
   { id: 'chat', sel: '#nav-chat', title: 'New chat', body: () => 'Come back here any time to start a conversation. Your conversations are listed under Recent, lower in the sidebar.' },
   { id: 'search', sel: '#side-search, #topbar-search', title: 'Find anything', body: () => touch() ? 'Search conversations, documents and pages.' : 'Search conversations, documents and pages, or press ⌘K.' },

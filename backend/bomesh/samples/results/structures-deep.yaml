@@ -1,0 +1,106 @@
+kind: QUIZ
+order: 7
+featured: false
+mode: practice
+template: deep
+difficulty: HARD
+displayName: 'Đào sâu: Cấu trúc dữ liệu'
+description: 'Cây nhị phân và cây nhị phân tìm kiếm: duyệt, tìm, thêm, xóa, từ sách Open Data Structures.'
+prompt: Tạo 10 câu khó từ tài liệu này về cây nhị phân và cây nhị phân tìm kiếm, có giải thích từng bước. Viết bằng tiếng Việt.
+starts:
+- template: exam
+  prompt: Tạo đề thi thử 15 câu, mức vừa, làm trong 30 phút từ tài liệu này về cây nhị phân và cây nhị phân tìm kiếm. Viết bằng tiếng Việt.
+- template: quick
+  prompt: Tạo 5 câu dễ từ tài liệu này để kiểm tra nhanh cây nhị phân và cây nhị phân tìm kiếm. Viết bằng tiếng Việt.
+source: cau-truc-du-lieu
+questions:
+- topic: Đặc trưng cây nhị phân
+  question: Một nút có cây con trái cao 2 và không có cây con phải. Theo cách tính chiều cao được nêu, chiều cao của nút này là bao nhiêu?
+  options:
+  - '3'
+  - '1'
+  - '2'
+  - '4'
+  explanation: Chiều cao được tính bằng 1 cộng giá trị lớn hơn giữa hai cây con; cây con rỗng có chiều cao -1. Vì vậy, chiều cao là $1 + \max(2,-1) = 3$.
+  quote: 'To compute the height of a node u, we can compute the height of u’s two subtrees, take the maximum, and add one:'
+- topic: Đặc trưng cây nhị phân
+  question: Một cây có gốc A, A có hai con trái B và phải C, B có hai con D và E, còn C có con trái F. Duyệt theo chiều rộng sẽ xử lý các nút theo thứ tự nào?
+  options:
+  - A, B, C, D, E, F
+  - D, E, B, F, C, A
+  - A, B, D, E, C, F
+  - A, C, B, F, E, D
+  explanation: Duyệt theo chiều rộng dùng hàng đợi, nên xử lý hết các nút ở một mức trước khi chuyển xuống mức kế tiếp. Trong cùng một mức, các nút được xử lý từ trái sang phải.
+  quote: In a breadth-first traversal, the nodes are visited level-by-level starting at the root and moving down, visiting the nodes at each level from left to right (see Figure 6.4).
+- topic: Đặc trưng cây nhị phân
+  question: Một cây nhị phân có 7 nút thực và được bổ sung các nút ngoài cho những con bị thiếu. Có bao nhiêu nút ngoài trong cây đã bổ sung?
+  options:
+  - '8'
+  - '6'
+  - '7'
+  - '9'
+  explanation: Cây nhị phân có n nút thực thì có n + 1 nút ngoài. Với 7 nút thực, số nút ngoài là 8.
+  quote: Any node that does not have a left child has an external node as its left child, and, correspondingly, any node that does not have a right child has an external node as its right child (see Figure 6.2.b).
+- topic: Đặc trưng cây nhị phân
+  question: Một cây nhị phân rất cao được duyệt bằng hàm đệ quy. Rủi ro nào tăng theo chiều cao của cây?
+  options:
+  - Bộ nhớ ngăn xếp có thể bị cạn
+  - Tính chất tìm kiếm bị mất
+  - Số con của mỗi nút tăng
+  - Số nút ngoài bị giảm
+  explanation: Độ sâu đệ quy tối đa bằng chiều cao của cây. Khi cây quá cao, các lời gọi đệ quy có thể dùng nhiều ngăn xếp hơn bộ nhớ cho phép và gây lỗi.
+  quote: If the height of the tree is very large, then this recursion could very well use more stack space than is available, causing a crash.
+- topic: Tìm kiếm và cập nhật
+  question: Khi tìm giá trị 7 tại một nút có giá trị 10 trong cây nhị phân tìm kiếm, bước tiếp theo đúng là gì?
+  options:
+  - Đi sang cây con trái
+  - Xóa nút hiện tại
+  - Trả về nút hiện tại
+  - Đi sang cây con phải
+  explanation: Tính chất cây nhị phân tìm kiếm đặt các giá trị nhỏ hơn giá trị của nút vào cây con trái. Vì 7 nhỏ hơn 10, quá trình tìm kiếm phải đi sang trái.
+  quote: For a node, u, every data value stored in the subtree rooted at u.left is less than u.x and every data value stored in the subtree rooted at u.right is greater than u.x.
+- topic: Tìm kiếm và cập nhật
+  question: Tìm 10 trong cây nhị phân tìm kiếm nhưng không thấy. Nút cuối cùng mà phép tìm rẽ trái là 12, nút cuối cùng rẽ phải là 9. Giá trị nhỏ nhất trong cây lớn hơn 10 là bao nhiêu?
+  options:
+  - '12'
+  - '9'
+  - '11'
+  - Chưa xác định được
+  explanation: Phép tìm rẽ trái khi giá trị cần tìm nhỏ hơn giá trị của nút. Nút cuối cùng như vậy chứa giá trị nhỏ nhất trong cây lớn hơn giá trị cần tìm, tức 12. Nút 9 là giá trị lớn nhất nhỏ hơn 10.
+  quote: If we look at the last node, u, at which Case 1 occurred, we see that u.x is the smallest value in the tree that is greater than x.
+- topic: Tìm kiếm và cập nhật
+  question: Một nút cần xóa trong cây nhị phân tìm kiếm có cả con trái và con phải. Cách thay thế nào duy trì được tính chất của cây theo thuật toán đã nêu?
+  options:
+  - Chọn giá trị nhỏ nhất ở cây con phải
+  - Chọn giá trị lớn nhất ở cây con phải
+  - Chọn giá trị nhỏ nhất ở cây con trái
+  - Chọn giá trị của nút gốc
+  explanation: Thuật toán chọn nút nhỏ nhất trong cây con phải, tức phần tử kế tiếp theo thứ tự, để thay giá trị của nút cần xóa. Nút được chọn không có con trái nên có thể loại bỏ dễ dàng hơn.
+  quote: Deleting a value (11) from a node, u, with two children is done by replacing u’s value with the smallest value in the right subtree of u.
+- topic: Tìm kiếm và cập nhật
+  question: Thêm giá trị x vào cây nhị phân tìm kiếm đã có sẵn x thì kết quả là gì?
+  options:
+  - Không thêm nút mới
+  - Thay giá trị nút tìm thấy bằng x lần nữa
+  - Thêm x làm con trái của nút tìm thấy
+  - Thêm x làm con phải của nút tìm thấy
+  explanation: Nếu giá trị đã tồn tại, thao tác thêm không cần chèn thêm nút. Cây giữ nguyên cấu trúc và tập giá trị.
+  quote: return false; // u.x is already in the tree
+- topic: Tìm kiếm và cập nhật
+  question: Khi thêm một giá trị mới vào cây nhị phân tìm kiếm, phần nào của quá trình có thời gian tỉ lệ với chiều cao của nút mới được thêm?
+  options:
+  - Tìm kiếm vị trí chèn
+  - Tạo giá trị nút mới
+  - Tăng biến đếm số nút
+  - Khởi tạo trường parent
+  explanation: Phần tốn thời gian nhất là lần tìm kiếm ban đầu để đi từ gốc đến vị trí chèn. Độ dài đường đi này tỉ lệ với chiều cao của nút mới.
+  quote: The most time-consuming part of this process is the initial search for x, which takes an amount of time proportional to the height of the newly added node u.
+- topic: Duyệt và cài đặt
+  question: Một cài đặt cây nhị phân không lưu con trỏ parent nhưng vẫn cần duyệt cây không đệ quy. Cấu trúc bổ sung nào cần được dùng để theo dõi đường đi đến gốc?
+  options:
+  - Một ngăn xếp lưu đường đi
+  - Một hàng đợi lưu các lá
+  - Một mảng chỉ lưu các nút ngoài
+  - Một biến lưu chiều cao cây
+  explanation: Không có con trỏ parent, thuật toán không thể lần ngược trực tiếp từ nút hiện tại. Vì vậy, nó cần một List hoặc Stack để lưu đường đi từ nút hiện tại về gốc.
+  quote: When this is the case, a non-recursive implementation is still possible, but the implementation has to use a List (or Stack) to keep track of the path from the current node to the root.

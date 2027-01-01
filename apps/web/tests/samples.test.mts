@@ -4,8 +4,7 @@ import test from "node:test";
 // Resolves the modules' aliased imports; the modules below must load after it.
 import "./support/register-aliases.mjs";
 
-const { featuredTrio, otherSamples, ownFileRequest, placeInSource, quizSetup, sampleStart, samplesOfKinds } = await import("../src/modules/samples/model.ts");
-const { lastTried } = await import("../src/modules/samples/state.ts");
+const { ownFileRequest, placeInSource, quizSetup, samplesFor, sampleStart, samplesOfKinds } = await import("../src/modules/samples/model.ts");
 const { isNewMember, ownStarters } = await import("../src/modules/chat/newChat.ts");
 const { aiQuotaOf } = await import("../src/modules/chat/quota.ts");
 const { MEMBER_NAV, YOUR_WORK_NAV, canSeeNavItem } = await import("../src/lib/navigation.ts");
@@ -15,11 +14,6 @@ const exam = { name: "samples/exam", kind: "QUIZ", outline: { questionCount: 15,
 const answer = { name: "samples/answer", kind: "ANSWER", featured: true, prompt: "Khi nào bị cảnh báo?" } as const;
 const report = { name: "samples/report", kind: "REPORT", featured: true, prompt: "Viết báo cáo phòng khám" } as const;
 const ALL = [exam, report, quiz, answer];
-
-test("New chat shows one featured sample of each kind: practise, ask, report", () => {
-  assert.deepEqual(featuredTrio(ALL), [quiz, answer, report]);
-  assert.deepEqual(featuredTrio([exam]), []);
-});
 
 test("an empty screen gets the kinds it asks for, the featured one first, never the same twice", () => {
   assert.deepEqual(samplesOfKinds(ALL, ["QUIZ", "REPORT"]), [quiz, report]);
@@ -33,8 +27,16 @@ test("a quick start takes the sample made with its template, else one whose docu
   assert.equal(sampleStart([quiz, made], "thesis"), null);
 });
 
-test("after a sample, the other featured ones come first", () => {
-  assert.deepEqual(otherSamples(ALL, quiz, 2), [report, answer]);
+test("a template starts from the chosen document; the documents offered fit it, each once", () => {
+  const quick = (prompt: string) => [{ template: "quick", prompt }];
+  const network = { ...exam, name: "samples/network", template: "exam", prompt: "Đề mạng", starts: quick("5 câu về mạng"), source: { fileName: "mang.pdf" } };
+  const logic = { ...exam, name: "samples/logic", template: "deep", prompt: "Đào sâu logic", starts: quick("5 câu về logic"), source: { fileName: "logic.pdf" } };
+  const again = { ...logic, name: "samples/logic-2" };
+  assert.equal(sampleStart([network, logic], "quick", "logic")?.prompt, "5 câu về logic");
+  // A document that doesn't fit the template gives way to one that does.
+  assert.equal(sampleStart([network, logic], "exam", "logic")?.sample, network);
+  assert.deepEqual(samplesFor([network, logic, again], "quick"), [network, logic]);
+  assert.deepEqual(samplesFor([network, logic], "deep"), [logic]);
 });
 
 test("the request for one's own file keeps the settings and none of the sample's subject", () => {
@@ -48,13 +50,6 @@ test("the request for one's own file keeps the settings and none of the sample's
 test("a place in the source reads inside a sentence", () => {
   assert.equal(placeInSource("Trang 5 · Điều 18"), "trang 5");
   assert.equal(placeInSource(undefined), "");
-});
-
-test("the sample opened last leads; one no longer listed doesn't count", () => {
-  const state = { hidden: false, tried: { quiz: { at: 1, right: 4, total: 5 }, gone: { at: 9 }, answer: { at: 2 } } };
-  assert.equal(lastTried(state, ["quiz", "answer"])?.id, "answer");
-  assert.deepEqual(lastTried(state, ["quiz"]), { id: "quiz", at: 1, right: 4, total: 5 });
-  assert.equal(lastTried({ hidden: false, tried: {} }, ["quiz"]), null);
 });
 
 test("a new member is one of the last 30 days; an unknown join time is not new", () => {

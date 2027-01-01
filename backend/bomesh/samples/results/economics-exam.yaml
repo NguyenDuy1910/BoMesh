@@ -1,0 +1,152 @@
+kind: QUIZ
+order: 6
+featured: false
+mode: practice
+template: exam
+difficulty: BALANCED
+displayName: 'Thi thử: Kinh tế vi mô'
+description: Độ co giãn theo giá, cách tính và tác động đến doanh thu, từ giáo trình của University of Victoria.
+prompt: Tạo đề thi thử 15 câu, mức vừa, làm trong 30 phút từ tài liệu này về độ co giãn theo giá và doanh thu. Viết bằng tiếng Việt.
+starts:
+- template: quick
+  prompt: Tạo 5 câu dễ từ tài liệu này để kiểm tra nhanh độ co giãn theo giá và doanh thu. Viết bằng tiếng Việt.
+- template: deep
+  prompt: Tạo 10 câu khó từ tài liệu này về độ co giãn theo giá và doanh thu, có giải thích từng bước. Viết bằng tiếng Việt.
+source: kinh-te-vi-mo
+timeLimitMinutes: 30
+questions:
+- topic: Tính độ co giãn
+  question: Độ co giãn theo giá của cầu được xác định bằng cách nào?
+  options:
+  - Phần trăm thay đổi của lượng cầu chia cho phần trăm thay đổi của giá
+  - Mức thay đổi của lượng cầu chia cho mức thay đổi của thu nhập
+  - Phần trăm thay đổi của giá chia cho phần trăm thay đổi của lượng cầu
+  - Mức thay đổi của giá chia cho mức thay đổi của lượng cung
+  explanation: Độ co giãn theo giá của cầu đo mức độ phản ứng của lượng cầu đối với thay đổi giá bằng phần trăm thay đổi của lượng cầu chia cho phần trăm thay đổi của giá.
+  quote: The own price elasticity of demand is the percentage change in the quantity demanded of a good or service divided by the percentage change in the price.
+- topic: Tính độ co giãn
+  question: Một mức giá tăng 2% làm lượng cầu giảm 6%. Giá trị tuyệt đối của độ co giãn theo giá của cầu là bao nhiêu?
+  options:
+  - '3'
+  - 0,33
+  - '2'
+  - '8'
+  explanation: Giá trị tuyệt đối của độ co giãn bằng 6% chia cho 2%, nên kết quả là 3.
+  quote: Suppose that a 2% increase in price results in a 6% decrease in quantity demanded.
+- topic: Tính độ co giãn
+  question: Theo phương pháp trung điểm, tại sao cùng hai điểm trên đường cầu lại cho cùng một độ co giãn khi đi theo hai hướng?
+  options:
+  - Vì mẫu số sử dụng giá trị trung bình của hai điểm
+  - Vì mẫu số sử dụng giá trị cũ
+  - Vì độ co giãn không phụ thuộc vào giá
+  - Vì lượng cầu luôn không đổi
+  explanation: Phương pháp trung điểm dùng giá trị trung bình của giá và lượng ở hai điểm làm mẫu số, nên kết quả không phụ thuộc vào hướng di chuyển giữa hai điểm.
+  quote: This is because the denominator is an average
+- topic: Tính độ co giãn
+  question: Giá cà phê giảm từ 4,50 đô la xuống 3 đô la, còn lượng bán tăng từ 4 lên 6. Độ co giãn theo giá của cầu theo phương pháp trung điểm bằng bao nhiêu?
+  options:
+  - '1'
+  - 0,67
+  - 1,5
+  - '2'
+  explanation: Phần trăm thay đổi theo trung điểm của lượng là 40% và của giá là 40% về giá trị tuyệt đối, nên độ co giãn bằng 1.
+  quote: This method gives us a sort of average elasticity of demand over two points on our curve.
+- topic: Tính độ co giãn
+  question: Tại điểm A, đường cầu có giá 4,5 đô la, lượng cầu 4 đơn vị và nghịch đảo độ dốc bằng 1,33. Độ co giãn theo phương pháp điểm tại A xấp xỉ bằng bao nhiêu?
+  options:
+  - 1,5
+  - 0,75
+  - '1'
+  - 4,5
+  explanation: 'Công thức điểm cho kết quả bằng nghịch đảo độ dốc nhân với giá chia cho lượng: $1,33 \times \frac{4,5}{4} \approx 1,5$.'
+  quote: = 0.75, which means the inverse is 1/0.75 = 1.33.
+- topic: Tính độ co giãn
+  question: Một doanh nghiệp có độ co giãn theo giá của cung bằng 0,5. Nếu giá tăng 1%, lượng cung sẽ thay đổi như thế nào?
+  options:
+  - Tăng 0,5%
+  - Giảm 0,5%
+  - Tăng 5%
+  - Tăng 2%
+  explanation: Độ co giãn cung bằng phần trăm thay đổi của lượng cung chia cho phần trăm thay đổi của giá, nên giá tăng 1% làm lượng cung tăng 0,5%.
+  quote: The own price elasticity of supply is the percentage change in quantity supplied divided by the percentage change in price.
+- topic: Phân loại độ co giãn
+  question: Nếu giá trị tuyệt đối của độ co giãn theo giá của cầu lớn hơn 1, cầu được phân loại là gì?
+  options:
+  - Cầu co giãn
+  - Cầu không co giãn
+  - Cầu co giãn đơn vị
+  - Cầu hoàn toàn không co giãn
+  explanation: Cầu co giãn có độ co giãn lớn hơn 1, nghĩa là lượng cầu phản ứng theo tỷ lệ lớn hơn thay đổi của giá.
+  quote: An elastic demand is one in which the elasticity is greater than one, indicating a high responsiveness to changes in price.
+- topic: Phân loại độ co giãn
+  question: Khi phần trăm thay đổi của lượng cầu bằng phần trăm thay đổi của giá về giá trị tuyệt đối, cầu thuộc loại nào?
+  options:
+  - Cầu co giãn đơn vị
+  - Cầu co giãn
+  - Cầu không co giãn
+  - Cầu hoàn toàn co giãn
+  explanation: Độ co giãn bằng 1 khi phần trăm thay đổi của lượng bằng phần trăm thay đổi của giá, đó là cầu co giãn đơn vị.
+  quote: This responsiveness can be labelled as elastic (e > 1), unit elastic (e = 1), and inelastic (e < 1).
+- topic: Phân loại độ co giãn
+  question: Một đường cầu thẳng đứng biểu thị độ co giãn theo giá của cầu bằng bao nhiêu?
+  options:
+  - '0'
+  - Vô hạn
+  - 0,5
+  - '1'
+  explanation: Trên đường cầu thẳng đứng, giá có thể thay đổi nhưng lượng cầu không đổi, nên độ co giãn bằng 0.
+  quote: If you increase the price, quantity demanded does not change.
+- topic: Phân loại độ co giãn
+  question: Một người tiêu dùng sẽ không mua bất kỳ đơn vị nào nếu giá tăng dù chỉ một chút. Tình huống này mô tả loại cầu nào?
+  options:
+  - Cầu hoàn toàn co giãn
+  - Cầu không co giãn
+  - Cầu hoàn toàn không co giãn
+  - Cầu co giãn đơn vị
+  explanation: Khi một thay đổi rất nhỏ của giá làm lượng cầu giảm vô hạn về 0, cầu được xem là hoàn toàn co giãn.
+  quote: Imagine a product where if the price increased, even slightly, you wouldn’t buy any it anymore.
+- topic: Phân loại độ co giãn
+  question: Trong so sánh tương đối giữa hai đường cầu, đường nào được xem là tương đối co giãn hơn?
+  options:
+  - Đường gần với đường nằm ngang hơn
+  - Đường có giá khởi điểm cao hơn
+  - Đường có điểm trung vị thấp hơn
+  - Đường gần với đường thẳng đứng hơn
+  explanation: Đường gần với trạng thái hoàn toàn co giãn, tức gần nằm ngang hơn, phản ứng tương đối mạnh hơn trước thay đổi của giá.
+  quote: The best way to determine which is more elastic or inelastic is to compare each curve to the extremes.
+- topic: Độ co giãn và doanh thu
+  question: Khi giá tăng, doanh thu của người bán chịu tác động bởi hai hiệu ứng nào?
+  options:
+  - Hiệu ứng giá và hiệu ứng lượng
+  - Hiệu ứng cung và hiệu ứng thu nhập
+  - Hiệu ứng thu nhập và hiệu ứng thay thế
+  - Hiệu ứng thay thế và hiệu ứng cung
+  explanation: Giá tăng làm doanh thu trên mỗi đơn vị bán ra tăng, đó là hiệu ứng giá, nhưng làm số lượng bán giảm, đó là hiệu ứng lượng.
+  quote: When you increase price, you increase revenue on units sold (The Price Effect).
+- topic: Độ co giãn và doanh thu
+  question: Một cửa hàng tăng giá tại đoạn cầu co giãn. Điều gì có khả năng xảy ra với doanh thu?
+  options:
+  - Doanh thu giảm vì hiệu ứng lượng lớn hơn
+  - Doanh thu đạt cực đại ngay lập tức
+  - Doanh thu tăng vì hiệu ứng giá lớn hơn
+  - Doanh thu không đổi vì cầu co giãn
+  explanation: Ở đoạn cầu co giãn, phần trăm giảm của lượng lớn hơn phần trăm tăng của giá, nên hiệu ứng lượng lấn át hiệu ứng giá và doanh thu giảm.
+  quote: The quantity effect outweighs the price effect, meaning if we decrease prices, the revenue gained from the more units sold will outweigh the revenue lost from the decrease in price.
+- topic: Độ co giãn và doanh thu
+  question: Doanh thu đạt mức tối đa tại điểm nào trên đường cầu theo tài liệu?
+  options:
+  - Điểm cầu co giãn đơn vị
+  - Điểm cầu co giãn
+  - Điểm cầu không co giãn
+  - Điểm cầu hoàn toàn co giãn
+  explanation: Khi cầu co giãn đơn vị, hiệu ứng giá và hiệu ứng lượng cân bằng nhau, nên doanh thu đạt mức tối đa.
+  quote: The first thing to note is that revenue is maximized at the point where elasticity is unit elastic.
+- topic: Độ co giãn và doanh thu
+  question: Nếu doanh thu của một cửa hàng tăng, chi tiêu của người tiêu dùng cho hàng hóa đó thay đổi thế nào?
+  options:
+  - Tăng, vì đó là khoản tiền người mua trả
+  - Không đổi, vì chỉ người bán chịu tác động
+  - Giảm, vì doanh thu và chi tiêu đối lập nhau
+  - Giảm một nửa so với mức tăng của doanh thu
+  explanation: Mỗi đồng doanh thu của người bán tương ứng với một đồng người tiêu dùng chi ra, nên doanh thu tăng thì chi tiêu cũng tăng.
+  quote: Therefore, if the firm’s revenue is rising, then the consumer’s expenditure is rising as well.

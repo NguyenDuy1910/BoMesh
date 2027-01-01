@@ -16,10 +16,23 @@ _MARKER = re.compile(r"\s*\[\d+\]")
 _MARKDOWN = re.compile(r"\*\*|`|^\s*(?:[-*]|\d+\.)\s+", re.MULTILINE)
 
 
+class SampleOriginMessage(ProtoMessage):
+    title: str | None = None
+    authors: str | None = None
+    publisher: str | None = None
+    uri: str | None = None
+    license: str | None = None
+    license_uri: str | None = None
+    changes: str | None = None
+
+
 class SampleDocumentMessage(ProtoMessage):
     display_name: str | None = None
     file_name: str | None = None
     page_count: int | None = None
+    subject: dict[str, str] | None = None
+    language_code: str | None = None
+    origin: SampleOriginMessage | None = None
 
 
 class SampleOutlineMessage(ProtoMessage):
@@ -123,6 +136,9 @@ def sample_message(sample: Sample, *, full: bool) -> SampleMessage:
             display_name=sample.source.display_name,
             file_name=sample.source.file_name,
             page_count=sample.source.page_count,
+            subject=dict(sample.source.subject),
+            language_code=sample.source.language,
+            origin=SampleOriginMessage(**sample.source.origin.model_dump()),
         ),
         outline=_outline(sample),
         preview=_preview(sample),

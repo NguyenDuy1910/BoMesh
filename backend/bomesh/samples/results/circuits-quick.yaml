@@ -1,0 +1,61 @@
+kind: QUIZ
+order: 9
+featured: false
+mode: practice
+template: quick
+difficulty: EASY
+displayName: 'Kiểm tra nhanh: Mạch điện'
+description: Năm câu về định luật Kirchhoff về điện áp, từ bộ học liệu điện tử của Tony Kuphaldt.
+prompt: Tạo 5 câu dễ từ tài liệu này để kiểm tra nhanh định luật Kirchhoff về điện áp. Viết bằng tiếng Việt.
+starts:
+- template: exam
+  prompt: Tạo đề thi thử 15 câu, mức vừa, làm trong 30 phút từ tài liệu này về định luật Kirchhoff về điện áp. Viết bằng tiếng Việt.
+- template: deep
+  prompt: Tạo 10 câu khó từ tài liệu này về định luật Kirchhoff về điện áp, có giải thích từng bước. Viết bằng tiếng Việt.
+source: mach-dien
+questions:
+- topic: Nguyên lý KVL
+  question: Định luật Kirchhoff về điện áp chủ yếu là biểu hiện của định luật bảo toàn nào?
+  options:
+  - Định luật bảo toàn năng lượng
+  - Định luật Ohm
+  - Định luật bảo toàn điện tích
+  - Định luật Joule
+  explanation: KVL được xây dựng từ định luật bảo toàn năng lượng, theo đó năng lượng không thể tự sinh ra hoặc mất đi trong mạch.
+  quote: In this case, the principal conservation law expressed by KVL is the Conservation of Energy.
+- topic: Nguyên lý KVL
+  question: Theo KVL, tổng đại số các độ tăng và giảm điện áp khi đi quanh một vòng kín bằng bao nhiêu?
+  options:
+  - Bằng không
+  - Bằng điện áp nguồn
+  - Bằng điện trở tổng
+  - Bằng dòng điện tổng
+  explanation: KVL phát biểu rằng tổng các độ tăng và giảm điện thế trên một vòng kín luôn bằng không.
+  quote: So long as we return to the starting point, the net gain/loss in potential energy must always be zero
+- topic: Nguyên lý KVL
+  question: Khi áp dụng KVL, hướng của dòng điện trong mạch có ảnh hưởng đến việc chọn hướng đi quanh vòng kín không?
+  options:
+  - Không ảnh hưởng
+  - Luôn phải cùng chiều dòng điện
+  - Chỉ được chọn chiều kim đồng hồ
+  - Chỉ được chọn ngược chiều dòng điện
+  explanation: KVL vẫn cho cùng kết quả dù đi quanh vòng theo hay ngược chiều dòng điện, vì định luật dựa trên bảo toàn năng lượng.
+  quote: Direction of current in a circuit entirely irrelevant to our choice of how we step around a loop when applying KVL, because energy is always conserved regardless of anything else.
+- topic: Áp dụng KVL
+  question: Điện tích thử đang ở điện thế −2 V, đi tiếp qua một điện trở làm giảm 9,4 V. Điện thế của nó lúc này là bao nhiêu?
+  options:
+  - −11,4 V
+  - −7,4 V
+  - 7,4 V
+  - 11,4 V
+  explanation: 'Đi qua điện trở theo chiều giảm thế thì trừ đi: −2 − 9,4 = −11,4 V. Cộng 9,4 V là nhầm độ giảm thành độ tăng.'
+  quote: losing an additional 9.4 Volts, so that our test charge’s potential at point D will be −11.4 Volts.
+- topic: Áp dụng KVL
+  question: Mạch không cho điện trở và dòng điện. Dùng KVL thế nào để tìm một điện áp chưa biết?
+  options:
+  - Chọn vòng có các điện áp khác đã biết
+  - Đo điện trở tổng của toàn mạch
+  - Bỏ qua các điện áp đã biết
+  - Giả sử mọi điện áp đều bằng nhau
+  explanation: KVL cho phép chọn một vòng mà mọi điện áp ngoại trừ một điện áp đều đã biết, rồi tính điện áp còn lại để tổng vòng bằng không.
+  quote: simply pick a loop where all but one voltage is known, and calculate that voltage necessary to make the loop’s total equal zero.

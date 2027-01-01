@@ -30,6 +30,25 @@ export interface SourceFocus {
   onStep?: (at: number) => void;
 }
 
+/** Whose work the document is and the licence that lets it be shared: what open licences ask to show. */
+function SourceCredit({ origin: o }: { origin: NonNullable<NonNullable<Sample["source"]>["origin"]> }) {
+  return (
+    <p className="smp-source__credit">
+      <a href={o.uri} target="_blank" rel="noopener noreferrer" translate="no">
+        {o.title}
+      </a>
+      <span translate="no">{o.authors}</span>
+      {o.licenseUri ? (
+        <a href={o.licenseUri} target="_blank" rel="noopener noreferrer">
+          {o.license}
+        </a>
+      ) : (
+        <span>{o.license}</span>
+      )}
+    </p>
+  );
+}
+
 /**
  * The document a sample was made from, with the passage in focus marked where it stands and brought into view (preview
  * `sourcePane`); its other passages are marked lighter. The pages are drawn by the reader's PDF viewer.
@@ -111,6 +130,7 @@ export function SourcePane({ sample, focus }: { sample: Sample; focus: SourceFoc
           <PdfWait text={t.openingSource} />
         )}
       </div>
+      {sample.source?.origin ? <SourceCredit origin={sample.source.origin} /> : null}
     </section>
   );
 }

@@ -1,0 +1,106 @@
+kind: QUIZ
+order: 8
+featured: false
+mode: practice
+template: deep
+difficulty: HARD
+displayName: 'Đào sâu: Xác suất thống kê'
+description: Xác suất có điều kiện, cây xác suất và định lý Bayes với số liệu thật, từ sách OpenIntro Statistics.
+prompt: Tạo 10 câu khó từ tài liệu này về xác suất có điều kiện và định lý Bayes, có giải thích từng bước. Viết bằng tiếng Việt.
+starts:
+- template: exam
+  prompt: Tạo đề thi thử 15 câu, mức vừa, làm trong 30 phút từ tài liệu này về xác suất có điều kiện và định lý Bayes. Viết bằng tiếng Việt.
+- template: quick
+  prompt: Tạo 5 câu dễ từ tài liệu này để kiểm tra nhanh xác suất có điều kiện và định lý Bayes. Viết bằng tiếng Việt.
+source: xac-suat
+questions:
+- topic: Định lý Bayes
+  question: Một xét nghiệm có độ nhạy 99% đối với người thực sự có khuynh hướng huyết khối. 3% dân số có khuynh hướng này, còn trong nhóm không có khuynh hướng, xét nghiệm cho kết quả âm tính đúng 98% số lần. Nếu một người có kết quả dương tính, xác suất người đó thực sự có khuynh hướng huyết khối là bao nhiêu?
+  options:
+  - 0,6049
+  - 0,0300
+  - 0,0491
+  - 0,3951
+  explanation: Xác suất dương tính đúng là $0{,}03 \times 0{,}99=0{,}0297$, còn dương tính giả là $0{,}97 \times 0{,}02=0{,}0194$. Vì vậy xác suất hậu nghiệm là $0{,}0297/(0{,}0297+0{,}0194) \approx 0{,}6049$.
+  quote: It is believed that 3% of people actually have this predisposition.
+- topic: Định lý Bayes
+  question: Trong một cuộc thăm dò, 53% người tham gia bỏ phiếu ủng hộ một ứng viên. Có 37% người ủng hộ và 44% người phản đối có bằng đại học. Nếu chọn một người có bằng đại học, xác suất người đó ủng hộ ứng viên là bao nhiêu?
+  options:
+  - 0,4867
+  - 0,3700
+  - 0,4400
+  - 0,5300
+  explanation: Xác suất người vừa ủng hộ vừa có bằng đại học là $0{,}53 \times 0{,}37=0{,}1961$. Xác suất có bằng đại học là $0{,}1961+0{,}47 \times 0{,}44=0{,}4029$, nên xác suất cần tìm là $0{,}1961/0{,}4029 \approx 0{,}4867$.
+  quote: They found that 53% of the respondents voted in favor of Scott Walker.
+- topic: Định lý Bayes
+  question: Một phụ nữ trên 40 tuổi có xác suất mắc ung thư vú là 0,0035. Chụp X-quang cho kết quả dương tính ở 89% người mắc bệnh và cho kết quả dương tính giả ở 7% người không mắc bệnh. Nếu kết quả dương tính, xác suất người phụ nữ thực sự mắc bệnh xấp xỉ bao nhiêu?
+  options:
+  - 0,043
+  - 0,003
+  - 0,070
+  - 0,890
+  explanation: Xác suất vừa mắc bệnh vừa dương tính là $0{,}0035 \times 0{,}89 \approx 0{,}0031$. Xác suất dương tính tổng cộng là $0{,}0031+0{,}9965 \times 0{,}07 \approx 0{,}0729$, nên xác suất mắc bệnh khi dương tính xấp xỉ $0{,}0031/0{,}0729 \approx 0{,}043$.
+  quote: In Canada, about 0.35% of women over 40 will develop breast cancer in any given year.
+- topic: Định lý Bayes
+  question: Một bãi đỗ xe đầy, với xác suất hậu nghiệm của sự kiện thể thao là 0,56 và của sự kiện học thuật là 0,35. Nếu biết bãi xe đầy, xác suất không có sự kiện là bao nhiêu?
+  options:
+  - 0,09
+  - 0,05
+  - 0,25
+  - 0,44
+  explanation: Ba khả năng sự kiện là rời nhau và cùng được xét dưới điều kiện bãi xe đầy, nên các xác suất có điều kiện cộng bằng 1. Do đó xác suất không có sự kiện là $1-0{,}56-0{,}35=0{,}09$.
+  quote: 'Each probability is conditioned on the same information that the garage is full, so the complement may be used:'
+- topic: Xác suất có điều kiện
+  question: Trong dữ liệu bệnh đậu mùa ở Boston năm 1721, 5980 người không được chủng ngừa, trong đó 844 người tử vong. Xác suất tử vong khi không được chủng ngừa là bao nhiêu?
+  options:
+  - 0,1411
+  - 0,1643
+  - 0,3626
+  - 0,8589
+  explanation: Trong nhóm không được chủng ngừa có 844 người tử vong trên tổng số 5980 người, nên xác suất là $844/5980 \approx 0{,}1411$.
+  quote: while the death rate is about 1 in 7 for those who were not inoculated.
+- topic: Xác suất có điều kiện
+  question: Trong 309 ảnh thực sự về thời trang, thuật toán nhận đúng 197 ảnh. Nếu biết ảnh là về thời trang, xác suất thuật toán nhận đúng xấp xỉ bao nhiêu?
+  options:
+  - 0,6375
+  - 0,3625
+  - 0,8183
+  - 0,9000
+  explanation: Trong 309 ảnh thực sự thuộc lĩnh vực thời trang, có 197 ảnh được dự đoán là thời trang. Do đó xác suất có điều kiện là $197/309 \approx 0{,}6375$.
+  quote: 'Of the 309 fashion photos, the ML algorithm correctly classified 197 of the photos:'
+- topic: Xác suất có điều kiện
+  question: Trong 1603 ảnh thuật toán cho là không về thời trang, có 112 ảnh thực ra là về thời trang. Nếu thuật toán báo một ảnh không về thời trang, xác suất nó báo sai là bao nhiêu?
+  options:
+  - 0,0699
+  - 0,0615
+  - 0,1120
+  - 0,1696
+  explanation: Cần xét riêng 1603 ảnh được dự đoán là không thuộc lĩnh vực thời trang; trong đó 112 ảnh thực sự thuộc lĩnh vực này. Vì vậy xác suất là $112/1603 \approx 0{,}0699$.
+  quote: 'Of these 1603 photos, 112 were actually about fashion:'
+- topic: Cây xác suất
+  question: Một lớp có 13% sinh viên đạt điểm A giữa kỳ. Trong nhóm này, 47% đạt A cuối kỳ; trong nhóm còn lại, 11% đạt A cuối kỳ. Nếu chọn một bài thi cuối kỳ đạt A, xác suất sinh viên đó cũng đạt A giữa kỳ là bao nhiêu?
+  options:
+  - 0,3897
+  - 0,4700
+  - 0,5300
+  - 0,6103
+  explanation: Xác suất đồng thời đạt A ở cả hai kỳ là $0{,}13 \times 0{,}47=0{,}0611$. Xác suất đạt A cuối kỳ là $0{,}0611+0{,}87 \times 0{,}11=0{,}1568$, nên xác suất cần tìm là $0{,}0611/0{,}1568 \approx 0{,}3897$.
+  quote: Of those students who earned an A on the midterm, 47% received an A on the final, and 11% of the students who earned lower than an A on the midterm received an A on the final.
+- topic: Cây xác suất
+  question: Trong dữ liệu bệnh đậu mùa, xác suất một người được chủng ngừa là 0,0392 và xác suất người đó sống khi đã được chủng ngừa là 0,9754. Xác suất một người vừa được chủng ngừa vừa sống là bao nhiêu?
+  options:
+  - 0,0382
+  - 0,00096
+  - 0,0246
+  - 0,9754
+  explanation: 'Theo quy tắc nhân tổng quát, xác suất đồng thời bằng tích của xác suất được chủng ngừa và xác suất sống có điều kiện: $0{,}0392 \times 0{,}9754 \approx 0{,}0382$.'
+  quote: Use P(inoculated = yes) = 0.0392 and P(result = lived | inoculated = yes) = 0.9754 to determine the probability that a person was both inoculated and lived.
+- topic: Cây xác suất
+  question: Một bãi đỗ xe đầy với xác suất 25% khi có sự kiện học thuật, 70% khi có sự kiện thể thao và 5% khi không có sự kiện. Các loại sự kiện tương ứng có xác suất 35%, 20% và 45%. Nếu bãi xe đầy, xác suất đang có sự kiện thể thao là bao nhiêu?
+  options:
+  - 0,5600
+  - 0,1400
+  - 0,2000
+  - 0,3500
+  explanation: Nhánh sự kiện thể thao và bãi xe đầy có xác suất $0{,}20 \times 0{,}70=0{,}14$. Xác suất bãi xe đầy là $0{,}35 \times 0{,}25+0{,}20 \times 0{,}70+0{,}45 \times 0{,}05=0{,}25$, nên xác suất cần tìm là $0{,}14/0{,}25=0{,}56$.
+  quote: When there is an academic event, the garage fills up about 25% of the time, and it fills up 70% of evenings with sporting events.

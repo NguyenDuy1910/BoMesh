@@ -28,7 +28,6 @@ import {
   type PendingGate,
 } from "@/modules/auth/gate";
 import { EMAIL_RE } from "@/modules/auth/validation";
-import { adoptVisitorSamples } from "@/modules/samples/state";
 
 import { SignInForm } from "./SignInForm";
 
@@ -174,7 +173,6 @@ export function SignInGateDialog() {
     if (!p) return closeSignInGate();
     setWorking(true);
     try {
-      adoptVisitorSamples();
       if (p.mode === "link") return finishLink(p, router);
       if (p.mode === "plain") return await finishPlain(p, here ?? (p.workspace && { id: p.workspace.id, name: p.workspace.displayName }), qc, router, m);
       setJoinError("");

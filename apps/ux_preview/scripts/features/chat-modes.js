@@ -114,7 +114,8 @@
       the template's title and first example, the example selected to be replaced. */
   A['cm-template'] = el => {
     const t = templateOf(current(), el.dataset.key); if (!t) return;
-    const st = X.samples.startOf(t.key, txt(t.title)), c = box();
+    const st = X.samples.startOf(t.key, txt(t.title), el.dataset.id || box().files.find(f => f.sample)?.sample), c = box();
+    ui('cxStart', {}).key = t.key;
     if (st) {
       const mine = c.files.some(f => !f.sample);
       if (!mine) c.files = [{ name: st.name, type: 'pdf', kind: 'ref', sample: st.sample, prompt: st.prompt, own: st.own, ready: true }];
@@ -123,6 +124,11 @@
     const r = request(t); c.draft = r.text; refresh();
     requestAnimationFrame(() => { const i = $('#chat-input'); if (!i) return; i.focus({ preventScroll: true }); i.setSelectionRange(...r.pick); });
   };
+
+  /** Another real document for the template that is open: it takes the attached one's place, with its own request. */
+  /** Back to the templates: the sample leaves with the request it brought, unless the request was rewritten. */
+  A['cm-back'] = () => { const c = box(), at = c.files.find(f => f.sample); c.files = c.files.filter(f => !f.sample); if (at && c.draft === at.prompt) c.draft = ''; refresh(); X.chat.focusComposer(); };
+  A['cm-doc'] = el => A['cm-template']({ dataset: { key: ui('cxStart', {}).key, id: el.dataset.id } });
 
   /* ═══════════════ Back into a mode from a piece of Work ═══════════════ */
   /** Change setup / Add documents / New quiz: the conversation the work was made in (where it is changed by saying so);

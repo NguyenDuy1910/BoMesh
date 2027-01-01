@@ -62,7 +62,7 @@ const JOURNEYS = [
   { ws: 'ws-finx', who: 'wsadmin', title: 'Configure the workspace', run: () => go('/settings?tab=setup') },
   { ws: 'ws-finx', who: 'wsadmin', title: 'Manage the workspace’s invite links', run: () => goThen('/people', () => A['sh-invite']?.({ dataset: { type: 'workspace' } })) },
   { ws: 'ws-campus', who: 'newstudent', title: 'First use: see it work with samples', run: () => go('/chat') },
-  { ws: 'ws-campus', who: 'newstudent', title: 'First use: answer a sample quiz, then use your own file', run: () => go('/samples/normalization-quick') },
+  { ws: 'ws-campus', who: 'newstudent', title: 'First use: answer a sample quiz, then use your own file', run: () => go('/samples/network-exam') },
   { ws: 'ws-campus', who: 'applicant', title: 'First use: look at samples without signing in', run: () => { visitUte(); go('/chat'); } },
   { ws: 'ws-campus', who: 'newstudent', title: 'Empty screens: Work before anything is made', run: () => goThen('/work', () => { S.pageState = 'empty'; S.navLoading = false; refresh(); }) },
   { ws: 'ws-campus', who: 'student', title: 'AI allowance: 82 % used', run: () => { D.aiQuota = { percent: 82, scope: 'member' }; go('/chat'); } },

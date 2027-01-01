@@ -1520,7 +1520,7 @@ export interface paths {
         };
         /**
          * Read a sample's files.
-         * @description The bytes of `file`: its source document, or the finished report as PDF or Word (a sample without a report → 400 INVALID_ARGUMENT).
+         * @description The bytes of `file`: its source document, a small WebP of the page that shows that document (480 px wide; the first page unless it says nothing), or the finished report as PDF or Word (a sample without a report → 400 INVALID_ARGUMENT).
          */
         get: operations["ReadSampleFile"];
         put?: never;
@@ -6112,7 +6112,7 @@ export interface components {
         };
         /** @description Empty. */
         RefreshAiProviderRequest: Record<string, never>;
-        /** @description A finished example shipped with BoMesh (`samples/{sample}`): fictional content, read-only. */
+        /** @description A finished example shipped with BoMesh (`samples/{sample}`), made from a real, openly licensed document; read-only. */
         Sample: {
             /** @description `samples/{sample}`. */
             readonly name?: string;
@@ -6160,6 +6160,30 @@ export interface components {
              * @description Pages.
              */
             readonly pageCount?: number;
+            /** @description The course or matter it belongs to, by language (`vi`, `en`): what New chat lists it under. */
+            readonly subject?: {
+                [key: string]: string;
+            };
+            /** @description Language it is written in (BCP-47). */
+            readonly languageCode?: string;
+            origin?: components["schemas"]["SampleOrigin"];
+        };
+        /** @description Where a sample document comes from and what allows it to be shared; its last page says the same. */
+        SampleOrigin: {
+            /** @description Title of the work it is, or is taken from. */
+            readonly title?: string;
+            /** @description Who wrote it. */
+            readonly authors?: string;
+            /** @description Who published it. */
+            readonly publisher?: string;
+            /** @description Where the work is published. */
+            readonly uri?: string;
+            /** @description Licence, e.g. `CC BY 4.0`, or that it is in the public domain. */
+            readonly license?: string;
+            /** @description The licence, or the rule that makes it public domain. */
+            readonly licenseUri?: string;
+            /** @description What was taken and changed. */
+            readonly changes?: string;
         };
         /** @description What a card says of the result. */
         SampleOutline: {
@@ -9949,7 +9973,7 @@ export interface components {
         /** @description Sample ID. */
         Sample: string;
         /** @description Which file. */
-        SampleFile: "SOURCE" | "REPORT_PDF" | "REPORT_DOCX";
+        SampleFile: "SOURCE" | "SOURCE_COVER" | "REPORT_PDF" | "REPORT_DOCX";
         /** @description AI provider ID. */
         AiProvider: string;
         /** @description Reporting window as an ISO-8601 period. */
@@ -13040,6 +13064,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    "image/webp": string;
                     "application/pdf": string;
                     "application/vnd.openxmlformats-officedocument.wordprocessingml.document": string;
                 };

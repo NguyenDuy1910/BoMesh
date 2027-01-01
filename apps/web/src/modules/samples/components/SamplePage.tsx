@@ -17,7 +17,6 @@ import { PdfPages, PdfWait } from "@/modules/work/components/PdfPages";
 
 import type { Sample, SampleCitation } from "../api";
 import { useSample, useSampleFile } from "../queries";
-import { firstAnswer, markSampleTried } from "../state";
 import { useSampleActions } from "../useSampleActions";
 import { SampleTag } from "./SampleCards";
 import { SourcePane, type SourceFocus } from "./SourcePane";
@@ -34,10 +33,6 @@ const NONE: SampleCitation[] = [];
 export function SamplePage({ id }: { id: string }) {
   const t = useMessages(samplesText).page;
   const sample = useSample(id);
-  const known = !!sample.data;
-  useEffect(() => {
-    if (known) markSampleTried(id);
-  }, [known, id]);
   if (sample.isError) {
     const gone = sample.error instanceof ApiError && sample.error.isNotFound;
     return (
@@ -183,19 +178,15 @@ function Actions({ sample: s, onSource }: { sample: Sample; onSource: () => void
 }
 
 /**
- * The sample quiz as Practice (`SharedQuiz`: graded here, nothing sent or kept), going on from the question answered on its
- * card. A passage is marked only once its question is answered: before that it would give the answer away.
+ * The sample quiz as Practice (`SharedQuiz`: graded here, nothing sent or kept). A passage is marked only once its question is answered: before that it would give the answer away.
  */
 function Quiz({ id, sample, onLook, onQuestion }: { id: string; sample: Sample; onLook: (index: number) => void; onQuestion: (index: number | null) => void }) {
   const quiz = useMemo(() => ({ questions: (sample.quiz?.questions ?? []).map(({ citation, ...q }) => ({ ...q, sourceDisplayName: citation?.location })) }), [sample]);
-  const [first] = useState(() => firstAnswer(id));
   return (
     <SharedQuiz
       quiz={quiz}
-      first={first}
       onShow={(number, graded) => onQuestion(graded ? number - 1 : null)}
       onSource={(number) => onLook(number - 1)}
-      onScore={(right, total) => markSampleTried(id, { right, total })}
     />
   );
 }

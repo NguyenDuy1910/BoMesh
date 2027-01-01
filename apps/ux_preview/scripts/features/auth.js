@@ -10,8 +10,10 @@
   DATA_KEYS.push('wsOpened');
 
   const GOOGLE = '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.2-2.1 3.5-5.1 3.5-8.8z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 7.9-2.9l-3.9-3c-1.1.7-2.4 1.2-4 1.2-3.1 0-5.7-2.1-6.7-4.9h-4v3.1A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.3 14.4a7.2 7.2 0 0 1 0-4.7V6.6h-4a12 12 0 0 0 0 10.8l4-3z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4A12 12 0 0 0 1.3 6.6l4 3.1c1-2.8 3.6-4.9 6.7-4.9z"/></svg>';
+  /** The logo and the name, on every page outside the app: the way into BoMesh (New chat, open to visitors). */
+  X.brandLink = () => `<a class="brand" href="#/chat"><span class="brand__mark">${ic('layers', 'i-sm')}</span>BoMesh</a>`;
   // The language picker sits opposite the logo (localization-standards §12): signed-out pages start in Vietnamese.
-  const brand = () => `<div class="au-brand"><div class="brand"><span class="brand__mark">${ic('layers', 'i-sm')}</span>BoMesh</div><button type="button" class="button button--tertiary button--sm" data-menu="lang" aria-haspopup="menu" aria-expanded="false" data-tip="${esc('Language')}">${ic('globe', 'i-sm')}<span translate="no">${esc(langName(S.lang))}</span></button></div>`;
+  const brand = () => `<div class="au-brand">${X.brandLink()}<button type="button" class="button button--tertiary button--sm" data-menu="lang" aria-haspopup="menu" aria-expanded="false" data-tip="${esc('Language')}">${ic('globe', 'i-sm')}<span translate="no">${esc(langName(S.lang))}</span></button></div>`;
   /** The brand panel's illustration: layered documents (a page with a marked passage under a focus ring, a page behind it,
       a small chart in front) joined to a network of concept nodes. Decorative; colours and motion live in auth.css. */
   const ART = `<svg class="au-art" viewBox="0 0 520 420" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
@@ -437,12 +439,12 @@
       if (isVisitor() && mine.length) { enterWorkspace(mine[0].id, { quiet: true, to }); return; }
       if (to && !isVisitor()) { go(to); return; }
       // In no workspace: the public one they were looking at is joined at once.
-      if (isVisitor() && !mine.length && joinWorkspace(p.ws)) { (D.wsOpened ??= {})[p.ws] = Date.now(); X.samples?.adopt(); here(); toast(`You joined ${curWs().name}`); return; }
+      if (isVisitor() && !mine.length && joinWorkspace(p.ws)) { (D.wsOpened ??= {})[p.ws] = Date.now(); here(); toast(`You joined ${curWs().name}`); return; }
       here(); return;
     }
     const ws = curWs(), joined = isVisitor() && joinWorkspace(p.ws);
     (D.wsOpened ??= {})[p.ws] = Date.now(); persist();
-    X.samples?.adopt();
+   
     const run = () => { p.resume(); if (joined) toast(`You joined ${ws.name}`); };
     if (back) { goThen(p.path, run); return; }
     refresh(); run();
