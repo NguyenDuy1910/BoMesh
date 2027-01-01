@@ -6,18 +6,7 @@
  * Direction: calm and soft — one surface per region, quiet chrome, 4 px spacing scale.
  */
 
-/* ───── Under New chat's composer: what you can do (features/chat-examples.js) ─────
-   A mode without templates: example questions as compact cards in even columns — the icon in its tone's tint and what the
-   question does on one line, the question under them (two lines at most). The whole card is the press; it fills the box. */
-.cx-qs { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.cx-qs__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.cx-q { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 12px 14px 14px; border-radius: var(--radius-xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); text-align: left; color: var(--foreground); transition: box-shadow var(--dur-fast); }
-.cx-q:hover { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 22%, transparent); }
-.cx-q:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.cx-q__head { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.cx-q__icon { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: var(--radius-lg); background: var(--t-bg); color: var(--t-fg); }
-.cx-q__title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-sm); line-height: var(--leading-sm); font-weight: var(--weight-semibold); }
-.cx-q__text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--muted); }
+/* ───── Under New chat's composer: what you can do (features/chat-examples.js) ───── */
 /* Under a mode with templates: the template strip (features/chat-examples.js templateStrip) — a small muted caption, then
    the tiles in one row that scrolls sideways with snap (184 px tiles, 148 on phones, 16 px gap; four to five show at
    1440). The edges fade while there is more that way; chevrons show on hover when the row overflows. Each tile: the
@@ -48,26 +37,29 @@
 .cx-tile__pick:hover .tt__scene { transform: rotate(0deg); }
 .cx-tile__title { font-size: var(--text-sm); line-height: var(--leading-sm); font-weight: var(--weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cx-tile__desc { font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-/* Real documents under the composer (what a template starts from, in the templates' place; Ask's questions): cards in even columns, each with its first page; the
-   attached one is ringed and checked. */
-.cx-docs { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.cx-docs__head .link-button { flex: none; }
-.cx-docs__head { display: flex; align-items: center; gap: 4px; min-height: 32px; }
-.cx-docs__back { display: grid; place-items: center; flex: none; width: 32px; height: 32px; margin-left: -8px; border-radius: var(--radius-full); color: var(--muted); }
-.cx-docs__back:hover { background: var(--default-soft); color: var(--foreground); }
-.cx-docs__title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: var(--text-md); line-height: var(--leading-md); font-weight: var(--weight-semibold); }
-.cx-docs__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: 10px; }
-.cx-doc { position: relative; display: flex; align-items: stretch; gap: 12px; min-width: 0; height: 92px; padding: 10px 12px 0; overflow: hidden; border-radius: var(--radius-xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--card-border); text-align: left; color: var(--foreground); transition: box-shadow var(--dur-fast); }
-.cx-doc:hover { box-shadow: inset 0 0 0 1px var(--border), var(--surface-shadow); }
-/* Drawn over the page picture, which runs to the card's edge. */
-.cx-doc[aria-pressed="true"]::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 2px var(--foreground); pointer-events: none; }
-.cx-doc:focus-visible, .cx-docs__back:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.cx-doc__page { flex: none; align-self: flex-start; width: 68px; height: 92px; object-fit: cover; object-position: top; border-radius: 4px 4px 0 0; background: #fff; box-shadow: 0 0 0 1px var(--border); }
-.cx-doc__text { display: flex; flex-direction: column; min-width: 0; padding-bottom: 10px; }
-.cx-doc__subject { flex: none; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; padding-right: 20px; font-size: var(--text-sm); line-height: var(--leading-sm); font-weight: var(--weight-semibold); }
-.cx-doc__name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--muted); }
-.cx-doc__meta { margin-top: auto; font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--muted); }
-.cx-doc__check { position: absolute; top: 8px; right: 8px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--foreground); color: var(--surface); }
+/* What to choose from under the composer (Ask's questions; the documents a template starts from): one line each, no frames
+   and no pictures. The words read first; what they are about stands muted at the end. The chosen line is filled. */
+.cx-lines { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.cx-lines__head { display: flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 16px; }
+.cx-lines__head .link-button { flex: none; font-size: var(--text-sm); }
+.cx-lines__back { display: grid; place-items: center; flex: none; width: 32px; height: 32px; margin-left: -10px; border-radius: var(--radius-full); color: var(--muted); }
+.cx-lines__back:hover { background: var(--default-soft); color: var(--foreground); }
+.cx-lines__title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: var(--text-sm); line-height: var(--leading-sm); font-weight: var(--weight-medium); color: var(--muted); }
+.cx-lines__list { display: grid; gap: 2px; }
+.cx-lines--short .cx-lines__list { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 8px; }
+.cx-lines--short .cx-line { justify-content: space-between; }
+.cx-line { display: flex; align-items: center; gap: 16px; min-width: 0; min-height: 44px; padding: 10px 16px; border-radius: var(--radius-xl); text-align: left; color: var(--foreground); transition: background-color var(--dur-fast); }
+button.cx-line:hover { background: var(--default-soft); }
+.cx-line[aria-pressed="true"] { background: var(--default); }
+.cx-line:focus-visible, .cx-lines__back:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.cx-line__text { flex: 0 1 auto; min-width: 0; font-size: var(--text-md); line-height: var(--leading-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cx-line__note { flex: 1 1 0; min-width: 72px; margin-left: auto; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--muted); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cx-line__check { display: grid; flex: none; color: var(--foreground); }
+@media (max-width: 640px) {
+  .cx-lines--short .cx-lines__list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cx-line__note { display: none; }
+  .cx-line__text { white-space: normal; }
+}
 /* Loading (chat-examples.js templateStrip): the tile's boxes as skeletons, so the strip keeps its height when tiles land. */
 .cx-tile__skel { aspect-ratio: 10 / 7; margin-bottom: 7px; border-radius: var(--radius-xl); }
 .cx-tile__desc--skel { display: flex; flex-direction: column; }
@@ -90,9 +82,6 @@
 @media (max-width: 720px) {
   .cx-tile { width: 148px; }
   .cx-strip__scroll { margin: 0 -16px; padding: 6px 16px 8px; scroll-padding: 0 16px; justify-content: flex-start; }
-  .cx-qs__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .cx-q { padding: 10px 12px 12px; }
-  .cx-q__text { -webkit-line-clamp: 3; }
 }
 @media (prefers-reduced-motion: reduce) {
   .cx-tile__pick:hover .tt { transform: none; } .cx-tile__pick:hover .tt__scene { transform: rotate(var(--tilt, 0deg)); }

@@ -1,8 +1,8 @@
 /* New chat's examples: what a person can do here, shown before they type (the Claude / ChatGPT pattern, docs/NEW_CHAT.md).
-   - A mode without templates (`questions(mode)`; Ask): example questions as compact cards — an icon in a tint, what the
-     question does, the whole question. They are the workspace's starters for the caller when it has some, else the
-     mode's own `examples` (data/modes.js, the server's mode file): plain text that came with the assistant, so nothing
-     is read to show them. A card fills the box with its question; it never sends.
+   - A mode without templates (`questions(mode)`; Ask): example questions, one quiet line each (`lines`): the workspace's
+     starters for the caller when it has some, else the first four of the mode's own `examples` (data/modes.js, the server's
+     mode file): plain text that came with the assistant, so nothing is read to show them. A line fills the box with its
+     question; it never sends.
    - A mode with a template kind (`templates(mode)`): the template strip under the composer: one row of tiles that scrolls
      sideways (snap, swipe, chevrons on hover when it overflows), from the templates the server lists for that kind
      (data/templates.js, the skills' profiles). Each tile is a scene drawn from the template's own data in its tone
@@ -64,31 +64,34 @@
     const at = (X.chat.composer('new').files || []).find(f => f.sample), t = at && list.find(x => x.key === ui('cxStart', {}).key);
     return t ? { t, sample: at.sample } : null;
   }
-  /** The real documents a template can start from, each with its first page; the attached one is checked and another takes
-      its place at one press. Above them: back to the templates, and the finished result made from the attached document. */
+  /** The real documents a template can start from, by subject; the attached one is checked and another takes its place at
+      one press. Above them: back to the templates, and the finished result made from the attached document. */
   function startedFrom({ t, sample }) {
-    const row = d => X.samples.docCard(d, { act: 'cm-doc', on: d.id === sample, title: d.source.subject[S.lang] || d.source.subject.en, name: d.source.name, meta: `PDF · ${inLang(plural(d.doc.pages, 'page'), `${d.doc.pages} trang`)}` });
-    return `<section class="${cx('cx-docs', arrival())}" aria-labelledby="cx-docs-h"><div class="cx-docs__head"><button type="button" class="cx-docs__back" data-act="cm-back" aria-label="${esc(inLang('Back to quick starts', 'Quay lại các dạng bài'))}">${ic('chevron-left', 'i-sm')}</button><h2 class="cx-docs__title" id="cx-docs-h" translate="no">${esc(txt(t.title))}</h2><a class="link-button" href="#/samples/${sample}">${esc(inLang('See a finished one', 'Xem mẫu làm sẵn'))}</a></div><div class="cx-docs__grid">${X.samples.fitting(t.key).map(row).join('')}</div></section>`;
+    return lines({
+      title: txt(t.title), columns: true,
+      lead: `<button type="button" class="cx-lines__back" data-act="cm-back" aria-label="${esc(inLang('Back to quick starts', 'Quay lại các dạng bài'))}">${ic('chevron-left', 'i-sm')}</button>`,
+      link: { label: inLang('See a finished one', 'Xem mẫu làm sẵn'), href: '#/samples/' + sample },
+      items: X.samples.fitting(t.key).map(d => ({ act: 'cm-doc', data: { id: d.id }, text: d.source.subject[S.lang] || d.source.subject.en, on: d.id === sample })),
+    });
   }
 
   /* ═══════════════ Example questions ═══════════════ */
-  /** The starters the workspace set for the caller (Assistant settings), else the mode's own examples; six at most. */
+  /** The starters the workspace set for the caller (Assistant settings; six at most), else the first four of the mode's own examples. */
   function questionsOf(mode) {
-    const own = (X.assistantStarters?.() || []).filter(s => s?.prompt).map(s => ({ title: s.title, prompt: s.prompt }));
-    return (own.length ? own : (mode?.examples || []).map(e => ({ ...e, title: txt(e.title), prompt: txt(e.prompt) }))).slice(0, 6);
+    const own = (X.assistantStarters?.() || []).filter(s => s?.prompt).map(s => ({ prompt: s.prompt }));
+    return own.length ? own.slice(0, 6) : (mode?.examples || []).slice(0, 4).map(e => ({ prompt: txt(e.prompt) }));
   }
-  /** One card: icon and title on one line, the question under them (two lines at most). The words are the workspace's or
-      the server's: never translated. */
-  const question = (q, i) => `<button type="button" class="cx-q" data-act="cx-question" data-prompt="${esc(q.prompt)}" translate="no">
-      <span class="cx-q__head"><span class="${cx('cx-q__icon', 'tt--' + (TONES.includes(q.tone) ? q.tone : TONES[i % TONES.length]))}" aria-hidden="true">${ic(ICONS[q.icon] ? q.icon : 'message', 'i-sm')}</span><span class="cx-q__title">${esc(q.title || q.prompt)}</span></span>
-      ${q.title ? `<span class="cx-q__text">${esc(q.prompt)}</span>` : ''}
-    </button>`;
+  /** What to choose from under the composer, one line each: the words, and at the end what they are about, muted. No picture
+      and no frame: the chosen document shows itself in the composer. `on`: the line whose document is attached. */
+  const line = ({ act, data, text, note = '', on }) => `<button type="button" class="cx-line" data-act="${act}" ${Object.entries(data).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ')}${on == null ? '' : ` aria-pressed="${on}"`} translate="no"><span class="cx-line__text">${esc(text)}</span>${note ? `<span class="cx-line__note">${esc(note)}</span>` : ''}${on ? `<span class="cx-line__check" aria-hidden="true">${ic('check', 'i-sm')}</span>` : ''}</button>`;
+  /** The lines under their heading: `lead` before it, `link` { label, href } at its end; `columns`: short lines, three abreast. */
+  const lines = ({ id = '', title, lead = '', link, items, columns }) => `<section class="${cx('cx-lines', columns && 'cx-lines--short', arrival())}"${id ? ` id="${id}"` : ''} aria-labelledby="cx-lines-h"><div class="cx-lines__head">${lead}<h2 class="cx-lines__title" id="cx-lines-h">${esc(title)}</h2>${link ? `<a class="link-button" href="${link.href}">${esc(link.label)}</a>` : ''}</div><div class="cx-lines__list">${items.map(line).join('')}</div></section>`;
   /** The example questions of a mode without templates; nothing when there is none. */
   function questions(mode) {
     const list = questionsOf(mode);
-    return list.length ? `<section class="cx-qs" aria-labelledby="cx-qs-h"><h2 class="cx-strip__title" id="cx-qs-h">Example questions</h2><div class="cx-qs__grid">${list.map(question).join('')}</div></section>` : '';
+    return list.length ? lines({ title: 'Example questions', items: list.map(q => ({ act: 'cx-question', data: { prompt: q.prompt }, text: q.prompt })) }) : '';
   }
   A['cx-question'] = el => { X.chat.composer('new').draft = el.dataset.prompt; refresh(); X.chat.focusComposer(); };
 
-  X.chatExamples = { questions, templates, templateTile, templateLook, txt };
+  X.chatExamples = { questions, templates, lines, templateTile, templateLook, txt };
 })();

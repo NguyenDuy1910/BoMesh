@@ -44,31 +44,21 @@ export function modeForKind(modes: readonly AssistantMode[] | undefined, kind: s
   return (kind && modes?.find((m) => m.templateKind === kind)) || null;
 }
 
-/** A question a card under the composer offers. */
-export interface ExampleQuestion {
-  title?: string;
-  prompt: string;
-  icon?: string;
-  tone?: string;
-}
-
-const MAX_EXAMPLES = 6;
-
 /** The workspace's starter prompts for one of the caller's roles, else those for every role (GetMemberHome picks them the
  *  same way); empty when it set none. */
-export function ownStarters(starters: Assistant["starterPrompts"], roles: readonly string[] | undefined): ExampleQuestion[] {
-  const written = (starters ?? []).flatMap((s) => (s.prompt?.trim() ? [{ title: s.title, prompt: s.prompt.trim(), roles: s.roles ?? [] }] : []));
+export function ownStarters(starters: Assistant["starterPrompts"], roles: readonly string[] | undefined): string[] {
+  const written = (starters ?? []).flatMap((s) => (s.prompt?.trim() ? [{ prompt: s.prompt.trim(), roles: s.roles ?? [] }] : []));
   const mine = written.filter((s) => s.roles.some((r) => roles?.includes(r)));
-  return (mine.length ? mine : written.filter((s) => !s.roles.length)).map(({ title, prompt }) => ({ title, prompt }));
+  return (mine.length ? mine : written.filter((s) => !s.roles.length)).map((s) => s.prompt);
 }
 
-/** The questions under the composer: the workspace's own starters, else the mode's examples. */
-export function exampleQuestions(starters: Assistant["starterPrompts"], roles: readonly string[] | undefined, mode: AssistantMode | null): ExampleQuestion[] {
-  const own = ownStarters(starters, roles);
-  const list: ExampleQuestion[] = own.length
-    ? own
-    : (mode?.examples ?? []).flatMap((e) => (e.prompt ? [{ title: e.title, prompt: e.prompt, icon: e.icon, tone: e.tone }] : []));
-  return list.filter((q, i) => list.findIndex((x) => x.prompt === q.prompt) === i).slice(0, MAX_EXAMPLES);
+const MAX_STARTERS = 6;
+const MAX_EXAMPLES = 4;
+
+/** The questions under the composer: the workspace's own starters, else the first of the mode's examples. */
+export function exampleQuestions(starters: Assistant["starterPrompts"], roles: readonly string[] | undefined, mode: AssistantMode | null): string[] {
+  const own = [...new Set(ownStarters(starters, roles))];
+  return own.length ? own.slice(0, MAX_STARTERS) : (mode?.examples ?? []).flatMap((e) => e.prompt ?? []).slice(0, MAX_EXAMPLES);
 }
 
 /** What a link into New chat brings: documents (item names or bare IDs), a space (name or bare ID), text for the box
