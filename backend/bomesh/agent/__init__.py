@@ -936,6 +936,8 @@ class StepContext:
     # False once a turn's tool limits are reached: the tools stay declared
     # (stable request prefix) but the model is told not to call them.
     tools_enabled: bool = True
+    # The message came with a file nothing has been read from yet: the model must act before it answers.
+    tool_required: bool = False
     # The spent budget, once one is: only the present action still executes.
     limit: RuntimeLimitKind | None = None
 
@@ -952,6 +954,7 @@ class ModelInput:
     input_items: tuple[Item, ...]
     tools: tuple[Tool, ...]
     tools_enabled: bool = True
+    tool_required: bool = False
 
     def prompt(self, *, previous_response_id: str | None) -> Prompt:
         """Project the materialized agent context onto the transport contract."""
@@ -963,7 +966,13 @@ class ModelInput:
             instructions=self.instructions,
             tools=self.tools,
             tool_choice=(
-                ("auto" if self.tools_enabled else "none") if self.tools else None
+                None
+                if not self.tools
+                else "none"
+                if not self.tools_enabled
+                else "required"
+                if self.tool_required
+                else "auto"
             ),
             parallel_tool_calls=(
                 self.settings.parallel_tool_calls if self.tools else None
