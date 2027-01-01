@@ -911,10 +911,9 @@ P.chats = ({ query = {} } = {}) => {
   const head = { title: isNew ? `Welcome, ${me().name}` : D.assistant?.welcome || inLang('What would you like to ask today?', 'Bạn cần hỏi gì hôm nay?'), lead: (isNew && M?.isDefault(key) && inLang('Ask, practise and write reports from documents.', 'Hỏi, luyện tập và viết báo cáo từ tài liệu.')) || (mode ? M.txt(mode.description) : 'Answers come from the documents you can read, each with its source.') };
   const hasTemplates = !!mode && M.templatesOf(mode).length > 0;
   const loading = pageLoading(), fresh = arrival();
-  // First use (features/samples.js): Ask offers questions on real documents; its own example questions only show with the
-  // workspace's own starters over documents to ask about.
+  // First use (features/samples.js): Ask offers questions on real documents instead of its own example questions.
   const samples = X.samples.home(mode), first = samples.asks;
-  const starters = (hasTemplates ? X.chatExamples?.templates(mode) : !first || (X.assistantStarters?.().length && X.samples.hasKnowledge()) ? X.chatExamples?.questions(mode) : '') || '';
+  const starters = (hasTemplates ? X.chatExamples?.templates(mode) : first ? '' : X.chatExamples?.questions(mode)) || '';
   let rest = '';
   if (!hasTemplates && !loading) {
     const stale = myConvs().filter(cv => outdatedAnswers(cv).length).sort((a, b) => b.at - a.at);

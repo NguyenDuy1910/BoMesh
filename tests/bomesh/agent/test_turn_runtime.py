@@ -465,6 +465,7 @@ async def test_step_context_is_immutable_and_model_input_is_materialized_per_ste
         "mode_instructions",
         "mode_skills",
         "tools_enabled",
+        "tool_required",
         "limit",
     )
     assert first.turn_id == turn.id
@@ -500,31 +501,56 @@ async def test_step_router_is_captured_from_current_turn_visibility() -> None:
 
 
 @pytest.mark.asyncio
-async def test_step_selects_only_explicit_or_user_relevant_resources() -> None:
-    relevant = ResourceRef(
-        id="leave-policy", name="Leave policy.pdf", mime_type="application/pdf"
-    )
-    unrelated = ResourceRef(
-        id="travel-policy", name="Travel policy.pdf", mime_type="application/pdf"
-    )
-    context = AgentContext(
-        user_id="user",
-        tenant_id="tenant",
-        resources=(relevant, unrelated),
-    )
+async def test_the_model_is_told_which_files_came_with_the_message_and_which_came_before() -> None:
+    """A question rarely names its file, and a follow-up hardly ever does."""
+    attached = ResourceRef(id="rules", name="Rules.pdf", mime_type="application/pdf")
+    earlier = ResourceRef(id="travel-policy", name="Travel policy.pdf", mime_type="application/pdf")
+    context = AgentContext(user_id="user", tenant_id="tenant", resources=(earlier, attached))
     session = _session(ScriptedResponsesTransport([]), ToolRegistry())
     turn = _turn(
-        context, UserTurn(inputs=(TextInput(text="Review leave-policy"),))
+        context,
+        UserTurn(
+            inputs=(
+                TextInput(text="When is a student warned?"),
+                AttachmentInput(attachment=AttachmentRef(resource=attached)),
+            )
+        ),
     )
 
     step = await session.capture_step_context(turn)
 
     model_input = session.build_model_input(step)
-    resource_context = model_input.input_items[-2].content[0].text
-    assert "<resource_id>leave-policy</resource_id>" in resource_context
-    assert "<resource_id>travel-policy</resource_id>" not in resource_context
+    told = model_input.input_items[-2].content[0].text
+    with_message = told[told.index("<attached_to_this_message>") : told.index("</attached_to_this_message>")]
+    before = told[told.index("<from_earlier_messages>") : told.index("</from_earlier_messages>")]
+    assert "<resource_id>rules</resource_id>" in with_message
+    assert "<resource_id>travel-policy</resource_id>" in before
+    # Each once: a file attached again is the message's own.
+    assert told.count("<resource_id>") == 2
     assert "<resource_id>" not in model_input.instructions
-    assert step.resources == (relevant,)
+    assert step.resources == (attached, earlier)
+
+
+@pytest.mark.asyncio
+async def test_a_message_with_a_file_is_not_answered_before_something_is_opened() -> None:
+    registry = ToolRegistry()
+    registry.register(Lookup())
+    session = _session(ScriptedResponsesTransport([]), registry)
+    document = ResourceRef(id="rules", name="Rules.pdf", mime_type="application/pdf")
+    picture = ResourceRef(id="photo", name="Photo.png", mime_type="image/png")
+
+    async def choice(*files: ResourceRef, calls: int = 0) -> object:
+        inputs = (TextInput(text="When?"), *(AttachmentInput(attachment=AttachmentRef(resource=file)) for file in files))
+        turn = _turn(_context(allowed=None), UserTurn(inputs=inputs))
+        turn.tool_call_count = calls
+        step = await session.capture_step_context(turn)
+        return session.build_model_input(step).prompt(previous_response_id=None).tool_choice
+
+    assert await choice(document) == "required"
+    # Once it has been opened, and for a message of words or pictures, the model decides.
+    assert await choice(document, calls=1) == "auto"
+    assert await choice() == "auto"
+    assert await choice(picture) == "auto"
 
 
 @pytest.mark.asyncio

@@ -127,7 +127,17 @@ class ContextManager:
             items.append(
                 MessageItem(
                     role="developer",
-                    content=(InputText(text=_resource_context(resources, artifacts, scope)),),
+                    content=(
+                        InputText(
+                            text=_resource_context(
+                                resources,
+                                artifacts,
+                                scope,
+                                attached=turn.user_turn.resources,
+                                earlier=turn.environment.agent_context.resources,
+                            )
+                        ),
+                    ),
                 )
             )
         items.append(
@@ -168,6 +178,8 @@ class ContextManager:
             mode_instructions=turn.environment.agent_context.mode_instructions,
             mode_skills=turn.environment.agent_context.mode_skills,
             tools_enabled=tools_enabled,
+            tool_required=turn.tool_call_count == 0
+            and any(not resource.is_image for resource in turn.user_turn.resources),
             limit=turn.limit,
         )
 
@@ -191,32 +203,25 @@ class ContextManager:
             input_items=self._selected_input_items(conversation),
             tools=tools,
             tools_enabled=step.tools_enabled,
+            tool_required=step.tool_required,
         )
 
     def relevant_resources(self, turn: TurnContext) -> tuple[ResourceRef, ...]:
-        """Select resource references whose metadata is useful for this turn.
+        """The resources the model is told of this turn, each once.
 
-        Explicit inputs first, then what the conversation covers, then every
-        document retrieval returned this turn (the model already saw it, so the
-        resource tools must resolve it), then the conversation's other
-        resources whose name the message mentions.
+        The message's own files first, then what the conversation covers, then
+        the files of its earlier messages and every document retrieval returned
+        this turn (the model already saw it, so the resource tools must resolve it).
         """
 
-        explicit = list(turn.user_turn.resources)
-        seen = {resource.id for resource in explicit}
-        for resource in turn.environment.agent_context.scope:
-            if resource.id not in seen:
-                seen.add(resource.id)
-                explicit.append(resource)
-        terms = _terms(turn.user_turn.text)
-        for resource in turn.resources:
-            if resource.id in seen:
-                continue
-            resource_terms = _terms(f"{resource.id} {resource.name}")
-            if resource.id in turn.found_resource_ids or terms.intersection(resource_terms):
-                seen.add(resource.id)
-                explicit.append(resource)
-        return tuple(explicit)
+        told: dict[str, ResourceRef] = {}
+        for resource in (
+            *turn.user_turn.resources,
+            *turn.environment.agent_context.scope,
+            *turn.resources,
+        ):
+            told.setdefault(resource.id, resource)
+        return tuple(told.values())
 
     def _selected_input_items(
         self, conversation: ConversationState
@@ -383,6 +388,8 @@ def _resource_context(
     resources: Sequence[ResourceRef],
     artifacts: Sequence[ArtifactRef] = (),
     scope: Sequence[ResourceRef] = (),
+    attached: Sequence[ResourceRef] = (),
+    earlier: Sequence[ResourceRef] = (),
 ) -> str:
     lines = [
         "<available_resources>",
@@ -395,6 +402,17 @@ def _resource_context(
         # What "today", "this week" or "the newest" are counted from.
         f"<today>{datetime.now(UTC).date().isoformat()}</today>",
     ]
+    if attached:
+        lines.extend((
+            "<attached_to_this_message>",
+            "<policy>The user gave these with the message, so it is about them, also when it does "
+            "not name them. Read them before anything else and answer from what they say, not "
+            "from other sources or general knowledge; search elsewhere only for what they do "
+            "not hold, and say which part came from where.</policy>",
+        ))
+        for resource in attached:
+            lines.extend(_resource_lines(resource))
+        lines.append("</attached_to_this_message>")
     if scope:
         lines.extend((
             "<scope>",
@@ -409,7 +427,20 @@ def _resource_context(
         if len(scope) > _MAX_SCOPE_ENTRIES:
             lines.append(f"<more>{len(scope) - _MAX_SCOPE_ENTRIES} more documents; search finds them.</more>")
         lines.append("</scope>")
-    covered = {resource.id for resource in scope}
+    covered = {resource.id for resource in (*attached, *scope)}
+    before = [resource for resource in earlier if resource.id not in covered]
+    if before:
+        lines.extend((
+            "<from_earlier_messages>",
+            "<policy>Files of this conversation, the latest first: given by the user or made for "
+            "them. When the message goes on with their subject, read them again for anything the "
+            "history does not show. When it is about something else, or they do not hold the "
+            "answer, search the workspace as usual.</policy>",
+        ))
+        for resource in before:
+            lines.extend(_resource_lines(resource))
+        lines.append("</from_earlier_messages>")
+        covered.update(resource.id for resource in before)
     lines.append("<resources>")
     for resource in resources:
         if resource.id not in covered:
@@ -601,20 +632,6 @@ def _item_characters(item: Item | None) -> int:
             for part in item.content
         )
     return len(json.dumps(item.model_dump(mode="json"), ensure_ascii=False))
-
-
-def _terms(value: str) -> set[str]:
-    return {
-        term.casefold()
-        for term in re.findall(r"\b[\w-]{3,}\b", value)
-        if term.casefold() not in _CONTEXT_STOP_WORDS
-    }
-
-
-_CONTEXT_STOP_WORDS = frozenset({
-    "about", "and", "are", "for", "from", "how", "the", "this", "that",
-    "what", "when", "where", "which", "with", "you", "your",
-})
 
 
 __all__ = ["ContextManager"]

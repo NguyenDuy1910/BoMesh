@@ -61,22 +61,26 @@
   /** A sample document waits in the composer: its own finished sample is linked beside it, so the quiet line steps aside. */
   const attached = () => (X.chat.composer('new').files || []).find(f => f.sample)?.sample;
   /** Under New chat's composer: { html, asks }. `asks`: the questions on real documents take the place of the mode's own
-      examples, while the person has nothing of their own here, or the workspace nothing to answer those from. */
+      examples, while the person has nothing of their own here (and the workspace wrote no starters), or the workspace has
+      nothing to answer those from: one list, never two. */
   function home(mode) {
-    const list = all(), asks = !(mode && X.chatModes?.templatesOf(mode).length) && !(hasOwn() && hasKnowledge());
+    const list = all(), starters = !!X.assistantStarters?.().length && hasKnowledge(), asks = !(mode && X.chatModes?.templatesOf(mode).length) && !starters && !(hasOwn() && hasKnowledge());
     if (!list.length) return { html: '', asks: false };
     if (!asks) return { html: attached() && mode?.templateKind ? '' : entry(), asks };
     return { html: pageLoading() ? skeleton() : questions() + (attached() ? '' : entry()), asks };
   }
-  const skeleton = () => `<section class="cx-docs" aria-busy="true" aria-label="${esc(L('Sample questions', 'Câu hỏi mẫu'))}"><div class="cx-docs__head"></div><div class="cx-docs__grid">${'<span class="skeleton cx-doc"></span>'.repeat(6)}</div></section>`;
-  /** Ask: questions on real documents, each a finished sample. One press attaches the document and writes the question, ready
-      to send; the attached one is ringed and its finished answer is one press away. */
+  const SHOWN = 4;
+  const skeleton = () => `<section class="cx-lines" aria-busy="true" aria-label="${esc(L('Sample questions', 'Câu hỏi mẫu'))}"><div class="cx-lines__head"></div><div class="cx-lines__list">${'<span class="cx-line"><span class="skeleton skeleton--text" style="width:46%"></span></span>'.repeat(SHOWN)}</div></section>`;
+  /** Ask: a few questions on real documents, each a finished sample showing another thing the assistant does. One press attaches
+      the document and writes the question, ready to send; its finished answer is then one press away. The rest: See samples. */
   function questions() {
-    const list = all().filter(s => s.kind === 'answer'), on = list.find(s => s.id === attached());
-    return `<section class="${cx('cx-docs', arrival())}" id="home-samples" aria-labelledby="home-samples-h"><div class="cx-docs__head"><h2 class="cx-docs__title" id="home-samples-h">${esc(L('Try a question on a real document', 'Hỏi thử trên tài liệu thật'))}</h2>${on ? `<a class="link-button" href="#${href(on)}">${esc(L('See the finished answer', 'Xem câu trả lời mẫu'))}</a>` : ''}</div><div class="cx-docs__grid">${list.map(s => docCard(s, { act: 'smp-ask', on: s === on, title: s.title, name: s.source.name })).join('')}</div></section>`;
+    const list = all().filter(s => s.kind === 'answer').slice(0, SHOWN), on = list.find(s => s.id === attached());
+    return X.chatExamples.lines({
+      id: 'home-samples', title: L('Try a question on a real document', 'Hỏi thử trên tài liệu thật'),
+      link: on && { label: L('See the finished answer', 'Xem câu trả lời mẫu'), href: '#' + href(on) },
+      items: list.map(s => ({ act: 'smp-ask', data: { id: s.id }, text: s.title, note: s.source.name, on: s === on })),
+    });
   }
-  /** A real document as a card: its page, what it is for and its name; the attached one ringed and checked. */
-  const docCard = (s, { act, on, title, name, meta = '' }) => `<button type="button" class="cx-doc" data-act="${act}" data-id="${s.id}" aria-pressed="${on}"><img class="cx-doc__page" src="assets/samples/${s.source.doc}.webp" alt="" loading="lazy"><span class="cx-doc__text"><span class="cx-doc__subject" translate="no">${esc(title)}</span><span class="cx-doc__name" translate="no">${esc(name)}</span>${meta ? `<span class="cx-doc__meta num">${esc(meta)}</span>` : ''}</span>${on ? `<span class="cx-doc__check" aria-hidden="true">${ic('check', 'i-xs')}</span>` : ''}</button>`;
   A['smp-ask'] = el => {
     const s = byId(el.dataset.id), c = X.chat.composer('new');
     if (!c.files.some(f => !f.sample)) c.files = [{ name: s.source.name + '.pdf', type: 'pdf', kind: 'ref', sample: s.id, prompt: s.prompt, own: s.prompt, ready: true }];
@@ -217,5 +221,5 @@
     const tryIt = first ? btn(L('Try a sample', 'Thử với mẫu'), { v: ownFirst ? 'secondary' : 'primary', href: href(first) }) : '';
     return `<section class="smp-empty">${emptyState({ icon, title, desc, actions: ownFirst ? action + tryIt : tryIt + action })}${list.length ? `<div class="smp-empty__samples">${list.map(s => card(s)).join('')}</div>` : ''}</section>`;
   }
-  X.samples = { all, byId, startOf, fitting, copySource, home, empty, hasOwn, hasKnowledge, docCard, ownFile: (label, o) => btn(label, { act: 'smp-own', ...o }) };
+  X.samples = { all, byId, startOf, fitting, copySource, home, empty, hasOwn, hasKnowledge, ownFile: (label, o) => btn(label, { act: 'smp-own', ...o }) };
 })();

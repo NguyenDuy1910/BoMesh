@@ -1594,214 +1594,6 @@
    "difficulty": "HARD"
   },
   {
-   "id": "graduation-conditions",
-   "display_name": "Điều kiện để được xét tốt nghiệp là gì?",
-   "description": "Các điều kiện và trường hợp bị hạ hạng bằng, theo Điều 17 của Quy chế đào tạo đại học.",
-   "kind": "ANSWER",
-   "mode": "ask",
-   "prompt": "Điều kiện để được xét tốt nghiệp là gì, và khi nào bị hạ hạng bằng?",
-   "featured": false,
-   "source": {
-    "id": "quy-che-dao-tao",
-    "display_name": "Quy chế đào tạo trình độ đại học (Thông tư 56/2026)",
-    "subject": {
-     "vi": "Quy chế đào tạo",
-     "en": "Study regulations"
-    },
-    "language": "vi",
-    "origin": {
-     "title": "Thông tư số 56/2026/TT-BGDĐT ngày 07/7/2026 ban hành Quy chế đào tạo trình độ đại học",
-     "authors": "Bộ Giáo dục và Đào tạo",
-     "uri": "https://vanban.chinhphu.vn/?docid=219044&pageid=27160",
-     "license": "Văn bản quy phạm pháp luật, không thuộc phạm vi bảo hộ quyền tác giả",
-     "license_uri": "Luật Sở hữu trí tuệ, Điều 15",
-     "changes": "Nguyên bản đã nhận dạng chữ."
-    },
-    "file_name": "Quy chế đào tạo trình độ đại học (Thông tư 56/2026).pdf",
-    "page_count": 25,
-    "sha256": "f3a0411a2e3ff485fdda3ad793fce4992df6161415b1aad9b3a8307eba859b32",
-    "structure": {
-     "fingerprint": "b1c12174e1ee881f",
-     "docling_schema": "1.10.0",
-     "size_bytes": 29008,
-     "nodes": 258,
-     "pictures": 0,
-     "pages": 25
-    }
-   },
-   "answer": "Theo Điều 17, bạn được xét và công nhận tốt nghiệp khi đáp ứng **đủ** các điều kiện sau [1]:\n\n1. Tích lũy đủ số tín chỉ của chương trình và xếp loại học lực từ trung bình trở lên [2].\n2. Không đang trong thời gian bị kỷ luật ở mức đình chỉ học tập [3].\n3. Hoàn thành các yêu cầu cần đạt của chương trình và các yêu cầu khác theo chuẩn chương trình đào tạo [4].\n\n**Hạng bằng bị giảm một mức** chỉ áp dụng cho loại xuất sắc và giỏi [5], khi có một trong các lý do:\n\n- Khối lượng học phần phải học lại quá 10% khối lượng học tập chuẩn [6].\n- Từng bị kỷ luật từ mức cảnh cáo trở lên [7].\n- Vi phạm quy định về liêm chính học thuật, liêm chính khoa học [8].",
-   "citations": [
-    {
-     "number": 1,
-     "quote": "Sinh viên được xét và công nhận tốt nghiệp khi đáp ứng đủ các điều kiện",
-     "section": "Điều 17. Công nhận tốt nghiệp và cấp bằng tốt nghiệp",
-     "refs": [
-      "texts/217"
-     ],
-     "highlights": [
-      {
-       "page": 16,
-       "boxes": [
-        [
-         0.2289,
-         0.2309,
-         0.9013,
-         0.2487
-        ]
-       ]
-      }
-     ]
-    },
-    {
-     "number": 2,
-     "quote": "Tích lũy đủ số tín chỉ của các học phần theo yêu cầu của chương trình đào tạo và được xếp loại học lực từ trung bình trở lên;",
-     "section": "Điều 17. Công nhận tốt nghiệp và cấp bằng tốt nghiệp",
-     "refs": [
-      "texts/218"
-     ],
-     "highlights": [
-      {
-       "page": 16,
-       "boxes": [
-        [
-         0.1455,
-         0.2783,
-         0.9012,
-         0.3142
-        ]
-       ]
-      }
-     ]
-    },
-    {
-     "number": 3,
-     "quote": "Tại thời điểm xét tốt nghiệp không đang trong thời gian bị kỷ luật ở mức đình chỉ học tập;",
-     "section": "Điều 17. Công nhận tốt nghiệp và cấp bằng tốt nghiệp",
-     "refs": [
-      "texts/219"
-     ],
-     "highlights": [
-      {
-       "page": 16,
-       "boxes": [
-        [
-         0.1448,
-         0.3236,
-         0.9012,
-         0.3601
-        ]
-       ]
-      }
-     ]
-    },
-    {
-     "number": 4,
-     "quote": "Hoàn thành các yêu cầu cần đạt của chương trình đào tạo và các yêu cầu khác theo quy định chuẩn chương trình đào tạo.",
-     "section": "Điều 17. Công nhận tốt nghiệp và cấp bằng tốt nghiệp",
-     "refs": [
-      "texts/220"
-     ],
-     "highlights": [
-      {
-       "page": 16,
-       "boxes": [
-        [
-         0.142,
-         0.3692,
-         0.9019,
-         0.407
-        ]
-       ]
-      }
-     ]
-    },
-    {
-     "number": 5,
-     "quote": "hạng tốt nghiệp của sinh viên có điểm trung bình tích lũy loại xuất sắc và giỏi sẽ bị giảm đi một mức nếu thuộc một trong các trường hợp sau:",
-     "section": "Điều 17. Công nhận tốt nghiệp và cấp bằng tốt nghiệp",
-     "refs": [
-      "texts/222"
-     ],
-     "highlights": [
-      {
-       "page": 16,
-       "boxes": [
-        [
-         0.1413,
-         0.5225,
-         0.9012,
-         0.5778
-        ]
-       ]
-      }
-     ]
-    },
-    {
-     "number": 6,
-     "quote": "Khối lượng của các học phần phải học lại quá 10% khối lượng học tập chuẩn của chương trình đào tạo;",
-     "section": "Điều 17. Công nhận tốt nghiệp và cấp bằng tốt nghiệp",
-     "refs": [
-      "texts/223"
-     ],
-     "highlights": [
-      {
-       "page": 16,
-       "boxes": [
-        [
-         0.1441,
-         0.588,
-         0.8998,
-         0.6247
-        ]
-       ]
-      }
-     ]
-    },
-    {
-     "number": 7,
-     "quote": "Sinh viên đã bị kỷ luật từ mức cảnh cáo trở lên trong thời gian học;",
-     "section": "Điều 17. Công nhận tốt nghiệp và cấp bằng tốt nghiệp",
-     "refs": [
-      "texts/225"
-     ],
-     "highlights": [
-      {
-       "page": 16,
-       "boxes": [
-        [
-         0.2289,
-         0.6349,
-         0.847,
-         0.651
-        ]
-       ]
-      }
-     ]
-    },
-    {
-     "number": 8,
-     "quote": "c) Sinh viên vi phạm các quy định về liêm chính học thuật, liêm chính khoa",
-     "section": "Điều 17. Công nhận tốt nghiệp và cấp bằng tốt nghiệp",
-     "refs": [
-      "texts/226"
-     ],
-     "highlights": [
-      {
-       "page": 16,
-       "boxes": [
-        [
-         0.2041,
-         0.6627,
-         0.9033,
-         0.6783
-        ]
-       ]
-      }
-     ]
-    }
-   ]
-  },
-  {
    "id": "labour-contract-report",
    "display_name": "Tiểu luận: Quyền đơn phương chấm dứt hợp đồng lao động",
    "description": "Tiểu luận Pháp luật đại cương viết từ Bộ luật Lao động, có bảng so sánh thời hạn báo trước, hậu quả pháp lý và ba tình huống giả định.",
@@ -2355,6 +2147,340 @@
    "report_page_count": 23
   },
   {
+   "id": "resignation-notice",
+   "display_name": "Nghỉ việc phải báo trước bao nhiêu ngày?",
+   "description": "Tra cứu Điều 35 Bộ luật Lao động: thời hạn báo trước và khi nào không cần báo trước.",
+   "kind": "ANSWER",
+   "mode": "ask",
+   "prompt": "Nghỉ việc thì phải báo trước bao nhiêu ngày? Khi nào được nghỉ ngay?",
+   "featured": false,
+   "source": {
+    "id": "luat-lao-dong",
+    "display_name": "Bộ luật Lao động: Hợp đồng lao động",
+    "subject": {
+     "vi": "Pháp luật đại cương",
+     "en": "Introduction to law"
+    },
+    "language": "vi",
+    "origin": {
+     "title": "Văn bản hợp nhất số 221/2026/VBHN-LQ-VPQH ngày 23/12/2026: Bộ luật Lao động",
+     "authors": "Quốc hội, Văn phòng Quốc hội",
+     "publisher": "Cổng Thông tin điện tử Chính phủ",
+     "uri": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2026/12/221-vbhn-vpqh.signed.pdf",
+     "license": "Văn bản quy phạm pháp luật, không thuộc phạm vi bảo hộ quyền tác giả",
+     "license_uri": "Luật Sở hữu trí tuệ, Điều 15",
+     "changes": "Nguyên văn trang 7 đến 19: từ Điều 13 đến hết phần chấm dứt hợp đồng lao động."
+    },
+    "file_name": "Bộ luật Lao động: Hợp đồng lao động.pdf",
+    "page_count": 14,
+    "sha256": "b7c0f6f115ba2af279839a35258ff3cc36b3ccb641a73bae43d016350d490fc5",
+    "structure": {
+     "fingerprint": "b1c12174e1ee881f",
+     "docling_schema": "1.10.0",
+     "size_bytes": 17585,
+     "nodes": 166,
+     "pictures": 0,
+     "pages": 14
+    }
+   },
+   "answer": "Theo khoản 1 Điều 35, thời hạn báo trước phụ thuộc vào loại hợp đồng của bạn:\n\n- **Không xác định thời hạn:** ít nhất 45 ngày [1].\n- **Từ 12 đến 36 tháng:** ít nhất 30 ngày [2].\n- **Dưới 12 tháng:** ít nhất 03 ngày làm việc [3].\n\nMột số ngành, nghề đặc thù có quy định riêng ở điểm d khoản 1.\n\n**Bạn được nghỉ ngay, không cần báo trước,** trong một số trường hợp ở khoản 2 [4], ví dụ:\n\n- Không được trả đủ lương hoặc trả lương không đúng hạn, trừ trường hợp tại khoản 4 Điều 97 [5].\n- Bị ngược đãi, đánh đập, nhục mạ hoặc cưỡng bức lao động [6].\n- Không được bố trí đúng công việc, địa điểm hoặc điều kiện làm việc đã thỏa thuận, trừ trường hợp tại Điều 29 [7].\n\nKhoản 2 còn các trường hợp khác, nên hãy đọc cả điều luật trước khi quyết định.",
+   "citations": [
+    {
+     "number": 1,
+     "quote": "Ít nhất 45 ngày nếu làm việc theo hợp đồng lao động không xác định thời hạn;",
+     "section": "",
+     "refs": [
+      "texts/101"
+     ],
+     "highlights": [
+      {
+       "page": 9,
+       "boxes": [
+        [
+         0.2133,
+         0.1394,
+         0.8992,
+         0.1581
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 2,
+     "quote": "Ít nhất 30 ngày nếu làm việc theo hợp đồng lao động xác định thời hạn có thời hạn từ 12 tháng đến 36 tháng;",
+     "section": "",
+     "refs": [
+      "texts/102"
+     ],
+     "highlights": [
+      {
+       "page": 9,
+       "boxes": [
+        [
+         0.1432,
+         0.1657,
+         0.9043,
+         0.2034
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 3,
+     "quote": "Ít nhất 03 ngày làm việc nếu làm việc theo hợp đồng lao động xác định thời hạn có thời hạn dưới 12 tháng;",
+     "section": "",
+     "refs": [
+      "texts/103"
+     ],
+     "highlights": [
+      {
+       "page": 9,
+       "boxes": [
+        [
+         0.1432,
+         0.211,
+         0.905,
+         0.2489
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 4,
+     "quote": "Người lao động có quyền đơn phương chấm dứt hợp đồng lao động không cần báo trước trong trường hợp sau đây:",
+     "section": "",
+     "refs": [
+      "texts/105"
+     ],
+     "highlights": [
+      {
+       "page": 9,
+       "boxes": [
+        [
+         0.1438,
+         0.3018,
+         0.9047,
+         0.3395
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 5,
+     "quote": "Không được trả đủ lương hoặc trả lương không đúng thời hạn, trừ trường hợp quy định tại khoản 4 Điều 97 của Bộ luật này;",
+     "section": "",
+     "refs": [
+      "texts/107"
+     ],
+     "highlights": [
+      {
+       "page": 9,
+       "boxes": [
+        [
+         0.1431,
+         0.415,
+         0.9047,
+         0.4494
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 6,
+     "quote": "Bị người sử dụng lao động ngược đãi, đánh đập hoặc có lời nói, hành vi nhục mạ, hành vi làm ảnh hưởng đến sức khỏe, nhân phẩm, danh dự; bị cưỡng bức lao động;",
+     "section": "",
+     "refs": [
+      "texts/108"
+     ],
+     "highlights": [
+      {
+       "page": 9,
+       "boxes": [
+        [
+         0.1429,
+         0.4603,
+         0.9047,
+         0.5139
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 7,
+     "quote": "Không được bố trí theo đúng công việc, địa điểm làm việc hoặc không được bảo đảm điều kiện làm việc theo thỏa thuận, trừ trường hợp quy định tại Điều 29 của Bộ luật này;",
+     "section": "",
+     "refs": [
+      "texts/106"
+     ],
+     "highlights": [
+      {
+       "page": 9,
+       "boxes": [
+        [
+         0.1434,
+         0.3471,
+         0.9047,
+         0.4041
+        ]
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "chatgpt-survey-summary",
+   "display_name": "Sinh viên dùng ChatGPT để làm gì?",
+   "description": "Tóm tắt một bài báo khoa học, kèm đúng số liệu của bài.",
+   "kind": "ANSWER",
+   "mode": "ask",
+   "prompt": "Tóm tắt bài báo này: sinh viên dùng ChatGPT để làm gì và gặp khó khăn gì? Nêu số liệu.",
+   "featured": false,
+   "source": {
+    "id": "khao-sat-chatgpt",
+    "display_name": "Khảo sát sử dụng ChatGPT của 906 sinh viên",
+    "subject": {
+     "vi": "Nghiên cứu khảo sát",
+     "en": "Survey research"
+    },
+    "language": "vi",
+    "origin": {
+     "title": "Sử dụng ChatGPT trong hỗ trợ học tập của sinh viên: Nghiên cứu tại Trường Đại học Tân Trào",
+     "authors": "Đoàn Thị Cúc",
+     "publisher": "Tạp chí Giáo dục, tập 25, số 15 (2025), trang 53-58",
+     "uri": "https://tcgd.tapchigiaoduc.edu.vn/index.php/tapchi/article/view/3711",
+     "license": "CC BY 4.0",
+     "license_uri": "https://creativecommons.org/licenses/by/4.0/deed.vi",
+     "changes": "Nguyên bản, không thay đổi."
+    },
+    "file_name": "Khảo sát sử dụng ChatGPT của 906 sinh viên.pdf",
+    "page_count": 7,
+    "sha256": "79daf4771b3540117b6f4b1769d35fe1830d7d0a2ef1497644d344eb92de64f3",
+    "structure": {
+     "fingerprint": "b1c12174e1ee881f",
+     "docling_schema": "1.10.0",
+     "size_bytes": 25760,
+     "nodes": 41,
+     "pictures": 0,
+     "pages": 7
+    }
+   },
+   "answer": "Bài báo khảo sát sinh viên Trường Đại học Tân Trào, chấm theo thang điểm 5.\n\n**Dùng để làm gì**\n\n- Nhiều nhất là hỗ trợ giải bài tập (3,7230) và tìm ví dụ minh họa (3,7009) [1].\n- Ít hơn là viết luận, báo cáo nghiên cứu (3,5651) và soạn slide (3,5585). Tác giả cho rằng sinh viên còn dè dặt hoặc thiếu kĩ năng với các việc phức tạp [2].\n- Cách dùng phổ biến nhất là ứng dụng điện thoại (3,7936) và tài khoản miễn phí (3,7903) [3].\n\n**Khó khăn và lo ngại**\n\n- Lớn nhất là sợ lệ thuộc vào công cụ (3,9481) và chưa hiểu rõ cách vận hành (3,9183) [4].\n- Tiếp theo là nguy cơ vi phạm đạo đức học tập (3,7472) và lo ngại về quyền riêng tư (3,6987) [5].\n\nCác mức điểm khá gần nhau, nên đây là thứ tự tương đối, không phải khác biệt lớn.",
+   "citations": [
+    {
+     "number": 1,
+     "quote": "Phổ biến nhất là “Gợi ý hoặc hỗ trợ giải bài tập” (Mean = 3.7230), “Tìm kiếm ví dụ minh họa” (Mean = 3.7009).",
+     "section": "",
+     "refs": [
+      "texts/16"
+     ],
+     "highlights": [
+      {
+       "page": 4,
+       "boxes": [
+        [
+         0.1193,
+         0.5051,
+         0.881,
+         0.5335
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 2,
+     "quote": "Ngược lại, các mục đích học thuật chuyên sâu như “Viết bài luận, báo cáo nghiên cứu” (Mean = 3.5651) và “Soạn slide, bài giảng” (Mean = 3.5585) có điểm thấp hơn",
+     "section": "",
+     "refs": [
+      "texts/16"
+     ],
+     "highlights": [
+      {
+       "page": 4,
+       "boxes": [
+        [
+         0.1193,
+         0.522,
+         0.8813,
+         0.5622
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 3,
+     "quote": "Phổ biến nhất là qua ứng dụng điện thoại (Mean = 3.7936) và tài khoản miễn phí dạng prompt (Mean = 3.7903).",
+     "section": "",
+     "refs": [
+      "texts/18"
+     ],
+     "highlights": [
+      {
+       "page": 5,
+       "boxes": [
+        [
+         0.1193,
+         0.1287,
+         0.8812,
+         0.1571
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 4,
+     "quote": "Lớn nhất là lo ngại lệ thuộc công cụ (Mean = 3.9481) và chưa hiểu rõ cách vận hành (Mean = 3.9183), cho thấy thiếu kiến thức nền về AI.",
+     "section": "",
+     "refs": [
+      "texts/19"
+     ],
+     "highlights": [
+      {
+       "page": 5,
+       "boxes": [
+        [
+         0.1247,
+         0.6398,
+         0.8812,
+         0.6683
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 5,
+     "quote": "Ngoài ra, nguy cơ vi phạm đạo đức học tập (Mean = 3.7472) và lo ngại quyền riêng tư (Mean = 3.6987) cũng được ghi nhận.",
+     "section": "",
+     "refs": [
+      "texts/19"
+     ],
+     "highlights": [
+      {
+       "page": 5,
+       "boxes": [
+        [
+         0.1198,
+         0.6569,
+         0.8813,
+         0.6827
+        ]
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
    "id": "english-exam",
    "display_name": "Thi thử: Tiếng Anh",
    "description": "Thì, câu bị động và câu tường thuật, từ loạt bài Everyday Grammar của VOA Learning English.",
@@ -2901,340 +3027,6 @@
    ],
    "difficulty": "BALANCED",
    "time_limit_minutes": 30
-  },
-  {
-   "id": "resignation-notice",
-   "display_name": "Nghỉ việc phải báo trước bao nhiêu ngày?",
-   "description": "Tra cứu Điều 35 Bộ luật Lao động: thời hạn báo trước và khi nào không cần báo trước.",
-   "kind": "ANSWER",
-   "mode": "ask",
-   "prompt": "Nghỉ việc thì phải báo trước bao nhiêu ngày? Khi nào được nghỉ ngay?",
-   "featured": false,
-   "source": {
-    "id": "luat-lao-dong",
-    "display_name": "Bộ luật Lao động: Hợp đồng lao động",
-    "subject": {
-     "vi": "Pháp luật đại cương",
-     "en": "Introduction to law"
-    },
-    "language": "vi",
-    "origin": {
-     "title": "Văn bản hợp nhất số 221/2026/VBHN-LQ-VPQH ngày 23/12/2026: Bộ luật Lao động",
-     "authors": "Quốc hội, Văn phòng Quốc hội",
-     "publisher": "Cổng Thông tin điện tử Chính phủ",
-     "uri": "https://datafiles.chinhphu.vn/cpp/files/vbpq/2026/12/221-vbhn-vpqh.signed.pdf",
-     "license": "Văn bản quy phạm pháp luật, không thuộc phạm vi bảo hộ quyền tác giả",
-     "license_uri": "Luật Sở hữu trí tuệ, Điều 15",
-     "changes": "Nguyên văn trang 7 đến 19: từ Điều 13 đến hết phần chấm dứt hợp đồng lao động."
-    },
-    "file_name": "Bộ luật Lao động: Hợp đồng lao động.pdf",
-    "page_count": 14,
-    "sha256": "b7c0f6f115ba2af279839a35258ff3cc36b3ccb641a73bae43d016350d490fc5",
-    "structure": {
-     "fingerprint": "b1c12174e1ee881f",
-     "docling_schema": "1.10.0",
-     "size_bytes": 17585,
-     "nodes": 166,
-     "pictures": 0,
-     "pages": 14
-    }
-   },
-   "answer": "Theo khoản 1 Điều 35, thời hạn báo trước phụ thuộc vào loại hợp đồng của bạn:\n\n- **Không xác định thời hạn:** ít nhất 45 ngày [1].\n- **Từ 12 đến 36 tháng:** ít nhất 30 ngày [2].\n- **Dưới 12 tháng:** ít nhất 03 ngày làm việc [3].\n\nMột số ngành, nghề đặc thù có quy định riêng ở điểm d khoản 1.\n\n**Bạn được nghỉ ngay, không cần báo trước,** trong một số trường hợp ở khoản 2 [4], ví dụ:\n\n- Không được trả đủ lương hoặc trả lương không đúng hạn, trừ trường hợp tại khoản 4 Điều 97 [5].\n- Bị ngược đãi, đánh đập, nhục mạ hoặc cưỡng bức lao động [6].\n- Không được bố trí đúng công việc, địa điểm hoặc điều kiện làm việc đã thỏa thuận, trừ trường hợp tại Điều 29 [7].\n\nKhoản 2 còn các trường hợp khác, nên hãy đọc cả điều luật trước khi quyết định.",
-   "citations": [
-    {
-     "number": 1,
-     "quote": "Ít nhất 45 ngày nếu làm việc theo hợp đồng lao động không xác định thời hạn;",
-     "section": "",
-     "refs": [
-      "texts/101"
-     ],
-     "highlights": [
-      {
-       "page": 9,
-       "boxes": [
-        [
-         0.2133,
-         0.1394,
-         0.8992,
-         0.1581
-        ]
-       ]
-      }
-     ]
-    },
-    {
-     "number": 2,
-     "quote": "Ít nhất 30 ngày nếu làm việc theo hợp đồng lao động xác định thời hạn có thời hạn từ 12 tháng đến 36 tháng;",
-     "section": "",
-     "refs": [
-      "texts/102"
-     ],
-     "highlights": [
-      {
-       "page": 9,
-       "boxes": [
-        [
-         0.1432,
-         0.1657,
-         0.9043,
-         0.2034
-        ]
-       ]
-      }
-     ]
-    },
-    {
-     "number": 3,
-     "quote": "Ít nhất 03 ngày làm việc nếu làm việc theo hợp đồng lao động xác định thời hạn có thời hạn dưới 12 tháng;",
-     "section": "",
-     "refs": [
-      "texts/103"
-     ],
-     "highlights": [
-      {
-       "page": 9,
-       "boxes": [
-        [
-         0.1432,
-         0.211,
-         0.905,
-         0.2489
-        ]
-       ]
-      }
-     ]
-    },
-    {
-     "number": 4,
-     "quote": "Người lao động có quyền đơn phương chấm dứt hợp đồng lao động không cần báo trước trong trường hợp sau đây:",
-     "section": "",
-     "refs": [
-      "texts/105"
-     ],
-     "highlights": [
-      {
-       "page": 9,
-       "boxes": [
-        [
-         0.1438,
-         0.3018,
-         0.9047,
-         0.3395
-        ]
-       ]
-      }
-     ]
-    },
-    {
-     "number": 5,
-     "quote": "Không được trả đủ lương hoặc trả lương không đúng thời hạn, trừ trường hợp quy định tại khoản 4 Điều 97 của Bộ luật này;",
-     "section": "",
-     "refs": [
-      "texts/107"
-     ],
-     "highlights": [
-      {
-       "page": 9,
-       "boxes": [
-        [
-         0.1431,
-         0.415,
-         0.9047,
-         0.4494
-        ]
-       ]
-      }
-     ]
-    },
-    {
-     "number": 6,
-     "quote": "Bị người sử dụng lao động ngược đãi, đánh đập hoặc có lời nói, hành vi nhục mạ, hành vi làm ảnh hưởng đến sức khỏe, nhân phẩm, danh dự; bị cưỡng bức lao động;",
-     "section": "",
-     "refs": [
-      "texts/108"
-     ],
-     "highlights": [
-      {
-       "page": 9,
-       "boxes": [
-        [
-         0.1429,
-         0.4603,
-         0.9047,
-         0.5139
-        ]
-       ]
-      }
-     ]
-    },
-    {
-     "number": 7,
-     "quote": "Không được bố trí theo đúng công việc, địa điểm làm việc hoặc không được bảo đảm điều kiện làm việc theo thỏa thuận, trừ trường hợp quy định tại Điều 29 của Bộ luật này;",
-     "section": "",
-     "refs": [
-      "texts/106"
-     ],
-     "highlights": [
-      {
-       "page": 9,
-       "boxes": [
-        [
-         0.1434,
-         0.3471,
-         0.9047,
-         0.4041
-        ]
-       ]
-      }
-     ]
-    }
-   ]
-  },
-  {
-   "id": "chatgpt-survey-summary",
-   "display_name": "Sinh viên dùng ChatGPT để làm gì?",
-   "description": "Tóm tắt một bài báo khoa học, kèm đúng số liệu của bài.",
-   "kind": "ANSWER",
-   "mode": "ask",
-   "prompt": "Tóm tắt bài báo này: sinh viên dùng ChatGPT để làm gì và gặp khó khăn gì? Nêu số liệu.",
-   "featured": false,
-   "source": {
-    "id": "khao-sat-chatgpt",
-    "display_name": "Khảo sát sử dụng ChatGPT của 906 sinh viên",
-    "subject": {
-     "vi": "Nghiên cứu khảo sát",
-     "en": "Survey research"
-    },
-    "language": "vi",
-    "origin": {
-     "title": "Sử dụng ChatGPT trong hỗ trợ học tập của sinh viên: Nghiên cứu tại Trường Đại học Tân Trào",
-     "authors": "Đoàn Thị Cúc",
-     "publisher": "Tạp chí Giáo dục, tập 25, số 15 (2025), trang 53-58",
-     "uri": "https://tcgd.tapchigiaoduc.edu.vn/index.php/tapchi/article/view/3711",
-     "license": "CC BY 4.0",
-     "license_uri": "https://creativecommons.org/licenses/by/4.0/deed.vi",
-     "changes": "Nguyên bản, không thay đổi."
-    },
-    "file_name": "Khảo sát sử dụng ChatGPT của 906 sinh viên.pdf",
-    "page_count": 7,
-    "sha256": "79daf4771b3540117b6f4b1769d35fe1830d7d0a2ef1497644d344eb92de64f3",
-    "structure": {
-     "fingerprint": "b1c12174e1ee881f",
-     "docling_schema": "1.10.0",
-     "size_bytes": 25760,
-     "nodes": 41,
-     "pictures": 0,
-     "pages": 7
-    }
-   },
-   "answer": "Bài báo khảo sát sinh viên Trường Đại học Tân Trào, chấm theo thang điểm 5.\n\n**Dùng để làm gì**\n\n- Nhiều nhất là hỗ trợ giải bài tập (3,7230) và tìm ví dụ minh họa (3,7009) [1].\n- Ít hơn là viết luận, báo cáo nghiên cứu (3,5651) và soạn slide (3,5585). Tác giả cho rằng sinh viên còn dè dặt hoặc thiếu kĩ năng với các việc phức tạp [2].\n- Cách dùng phổ biến nhất là ứng dụng điện thoại (3,7936) và tài khoản miễn phí (3,7903) [3].\n\n**Khó khăn và lo ngại**\n\n- Lớn nhất là sợ lệ thuộc vào công cụ (3,9481) và chưa hiểu rõ cách vận hành (3,9183) [4].\n- Tiếp theo là nguy cơ vi phạm đạo đức học tập (3,7472) và lo ngại về quyền riêng tư (3,6987) [5].\n\nCác mức điểm khá gần nhau, nên đây là thứ tự tương đối, không phải khác biệt lớn.",
-   "citations": [
-    {
-     "number": 1,
-     "quote": "Phổ biến nhất là “Gợi ý hoặc hỗ trợ giải bài tập” (Mean = 3.7230), “Tìm kiếm ví dụ minh họa” (Mean = 3.7009).",
-     "section": "",
-     "refs": [
-      "texts/16"
-     ],
-     "highlights": [
-      {
-       "page": 4,
-       "boxes": [
-        [
-         0.1193,
-         0.5051,
-         0.881,
-         0.5335
-        ]
-       ]
-      }
-     ]
-    },
-    {
-     "number": 2,
-     "quote": "Ngược lại, các mục đích học thuật chuyên sâu như “Viết bài luận, báo cáo nghiên cứu” (Mean = 3.5651) và “Soạn slide, bài giảng” (Mean = 3.5585) có điểm thấp hơn",
-     "section": "",
-     "refs": [
-      "texts/16"
-     ],
-     "highlights": [
-      {
-       "page": 4,
-       "boxes": [
-        [
-         0.1193,
-         0.522,
-         0.8813,
-         0.5622
-        ]
-       ]
-      }
-     ]
-    },
-    {
-     "number": 3,
-     "quote": "Phổ biến nhất là qua ứng dụng điện thoại (Mean = 3.7936) và tài khoản miễn phí dạng prompt (Mean = 3.7903).",
-     "section": "",
-     "refs": [
-      "texts/18"
-     ],
-     "highlights": [
-      {
-       "page": 5,
-       "boxes": [
-        [
-         0.1193,
-         0.1287,
-         0.8812,
-         0.1571
-        ]
-       ]
-      }
-     ]
-    },
-    {
-     "number": 4,
-     "quote": "Lớn nhất là lo ngại lệ thuộc công cụ (Mean = 3.9481) và chưa hiểu rõ cách vận hành (Mean = 3.9183), cho thấy thiếu kiến thức nền về AI.",
-     "section": "",
-     "refs": [
-      "texts/19"
-     ],
-     "highlights": [
-      {
-       "page": 5,
-       "boxes": [
-        [
-         0.1247,
-         0.6398,
-         0.8812,
-         0.6683
-        ]
-       ]
-      }
-     ]
-    },
-    {
-     "number": 5,
-     "quote": "Ngoài ra, nguy cơ vi phạm đạo đức học tập (Mean = 3.7472) và lo ngại quyền riêng tư (Mean = 3.6987) cũng được ghi nhận.",
-     "section": "",
-     "refs": [
-      "texts/19"
-     ],
-     "highlights": [
-      {
-       "page": 5,
-       "boxes": [
-        [
-         0.1198,
-         0.6569,
-         0.8813,
-         0.6827
-        ]
-       ]
-      }
-     ]
-    }
-   ]
   },
   {
    "id": "database-deep",
@@ -4199,6 +3991,381 @@
    "report_page_count": 25
   },
   {
+   "id": "third-normal-form",
+   "display_name": "Khi nào một bảng đạt dạng chuẩn 3?",
+   "description": "Giải thích ngắn bằng tiếng Việt từ một giáo trình tiếng Anh, có ví dụ.",
+   "kind": "ANSWER",
+   "mode": "ask",
+   "prompt": "Khi nào một bảng đạt dạng chuẩn 3? Cho ví dụ.",
+   "featured": false,
+   "source": {
+    "id": "co-so-du-lieu",
+    "display_name": "Functional Dependencies and Normalization",
+    "subject": {
+     "vi": "Cơ sở dữ liệu",
+     "en": "Databases"
+    },
+    "language": "en",
+    "origin": {
+     "title": "Database Design, 2nd Edition",
+     "authors": "Adrienne Watt, Nelson Eng",
+     "publisher": "BCcampus",
+     "uri": "https://opentextbc.ca/dbdesign01/",
+     "license": "CC BY 4.0",
+     "license_uri": "https://creativecommons.org/licenses/by/4.0/deed.vi",
+     "changes": "Nguyên văn chương 11 và 12. Hệ tiên đề Armstrong trong chương 11 dẫn từ Wikipedia, CC BY-SA 3.0."
+    },
+    "file_name": "Functional Dependencies and Normalization.pdf",
+    "page_count": 16,
+    "sha256": "c224dab2385a2aa79352e91e160e3b46e9f8a07dc50f5f1cbed1282437e27024",
+    "structure": {
+     "fingerprint": "b1c12174e1ee881f",
+     "docling_schema": "1.10.0",
+     "size_bytes": 23556,
+     "nodes": 268,
+     "pictures": 0,
+     "pages": 16
+    }
+   },
+   "answer": "Một bảng đạt **dạng chuẩn 3 (3NF)** khi thỏa cả hai điều kiện:\n\n1. Bảng đã đạt dạng chuẩn 2 [1].\n2. Không còn phụ thuộc bắc cầu: thuộc tính không khóa không được phụ thuộc vào một thuộc tính không khóa khác [2].\n\n**Ví dụ.** Bảng `CourseInstructor` có khóa chính là `CourseNo` và chứa cả tên, nơi làm việc của giảng viên [3]. Hai cột này phụ thuộc vào `InstructorNo`, không phụ thuộc trực tiếp vào `CourseNo`, nên bảng chưa đạt 3NF.\n\n**Cách sửa.** Tách phần phụ thuộc bắc cầu ra khỏi bảng [4]. Kết quả là hai bảng: `Course` giữ `CourseNo`, `CourseName`, `InstructorNo` [5]; `Instructor` giữ thông tin giảng viên [6].",
+   "citations": [
+    {
+     "number": 1,
+     "quote": "To be in third normal form, the relation must be in second normal form.",
+     "section": "Third Normal Form (3NF)",
+     "refs": [
+      "texts/164"
+     ],
+     "highlights": [
+      {
+       "page": 10,
+       "boxes": [
+        [
+         0.093,
+         0.2638,
+         0.6099,
+         0.2755
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 2,
+     "quote": "Also all transitive dependencies must be removed; a non-key attribute may not be functionally dependent on another non-key attribute.",
+     "section": "Third Normal Form (3NF)",
+     "refs": [
+      "texts/164"
+     ],
+     "highlights": [
+      {
+       "page": 10,
+       "boxes": [
+        [
+         0.0932,
+         0.2639,
+         0.9068,
+         0.2932
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 3,
+     "quote": "CourseInstructor (CourseNo, CourseName, InstructorNo, InstructorName, InstructorLocation)",
+     "section": "Process for 2NF",
+     "refs": [
+      "texts/157"
+     ],
+     "highlights": [
+      {
+       "page": 9,
+       "boxes": [
+        [
+         0.1307,
+         0.8241,
+         0.7749,
+         0.8325
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 4,
+     "quote": "Eliminate all dependent attributes in transitive relationship(s) from each of the tables that have a transitive relationship.",
+     "section": "Process for 3NF",
+     "refs": [
+      "texts/166"
+     ],
+     "highlights": [
+      {
+       "page": 10,
+       "boxes": [
+        [
+         0.1226,
+         0.3861,
+         0.8488,
+         0.4153
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 5,
+     "quote": "Course (CourseNo, CourseName, InstructorNo)",
+     "section": "Process for 3NF",
+     "refs": [
+      "texts/172"
+     ],
+     "highlights": [
+      {
+       "page": 10,
+       "boxes": [
+        [
+         0.1307,
+         0.7095,
+         0.4484,
+         0.7179
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 6,
+     "quote": "Instructor (InstructorNo, InstructorName, InstructorLocation)",
+     "section": "Process for 3NF",
+     "refs": [
+      "texts/173"
+     ],
+     "highlights": [
+      {
+       "page": 10,
+       "boxes": [
+        [
+         0.1309,
+         0.7953,
+         0.5542,
+         0.8037
+        ]
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "graduation-conditions",
+   "display_name": "Điều kiện để được xét tốt nghiệp là gì?",
+   "description": "Các điều kiện và trường hợp bị hạ hạng bằng, theo Điều 17 của Quy chế đào tạo đại học.",
+   "kind": "ANSWER",
+   "mode": "ask",
+   "prompt": "Điều kiện để được xét tốt nghiệp là gì, và khi nào bị hạ hạng bằng?",
+   "featured": false,
+   "source": {
+    "id": "quy-che-dao-tao",
+    "display_name": "Quy chế đào tạo trình độ đại học (Thông tư 56/2026)",
+    "subject": {
+     "vi": "Quy chế đào tạo",
+     "en": "Study regulations"
+    },
+    "language": "vi",
+    "origin": {
+     "title": "Thông tư số 56/2026/TT-BGDĐT ngày 07/7/2026 ban hành Quy chế đào tạo trình độ đại học",
+     "authors": "Bộ Giáo dục và Đào tạo",
+     "uri": "https://vanban.chinhphu.vn/?docid=219044&pageid=27160",
+     "license": "Văn bản quy phạm pháp luật, không thuộc phạm vi bảo hộ quyền tác giả",
+     "license_uri": "Luật Sở hữu trí tuệ, Điều 15",
+     "changes": "Nguyên bản đã nhận dạng chữ."
+    },
+    "file_name": "Quy chế đào tạo trình độ đại học (Thông tư 56/2026).pdf",
+    "page_count": 25,
+    "sha256": "f3a0411a2e3ff485fdda3ad793fce4992df6161415b1aad9b3a8307eba859b32",
+    "structure": {
+     "fingerprint": "b1c12174e1ee881f",
+     "docling_schema": "1.10.0",
+     "size_bytes": 29008,
+     "nodes": 258,
+     "pictures": 0,
+     "pages": 25
+    }
+   },
+   "answer": "Theo Điều 17, bạn được xét và công nhận tốt nghiệp khi đáp ứng **đủ** các điều kiện sau [1]:\n\n1. Tích lũy đủ số tín chỉ của chương trình và xếp loại học lực từ trung bình trở lên [2].\n2. Không đang trong thời gian bị kỷ luật ở mức đình chỉ học tập [3].\n3. Hoàn thành các yêu cầu cần đạt của chương trình và các yêu cầu khác theo chuẩn chương trình đào tạo [4].\n\n**Hạng bằng bị giảm một mức** chỉ áp dụng cho loại xuất sắc và giỏi [5], khi có một trong các lý do:\n\n- Khối lượng học phần phải học lại quá 10% khối lượng học tập chuẩn [6].\n- Từng bị kỷ luật từ mức cảnh cáo trở lên [7].\n- Vi phạm quy định về liêm chính học thuật, liêm chính khoa học [8].",
+   "citations": [
+    {
+     "number": 1,
+     "quote": "Sinh viên được xét và công nhận tốt nghiệp khi đáp ứng đủ các điều kiện",
+     "section": "Điều 17. Công nhận tốt nghiệp và cấp bằng tốt nghiệp",
+     "refs": [
+      "texts/217"
+     ],
+     "highlights": [
+      {
+       "page": 16,
+       "boxes": [
+        [
+         0.2289,
+         0.2309,
+         0.9013,
+         0.2487
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 2,
+     "quote": "Tích lũy đủ số tín chỉ của các học phần theo yêu cầu của chương trình đào tạo và được xếp loại học lực từ trung bình trở lên;",
+     "section": "Điều 17. Công nhận tốt nghiệp và cấp bằng tốt nghiệp",
+     "refs": [
+      "texts/218"
+     ],
+     "highlights": [
+      {
+       "page": 16,
+       "boxes": [
+        [
+         0.1455,
+         0.2783,
+         0.9012,
+         0.3142
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 3,
+     "quote": "Tại thời điểm xét tốt nghiệp không đang trong thời gian bị kỷ luật ở mức đình chỉ học tập;",
+     "section": "Điều 17. Công nhận tốt nghiệp và cấp bằng tốt nghiệp",
+     "refs": [
+      "texts/219"
+     ],
+     "highlights": [
+      {
+       "page": 16,
+       "boxes": [
+        [
+         0.1448,
+         0.3236,
+         0.9012,
+         0.3601
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 4,
+     "quote": "Hoàn thành các yêu cầu cần đạt của chương trình đào tạo và các yêu cầu khác theo quy định chuẩn chương trình đào tạo.",
+     "section": "Điều 17. Công nhận tốt nghiệp và cấp bằng tốt nghiệp",
+     "refs": [
+      "texts/220"
+     ],
+     "highlights": [
+      {
+       "page": 16,
+       "boxes": [
+        [
+         0.142,
+         0.3692,
+         0.9019,
+         0.407
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 5,
+     "quote": "hạng tốt nghiệp của sinh viên có điểm trung bình tích lũy loại xuất sắc và giỏi sẽ bị giảm đi một mức nếu thuộc một trong các trường hợp sau:",
+     "section": "Điều 17. Công nhận tốt nghiệp và cấp bằng tốt nghiệp",
+     "refs": [
+      "texts/222"
+     ],
+     "highlights": [
+      {
+       "page": 16,
+       "boxes": [
+        [
+         0.1413,
+         0.5225,
+         0.9012,
+         0.5778
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 6,
+     "quote": "Khối lượng của các học phần phải học lại quá 10% khối lượng học tập chuẩn của chương trình đào tạo;",
+     "section": "Điều 17. Công nhận tốt nghiệp và cấp bằng tốt nghiệp",
+     "refs": [
+      "texts/223"
+     ],
+     "highlights": [
+      {
+       "page": 16,
+       "boxes": [
+        [
+         0.1441,
+         0.588,
+         0.8998,
+         0.6247
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 7,
+     "quote": "Sinh viên đã bị kỷ luật từ mức cảnh cáo trở lên trong thời gian học;",
+     "section": "Điều 17. Công nhận tốt nghiệp và cấp bằng tốt nghiệp",
+     "refs": [
+      "texts/225"
+     ],
+     "highlights": [
+      {
+       "page": 16,
+       "boxes": [
+        [
+         0.2289,
+         0.6349,
+         0.847,
+         0.651
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "number": 8,
+     "quote": "c) Sinh viên vi phạm các quy định về liêm chính học thuật, liêm chính khoa",
+     "section": "Điều 17. Công nhận tốt nghiệp và cấp bằng tốt nghiệp",
+     "refs": [
+      "texts/226"
+     ],
+     "highlights": [
+      {
+       "page": 16,
+       "boxes": [
+        [
+         0.2041,
+         0.6627,
+         0.9033,
+         0.6783
+        ]
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
    "id": "labour-exam",
    "display_name": "Thi thử: Pháp luật đại cương",
    "description": "Giao kết, thực hiện và chấm dứt hợp đồng lao động, từ Bộ luật Lao động hợp nhất ngày 23/12/2026.",
@@ -4745,173 +4912,6 @@
    ],
    "difficulty": "BALANCED",
    "time_limit_minutes": 30
-  },
-  {
-   "id": "third-normal-form",
-   "display_name": "Khi nào một bảng đạt dạng chuẩn 3?",
-   "description": "Giải thích ngắn bằng tiếng Việt từ một giáo trình tiếng Anh, có ví dụ.",
-   "kind": "ANSWER",
-   "mode": "ask",
-   "prompt": "Khi nào một bảng đạt dạng chuẩn 3? Cho ví dụ.",
-   "featured": false,
-   "source": {
-    "id": "co-so-du-lieu",
-    "display_name": "Functional Dependencies and Normalization",
-    "subject": {
-     "vi": "Cơ sở dữ liệu",
-     "en": "Databases"
-    },
-    "language": "en",
-    "origin": {
-     "title": "Database Design, 2nd Edition",
-     "authors": "Adrienne Watt, Nelson Eng",
-     "publisher": "BCcampus",
-     "uri": "https://opentextbc.ca/dbdesign01/",
-     "license": "CC BY 4.0",
-     "license_uri": "https://creativecommons.org/licenses/by/4.0/deed.vi",
-     "changes": "Nguyên văn chương 11 và 12. Hệ tiên đề Armstrong trong chương 11 dẫn từ Wikipedia, CC BY-SA 3.0."
-    },
-    "file_name": "Functional Dependencies and Normalization.pdf",
-    "page_count": 16,
-    "sha256": "c224dab2385a2aa79352e91e160e3b46e9f8a07dc50f5f1cbed1282437e27024",
-    "structure": {
-     "fingerprint": "b1c12174e1ee881f",
-     "docling_schema": "1.10.0",
-     "size_bytes": 23556,
-     "nodes": 268,
-     "pictures": 0,
-     "pages": 16
-    }
-   },
-   "answer": "Một bảng đạt **dạng chuẩn 3 (3NF)** khi thỏa cả hai điều kiện:\n\n1. Bảng đã đạt dạng chuẩn 2 [1].\n2. Không còn phụ thuộc bắc cầu: thuộc tính không khóa không được phụ thuộc vào một thuộc tính không khóa khác [2].\n\n**Ví dụ.** Bảng `CourseInstructor` có khóa chính là `CourseNo` và chứa cả tên, nơi làm việc của giảng viên [3]. Hai cột này phụ thuộc vào `InstructorNo`, không phụ thuộc trực tiếp vào `CourseNo`, nên bảng chưa đạt 3NF.\n\n**Cách sửa.** Tách phần phụ thuộc bắc cầu ra khỏi bảng [4]. Kết quả là hai bảng: `Course` giữ `CourseNo`, `CourseName`, `InstructorNo` [5]; `Instructor` giữ thông tin giảng viên [6].",
-   "citations": [
-    {
-     "number": 1,
-     "quote": "To be in third normal form, the relation must be in second normal form.",
-     "section": "Third Normal Form (3NF)",
-     "refs": [
-      "texts/164"
-     ],
-     "highlights": [
-      {
-       "page": 10,
-       "boxes": [
-        [
-         0.093,
-         0.2638,
-         0.6099,
-         0.2755
-        ]
-       ]
-      }
-     ]
-    },
-    {
-     "number": 2,
-     "quote": "Also all transitive dependencies must be removed; a non-key attribute may not be functionally dependent on another non-key attribute.",
-     "section": "Third Normal Form (3NF)",
-     "refs": [
-      "texts/164"
-     ],
-     "highlights": [
-      {
-       "page": 10,
-       "boxes": [
-        [
-         0.0932,
-         0.2639,
-         0.9068,
-         0.2932
-        ]
-       ]
-      }
-     ]
-    },
-    {
-     "number": 3,
-     "quote": "CourseInstructor (CourseNo, CourseName, InstructorNo, InstructorName, InstructorLocation)",
-     "section": "Process for 2NF",
-     "refs": [
-      "texts/157"
-     ],
-     "highlights": [
-      {
-       "page": 9,
-       "boxes": [
-        [
-         0.1307,
-         0.8241,
-         0.7749,
-         0.8325
-        ]
-       ]
-      }
-     ]
-    },
-    {
-     "number": 4,
-     "quote": "Eliminate all dependent attributes in transitive relationship(s) from each of the tables that have a transitive relationship.",
-     "section": "Process for 3NF",
-     "refs": [
-      "texts/166"
-     ],
-     "highlights": [
-      {
-       "page": 10,
-       "boxes": [
-        [
-         0.1226,
-         0.3861,
-         0.8488,
-         0.4153
-        ]
-       ]
-      }
-     ]
-    },
-    {
-     "number": 5,
-     "quote": "Course (CourseNo, CourseName, InstructorNo)",
-     "section": "Process for 3NF",
-     "refs": [
-      "texts/172"
-     ],
-     "highlights": [
-      {
-       "page": 10,
-       "boxes": [
-        [
-         0.1307,
-         0.7095,
-         0.4484,
-         0.7179
-        ]
-       ]
-      }
-     ]
-    },
-    {
-     "number": 6,
-     "quote": "Instructor (InstructorNo, InstructorName, InstructorLocation)",
-     "section": "Process for 3NF",
-     "refs": [
-      "texts/173"
-     ],
-     "highlights": [
-      {
-       "page": 10,
-       "boxes": [
-        [
-         0.1309,
-         0.7953,
-         0.5542,
-         0.8037
-        ]
-       ]
-      }
-     ]
-    }
-   ]
   },
   {
    "id": "economics-exam",

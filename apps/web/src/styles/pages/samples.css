@@ -174,22 +174,3 @@ button.quiz-src:focus-visible, button.chat-source:focus-visible, .cite--go:focus
   .smp-head__acts > .button:not(.button--icon-only) { padding-inline: 10px; font-size: var(--text-sm); }
   .smp-head__acts > .smp-show-source > svg { display: none; }
 }
-
-/* Real documents under New chat's composer (preview `.cx-docs`): what a template starts from, and Ask's questions: cards in even columns, each with its first page; the
-   attached one is ringed and checked. */
-.smp-docs { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.smp-docs__head .link-button { flex: none; }
-.smp-docs__head { display: flex; align-items: center; gap: 4px; min-height: 32px; }
-.smp-docs__title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: var(--text-md); line-height: var(--leading-md); font-weight: var(--weight-semibold); }
-.smp-docs__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: 10px; }
-.smp-docs__item { position: relative; display: flex; align-items: stretch; gap: 12px; min-width: 0; height: 92px; padding: 10px 12px 0; overflow: hidden; border-radius: var(--radius-xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--card-border); text-align: left; color: var(--foreground); transition: box-shadow var(--dur-fast); }
-.smp-docs__item:hover { box-shadow: inset 0 0 0 1px var(--border), var(--surface-shadow); }
-/* Drawn over the page picture, which runs to the card's edge. */
-.smp-docs__item[aria-pressed="true"]::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 2px var(--foreground); pointer-events: none; }
-.smp-docs__item:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.smp-docs__page { flex: none; align-self: flex-start; width: 68px; height: 92px; object-fit: cover; object-position: top; border-radius: 4px 4px 0 0; background: #fff; box-shadow: 0 0 0 1px var(--border); }
-.smp-docs__text { display: flex; flex-direction: column; min-width: 0; padding-bottom: 10px; }
-.smp-docs__subject { flex: none; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; padding-right: 20px; font-size: var(--text-sm); line-height: var(--leading-sm); font-weight: var(--weight-semibold); }
-.smp-docs__name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--muted); }
-.smp-docs__meta { margin-top: auto; font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--muted); }
-.smp-docs__check { position: absolute; top: 8px; right: 8px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--foreground); color: var(--surface); }

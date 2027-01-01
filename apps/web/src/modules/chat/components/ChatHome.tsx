@@ -163,7 +163,8 @@ export function ChatHome() {
   const documents = useHasDocuments({ enabled: starters || (own === true && !visitor && !!mode && !mode.templateKind) });
   const nothingToAsk = own === true && !visitor && !mode?.templateKind && documents === false;
   const loading = assistant.isPending || own === null;
-  const asksSamples = !mode?.templateKind && (own === false || nothingToAsk);
+  /* One list, never two: the workspace's starters win while there is a document to answer them from. */
+  const asksSamples = own === false ? !(starters && documents !== false) : nothingToAsk;
   /* A sample document waits in the composer: its finished sample is linked beside it. */
   const attached = files.files.find((f) => f.sample)?.sample;
   return (
@@ -177,9 +178,7 @@ export function ChatHome() {
         <NewChatBox autoFocus />
         {own === null ? null : (
           <>
-            {/* Ask's own examples: always with work of one's own, else only the workspace's. */}
-            {mode?.templateKind ? <ModeStarts kind={mode.templateKind} /> : (own ? !nothingToAsk : starters && documents) ? <ExampleQuestions mode={mode} /> : null}
-            {asksSamples ? <SampleQuestions value={attached?.id} onAsk={askSample} /> : null}
+            {mode?.templateKind ? <ModeStarts kind={mode.templateKind} /> : asksSamples ? <SampleQuestions value={attached?.id} onAsk={askSample} /> : <ExampleQuestions mode={mode} />}
             {own && !mode?.templateKind && !visitor ? <ToReview settled={!loading} /> : null}
             {attached ? null : <SamplesEntry />}
           </>

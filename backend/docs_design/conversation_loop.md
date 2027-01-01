@@ -57,6 +57,17 @@ when the turn offers `revise_artifact`, the
 conversation's Work artifacts, stores the user message
 (`ConversationService.start_turn`) and streams the reply.
 
+- **A message with files is about those files.** A question rarely names the
+  file it comes with ("when is a student warned?" over the regulation), and a
+  follow-up hardly ever does. `<available_resources>` therefore tells apart the
+  files attached to the current message (`<attached_to_this_message>`: read
+  first, answered from before any search or general knowledge) and the files of
+  earlier messages (`<from_earlier_messages>`: the conversation's ten latest,
+  attached or made, listed in every turn whether or not the message names
+  them). The workspace is searched only for what they do not hold. The first
+  step of a message with a file that is not an image is sent with
+  `tool_choice: "required"`: the model opens the file (or starts the work made
+  from it) before it answers, never from memory.
 - **The agent knows what the conversation covers.** `<available_resources>`
   opens with a `<scope>` block: the scope's collections and documents and its
   spaces' materials (the ones the caller can read now; 30 are named, the rest
@@ -152,7 +163,8 @@ instructions   static per conversation: agent_base + <sandbox> guidance
 tools          the conversation's tool surface, registration order
 input          recent history (plain recency window)
                → developer <available_resources> message (this turn only):
-                 <scope>, other resources, Work artifacts
+                 <attached_to_this_message>, <scope>,
+                 <from_earlier_messages>, other resources, Work artifacts
                → current user message
                → this turn's calls / outputs, appended
 ```

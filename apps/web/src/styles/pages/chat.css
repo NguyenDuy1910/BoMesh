@@ -26,22 +26,26 @@
 .conv-stale { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; font-size: 12px; color: var(--warning-soft-foreground); }
 .conv-stale > .i { flex: none; }
 
-/* ───── Example questions under the composer (preview `cx-q`): compact cards in even columns — the icon in its tone's tint
-   and what the question does on one line, the question under them. The whole card is the press; it fills the box. ───── */
-.ask-examples { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.ask-examples__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.ask-example { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 102px; padding: 12px 14px 14px; border-radius: var(--radius-xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); text-align: left; color: var(--foreground); transition: box-shadow var(--dur-fast); }
-.ask-example:not(.ask-example--skel):hover { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 22%, transparent); }
-.ask-example:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.ask-example__head { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.ask-example__icon { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: var(--radius-lg); background: var(--tone-bg); color: var(--tone-fg); }
-.ask-example__title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-sm); line-height: var(--leading-sm); font-weight: var(--weight-semibold); }
-.ask-example__text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--muted); }
-.ask-example--skel { background: none; box-shadow: none; }
-@media (max-width: 720px) {
-  .ask-examples__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .ask-example { min-height: 118px; padding: 10px 12px 12px; }
-  .ask-example__text { -webkit-line-clamp: 3; }
+/* What to choose from under the composer (Ask's questions; the documents a template starts from; preview `.cx-lines`): one line each, no frames
+   and no pictures. The words read first; what they are about stands muted at the end. The chosen line is filled. */
+.start-lines { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.start-lines__head { display: flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 16px; }
+.start-lines__head .link-button { flex: none; font-size: var(--text-sm); }
+.start-lines__head > .button { margin-left: -10px; }
+.start-lines__title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: var(--text-sm); line-height: var(--leading-sm); font-weight: var(--weight-medium); color: var(--muted); }
+.start-lines__list { display: grid; gap: 2px; }
+.start-lines--short .start-lines__list { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 8px; }
+.start-lines--short .start-line { justify-content: space-between; }
+.start-line { display: flex; align-items: center; gap: 16px; min-width: 0; min-height: 44px; padding: 10px 16px; border-radius: var(--radius-xl); text-align: left; color: var(--foreground); transition: background-color var(--dur-fast); }
+button.start-line:hover { background: var(--default-soft); }
+.start-line[aria-pressed="true"] { background: var(--default); }
+.start-line:focus-visible, .start-line__text { flex: 0 1 auto; min-width: 0; font-size: var(--text-md); line-height: var(--leading-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.start-line__note { flex: 1 1 0; min-width: 72px; margin-left: auto; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--muted); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.start-line__check { display: grid; flex: none; color: var(--foreground); }
+@media (max-width: 640px) {
+  .start-lines--short .start-lines__list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .start-line__note { display: none; }
+  .start-line__text { white-space: normal; }
 }
 
 /* ───── Composer (HeroUI TextArea in a surface card) ───── */

@@ -61,8 +61,8 @@ test("a new member is one of the last 30 days; an unknown join time is not new",
 
 test("the workspace's own starters: the caller's role first, else those for everyone", () => {
   const starters = [{ title: "A", prompt: " Học phí? ", roles: [] }, { title: "B", prompt: "Duyệt gì?", roles: ["roles/admin"] }, { prompt: " " }];
-  assert.deepEqual(ownStarters(starters, ["roles/admin"]).map((s) => s.prompt), ["Duyệt gì?"]);
-  assert.deepEqual(ownStarters(starters, ["roles/member"]).map((s) => s.prompt), ["Học phí?"]);
+  assert.deepEqual(ownStarters(starters, ["roles/admin"]), ["Duyệt gì?"]);
+  assert.deepEqual(ownStarters(starters, ["roles/member"]), ["Học phí?"]);
   assert.deepEqual(ownStarters(undefined, []), []);
 });
 
