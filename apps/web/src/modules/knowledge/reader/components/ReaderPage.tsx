@@ -274,7 +274,7 @@ function Reader({ resource: r, appear }: { resource: Resource; appear?: string }
   const unlisted = useRevision(r.id, older ? query.v : undefined, { enabled: older && !!revisions.data && !listed });
   const olderVersion = listed ?? (older ? unlisted.data : undefined);
   // Ask and Save work on the current version only.
-  const askable = readable && !older;
+  const askable = r.askable && !older;
 
   /* ── Marks in the Original: the citation of the revision shown (the other citations of that revision lighter), and `?q=` (a processed document) ── */
   const citation = useMemo<SurfaceCitation | undefined>(
@@ -464,7 +464,7 @@ function Reader({ resource: r, appear }: { resource: Resource; appear?: string }
     />
   ) : null;
 
-  // Where processing stands: a quiet line above the Original, which is shown whatever it says.
+  // What needs someone's attention about processing: a quiet line above the Original, which is shown whatever it says.
   const procNote = older || readable ? null : (
     <ProcessingNote
       resource={r}
@@ -524,7 +524,7 @@ function Reader({ resource: r, appear }: { resource: Resource; appear?: string }
         ) : null}
         {ask ? <AskPanel ask={ask} docs={askDocs} placeholder={t.askAbout} conversation={askedIn} onConversation={setAskedIn} onClose={closeAsk} /> : null}
       </div>
-      {readable ? <SelectionToolbar within=".doc-page" min={12} onAsk={askable ? (passage) => openAsk(explainPassagePrompt(passage)) : undefined} /> : null}
+      {r.askable ? <SelectionToolbar within=".doc-page" min={12} onAsk={askable ? (passage) => openAsk(explainPassagePrompt(passage)) : undefined} /> : null}
     </div>
   );
 }

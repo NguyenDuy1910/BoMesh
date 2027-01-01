@@ -1037,10 +1037,15 @@ passage and quote; its `quote` is the part of the passage that states the
 claim (conversation_loop.md "Citations in an answer").
 
 **Sample** `samples/{sample}` — a finished example of what the assistant
-makes, from a document written for it: `displayName`, `description`, `kind`
+makes, from a real document anyone may share (a textbook chapter, an exam, a
+law, a published study): `displayName`, `description`, `kind`
 (`ANSWER`, `QUIZ`, `REPORT`), `mode`, `template`, `prompt`, `starts` (other
 templates its source fits, each with its request: a quick start attaches the
-source, so every artifact template has one), `featured`, `source`,
+source, so every artifact template has one), `featured`, `source` (with its
+`subject` by language, `languageCode` and `origin`: title, authors, publisher,
+`uri`, `license`, `licenseUri`, `changes`; only open licences that allow
+commercial use, and public-domain texts, are shipped, and the document's last
+page carries the same credit),
 `outline`, `preview`, and on Get its contents (`answer`, `quiz` with its key, or
 `report`) with citations marked on the source's pages. Samples are files of the
 deployment (`backend/bomesh/samples/`), not rows: they belong to no workspace, so
@@ -1050,13 +1055,12 @@ opening one calls no model.
 | Method | HTTP | Rule |
 | --- | --- | --- |
 | ListSamples / GetSample | `GET /samples` / `GET /samples/{sample}` | public |
-| ReadSampleFile | `GET /samples/{sample}:readFile?file=` `SOURCE`, `REPORT_PDF`, `REPORT_DOCX` | public |
+| ReadSampleFile | `GET /samples/{sample}:readFile?file=` `SOURCE`, `SOURCE_COVER` (its first page, or the one that shows it best, a small WebP: how New chat shows the document), `REPORT_PDF`, `REPORT_DOCX` | public |
 | CopySample | `POST /workspaces/{workspace}:copySample` `{sample, includeResult}` → `sourceItem`, `artifact`: the caller's own private copies (My files; an artifact they own), made only when they want to change a sample or run it again; the copies they still have are returned instead of new ones | `artifacts.create` |
 
-What is served is built once from the texts in that folder
+What is served is built once from the files in that folder
 (`script/build_samples.py`): the source and report files, every citation
-located on the source's pages, and each source's Structured Document. A copy
-is written with that Structured Document, so it is readable at once, without a
+located on the source's pages, and each source's Structured Document. A copy is written with that Structured Document, so it is readable at once, without a
 parse or an Ingestion Run, and its citations point into it. The first revision
 of a copy names what it was copied from (`item_revisions.external_version`,
 `samples/{id}@{digest}`): that is how the copies a caller still has are found

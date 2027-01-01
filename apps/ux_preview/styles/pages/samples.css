@@ -2,21 +2,12 @@
    chat, in the empty screens of the member area, on /samples and on a sample's own page (the result beside the document it was
    made from). Quiet flat cards on the page's own surface; on /samples a picture of the result in its kind's colour. Prefix: smp-. */
 
-/* ───── New chat: "See it work with a sample document" ───── */
-.smp-home { display: flex; flex-direction: column; gap: 12px; min-width: 0; margin-top: 8px; }
-.smp-home__head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 32px; }
-.smp-home__title { flex: 1 1 auto; margin: 0; font-size: var(--text-lg); line-height: var(--leading-lg); font-weight: var(--weight-semibold); }
-.smp-home__acts { display: flex; align-items: center; gap: 4px; margin-right: -10px; }
-.smp-grid { display: grid; grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr); gap: 12px; }
-.smp-grid--even { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.smp-grid--three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.smp-grid > .smp-card--try { grid-row: span 2; }
+/* ───── A sample as a card (empty screens) ───── */
 
 .smp-card { position: relative; display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 16px; border-radius: var(--radius-2xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--card-border); color: var(--foreground); }
 .smp-card__head { display: flex; align-items: center; gap: 8px; min-height: 22px; font-size: var(--text-md); line-height: var(--leading-md); font-weight: var(--weight-semibold); }
 .smp-card__head > .chip { margin-left: auto; }
 .smp-card__title { margin: 0; font-size: 15px; line-height: 22px; font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
-.smp-card--try .smp-card__title { font-size: var(--text-xl); line-height: var(--leading-xl); }
 .smp-card__text { margin: 0; font-size: var(--text-md); line-height: 22px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .smp-card__text--muted { color: var(--muted); -webkit-line-clamp: 2; }
 .smp-card__foot { display: flex; align-items: center; gap: 12px; margin-top: auto; padding-top: 2px; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--muted); }
@@ -24,32 +15,9 @@
 /* The card's link: its name is what is read, the whole card is what is pressed. */
 .smp-open { flex: none; border: 0; padding: 0; background: none; font: inherit; font-size: var(--text-md); line-height: var(--leading-md); font-weight: var(--weight-semibold); color: var(--foreground); text-decoration: none; cursor: pointer; }
 .smp-open::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
-.smp-card:not(.smp-card--try):has(.smp-open):hover { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 22%, transparent); }
+.smp-card:has(.smp-open):hover { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 22%, transparent); }
 .smp-card:has(.smp-open:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 .smp-open:focus-visible { outline: none; }
-/* The question answered right on the card: the link covers nothing there, the options are the presses. */
-.smp-card--try .smp-open::after { content: none; }
-.smp-card--try .smp-open { padding: 6px 0; }
-.smp-card--try .smp-open:hover { text-decoration: underline; text-underline-offset: 3px; }
-
-.smp-skel { min-height: 170px; box-shadow: none; border-radius: var(--radius-2xl); }
-
-.smp-opts { display: flex; flex-direction: column; gap: 8px; }
-.smp-opt { display: flex; align-items: flex-start; gap: 12px; width: 100%; min-height: 40px; padding: 9px 12px; border: 0; border-radius: var(--radius-lg); background: var(--surface-secondary); font: inherit; font-size: var(--text-md); line-height: 22px; text-align: left; color: var(--foreground); cursor: pointer; transition: background-color var(--dur-fast); }
-.smp-opt:hover:not([aria-disabled="true"]) { background: var(--default); }
-.smp-opt:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.smp-opt[aria-disabled="true"] { cursor: default; }
-.smp-opt__key { display: grid; place-items: center; flex: none; width: 14px; height: 22px; font-weight: var(--weight-semibold); color: var(--muted); }
-.smp-opt__text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
-.smp-opt.is-right { background: var(--success-soft); }
-.smp-opt.is-right .smp-opt__key { color: var(--success-soft-foreground); }
-.smp-opt.is-wrong { background: var(--danger-soft); }
-.smp-opt.is-wrong .smp-opt__key { color: var(--danger-soft-foreground); }
-.smp-why { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: var(--radius-lg); background: var(--surface-secondary); font-size: var(--text-md); line-height: 22px; }
-.smp-why p { margin: 0; }
-.smp-why__title { font-weight: var(--weight-semibold); color: var(--danger-soft-foreground); }
-.smp-why.is-right .smp-why__title { color: var(--success-soft-foreground); }
-.smp-why__at { font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--muted); }
 
 .smp-report { display: flex; gap: 14px; min-width: 0; }
 .smp-report__body { display: flex; flex-direction: column; gap: 6px; flex: 1 1 auto; min-width: 0; }
@@ -58,13 +26,7 @@
 .smp-sheet b { display: block; margin-bottom: 5px; font-size: 5.5px; line-height: 7.5px; text-align: center; text-transform: uppercase; }
 .smp-sheet span { display: block; }
 
-/* Only samples tried so far: their own file comes next, with what the sample was set to. */
-.smp-next { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 8px; padding: 20px 22px; border-radius: var(--radius-2xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--card-border); }
-.smp-next__text { flex: 1 1 320px; min-width: 0; }
-.smp-next__title { margin: 0; font-size: 17px; line-height: 26px; font-weight: var(--weight-semibold); }
-.smp-next__desc { margin: 2px 0 0; font-size: var(--text-md); line-height: 22px; color: var(--muted); }
-.smp-next__acts { display: flex; flex-wrap: wrap; gap: 12px; }
-/* The way back to samples for someone who has their own work, or who hid them. */
+/* The way back to samples at the end of New chat. */
 .smp-entry { display: flex; justify-content: center; margin: 0; }
 .smp-entry .button, .smp-entry a { color: var(--muted); font-weight: var(--weight-medium); }
 
@@ -159,6 +121,10 @@
 .smp-source__steps { display: flex; align-items: center; gap: 2px; flex: none; }
 .smp-source__steps span { padding: 0 4px; font-size: var(--text-sm); color: var(--muted); }
 .smp-source__hint { margin: 0; padding: 0 20px 12px; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--muted); }
+/* Whose work it is and its licence, under the pages. */
+.smp-source__credit { display: flex; flex-wrap: wrap; gap: 2px 12px; flex: none; margin: 0; padding: 10px 20px 12px; font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--muted); }
+.smp-source__credit a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.smp-source__credit a:hover { color: var(--foreground); }
 .smp-source__scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 20px 20px; }
 .smp-source__scroll .doc-page { max-width: none; margin-bottom: 14px; }
 /* The preview draws the source from its text (the web draws the PDF): a page is as tall as what it holds. */
@@ -186,14 +152,8 @@ button.quiz-src:focus-visible, button.chat-source:focus-visible, .cite--go:focus
 .smp-source-sheet .smp-source__head { padding-right: 48px; }
 
 @container app (max-width: 679px) {
-  .smp-home { gap: 10px; }
-  .smp-home__head { flex-direction: column; align-items: flex-start; }
-  .smp-home__acts { margin: 0 0 0 -10px; }
-  .smp-grid, .smp-grid--even, .smp-grid--three { grid-template-columns: minmax(0, 1fr); }
   .smp-tiles, .smp-tiles--wide { grid-template-columns: minmax(0, 1fr); gap: 24px; }
   .smp-pages { gap: 12px; padding: 0 20px; }
-  .smp-next { padding: 16px; }
-  .smp-next__acts, .smp-next__acts .button { width: 100%; }
   .smp-empty { padding: 20px 14px 14px; }
   .smp-wide { display: none; }
   .smp-narrow { display: inline-flex; }
@@ -210,7 +170,7 @@ button.quiz-src:focus-visible, button.chat-source:focus-visible, .cite--go:focus
   .smp-result .paper--one { min-height: 0; }
   .smp-result .quiz-mbar { margin: 16px -16px -16px; border-radius: 0; }
 }
-@media (prefers-reduced-motion: reduce) { .smp-opt, .smp-slip, .smp-leaf { transition: none; } .smp-tile:hover :is(.smp-slip, .smp-leaf--cover) { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .smp-slip, .smp-leaf { transition: none; } .smp-tile:hover :is(.smp-slip, .smp-leaf--cover) { transform: none; } }
 
 @container app (max-width: 374px) {
   .smp-head__acts > .button:not(.button--icon-only) { padding-inline: 10px; font-size: var(--text-sm); }

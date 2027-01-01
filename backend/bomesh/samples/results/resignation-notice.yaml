@@ -1,0 +1,42 @@
+kind: ANSWER
+order: 3
+featured: false
+mode: ask
+displayName: Nghỉ việc phải báo trước bao nhiêu ngày?
+description: 'Tra cứu Điều 35 Bộ luật Lao động: thời hạn báo trước và khi nào không cần báo trước.'
+prompt: Nghỉ việc thì phải báo trước bao nhiêu ngày? Khi nào được nghỉ ngay?
+source: luat-lao-dong
+answer: 'Theo khoản 1 Điều 35, thời hạn báo trước phụ thuộc vào loại hợp đồng của bạn:
+
+
+  - **Không xác định thời hạn:** ít nhất 45 ngày [1].
+
+  - **Từ 12 đến 36 tháng:** ít nhất 30 ngày [2].
+
+  - **Dưới 12 tháng:** ít nhất 03 ngày làm việc [3].
+
+
+  Một số ngành, nghề đặc thù có quy định riêng ở điểm d khoản 1.
+
+
+  **Bạn được nghỉ ngay, không cần báo trước,** trong một số trường hợp ở khoản 2 [4], ví dụ:
+
+
+  - Không được trả đủ lương hoặc trả lương không đúng hạn, trừ trường hợp tại khoản 4 Điều 97 [5].
+
+  - Bị ngược đãi, đánh đập, nhục mạ hoặc cưỡng bức lao động [6].
+
+  - Không được bố trí đúng công việc, địa điểm hoặc điều kiện làm việc đã thỏa thuận, trừ trường hợp tại Điều 29 [7].
+
+
+  Khoản 2 còn các trường hợp khác, nên hãy đọc cả điều luật trước khi quyết định.
+
+  '
+citations:
+- Ít nhất 45 ngày nếu làm việc theo hợp đồng lao động không xác định thời hạn;
+- Ít nhất 30 ngày nếu làm việc theo hợp đồng lao động xác định thời hạn có thời hạn từ 12 tháng đến 36 tháng;
+- Ít nhất 03 ngày làm việc nếu làm việc theo hợp đồng lao động xác định thời hạn có thời hạn dưới 12 tháng;
+- 'Người lao động có quyền đơn phương chấm dứt hợp đồng lao động không cần báo trước trong trường hợp sau đây:'
+- Không được trả đủ lương hoặc trả lương không đúng thời hạn, trừ trường hợp quy định tại khoản 4 Điều 97 của Bộ luật này;
+- Bị người sử dụng lao động ngược đãi, đánh đập hoặc có lời nói, hành vi nhục mạ, hành vi làm ảnh hưởng đến sức khỏe, nhân phẩm, danh dự; bị cưỡng bức lao động;
+- Không được bố trí theo đúng công việc, địa điểm làm việc hoặc không được bảo đảm điều kiện làm việc theo thỏa thuận, trừ trường hợp quy định tại Điều 29 của Bộ luật này;

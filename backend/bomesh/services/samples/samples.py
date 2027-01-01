@@ -53,7 +53,7 @@ from bomesh.services.knowledge_items.item_store import (
 )
 from bomesh.services.knowledge_items.names import item_name
 
-SampleFileKind = Literal["SOURCE", "REPORT_PDF", "REPORT_DOCX"]
+SampleFileKind = Literal["SOURCE", "SOURCE_COVER", "REPORT_PDF", "REPORT_DOCX"]
 _ARTIFACT_KINDS = {"QUIZ": "quiz", "REPORT": "draft"}
 
 
@@ -145,7 +145,7 @@ class SampleService:
                 file_name=source.file_name,
                 purpose=PURPOSE_ATTACHMENT,
                 created_by_user_id=ctx.user_id,
-                language_code="vi",
+                language_code=source.language,
             )
             revision = await items.append_revision(
                 item,

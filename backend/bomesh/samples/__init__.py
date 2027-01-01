@@ -1,6 +1,6 @@
 """The samples shipped with BoMesh: finished answers, quizzes and reports, read from files.
 
-A sample is made from a document written for it (``sources/``) and is public:
+A sample is made from a real document that may be shared (``sources/``) and is public:
 it belongs to no workspace, so nothing here knows a database, a user or a
 converter. What is served was resolved once by ``script/build_samples.py``
 into ``built/``: ``catalog.json`` (every sample with its citations located on
@@ -23,6 +23,7 @@ from bomesh.document_structure import Highlight, StructureManifest
 BUILT = Path(__file__).parent / "built"
 CATALOG = "catalog.json"
 PDF = "application/pdf"
+WEBP = "image/webp"
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
 SampleKind = Literal["ANSWER", "QUIZ", "REPORT"]
@@ -46,7 +47,8 @@ class SampleCitation(_Frozen):
     @property
     def location(self) -> str:
         """Page and section, as the sample's reader sees them."""
-        return f"Trang {self.highlights[0].page} · {self.section}"
+        page = f"Trang {self.highlights[0].page}"
+        return f"{page} · {self.section}" if self.section else page
 
 
 class SampleQuestion(_Frozen):
@@ -58,11 +60,28 @@ class SampleQuestion(_Frozen):
     citation: SampleCitation
 
 
+class SampleOrigin(_Frozen):
+    """The work a document is, or is taken from, and what allows it to be shared."""
+
+    title: str
+    authors: str
+    publisher: str | None = None
+    uri: str
+    license: str
+    license_uri: str
+    #: What was taken and changed, as open licences ask to say.
+    changes: str
+
+
 class SampleSource(_Frozen):
     """The document a sample is made from."""
 
     id: str
     display_name: str
+    #: The course or matter it belongs to, by language.
+    subject: dict[Literal["vi", "en"], str]
+    language: Literal["vi", "en"]
+    origin: SampleOrigin
     file_name: str
     page_count: int = Field(ge=1)
     #: The digest of the PDF: which version of the document a copy holds.
@@ -116,10 +135,12 @@ class Sample(_Frozen):
     chapters: tuple[str, ...] = ()
     report_page_count: int | None = None
 
-    def file(self, which: Literal["SOURCE", "REPORT_PDF", "REPORT_DOCX"]) -> SampleFile | None:
+    def file(self, which: Literal["SOURCE", "SOURCE_COVER", "REPORT_PDF", "REPORT_DOCX"]) -> SampleFile | None:
         """The bytes of a file of the sample; ``None`` when it has no report."""
         if which == "SOURCE":
             data, mime_type, name = self.source.pdf(), PDF, self.source.file_name
+        elif which == "SOURCE_COVER":
+            data, mime_type, name = _read(f"sources/{self.source.id}.webp"), WEBP, f"{self.source.id}.webp"
         elif self.report is None:
             return None
         elif which == "REPORT_PDF":
@@ -159,12 +180,14 @@ __all__ = [
     "CATALOG",
     "DOCX",
     "PDF",
+    "WEBP",
     "Catalog",
     "Difficulty",
     "Sample",
     "SampleCitation",
     "SampleFile",
     "SampleKind",
+    "SampleOrigin",
     "SampleQuestion",
     "SampleSource",
     "sample",

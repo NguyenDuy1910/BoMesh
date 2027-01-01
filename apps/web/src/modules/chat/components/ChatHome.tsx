@@ -20,14 +20,14 @@ import { batchGetItems, itemName } from "@/modules/knowledge/api";
 import { useHasDocuments } from "@/modules/knowledge/browse/useCatalog";
 import { conversationTitle, usePinnedConversations, useRecentConversations, type Conversation } from "@/modules/projects";
 import { conversationTime } from "@/modules/projects/conversations";
-import { HomeSamples, SamplesEntry, takeHandoff, useHandoff, useOwnWork } from "@/modules/samples";
+import { SampleQuestions, SamplesEntry, takeHandoff, useHandoff, useOwnWork } from "@/modules/samples";
 
 import type { ConversationScope } from "../api";
 import { setDraft } from "../drafts";
 import { isNewMember, modeKeyOf, modeHref, ownStarters, setNewChatStart } from "../newChat";
 import { useAssistant } from "../queries";
 import { useStartConversation } from "../useStartConversation";
-import { useTemplateStart } from "../useTemplateStart";
+import { useSampleQuestion, useTemplateStart } from "../useTemplateStart";
 import { ExampleQuestions } from "./ExampleQuestions";
 import { ModeStarts } from "./ModeStarts";
 import { focusComposer, NewChatBox, useChatMode } from "./NewChatBox";
@@ -40,8 +40,8 @@ const PAYLOAD_KEYS = ["q", "send", "scope", "space", "doc", "project", "template
  * name), one lead line (the chosen mode's description; a new member in the default mode: what can be done here), the mode
  * tabs and the composer. What waits under it follows what the person has here (`useOwnWork`):
  *
- * - nothing of their own, a visitor included: the samples (`HomeSamples`), the mode's quick starts after them. Example
- *   questions show only when the workspace wrote its own and has documents to ask about.
+ * - nothing of their own, a visitor included: the mode's quick starts; in Ask, questions on real documents
+ *   (`SampleQuestions`). Example questions show only when the workspace wrote its own and has documents to ask about.
  * - their own work: the mode's quick starts, or example questions (the samples instead while the workspace has no document
  *   to answer them from) and — when some exist — the conversations whose answers
  *   rely on documents that changed since; the samples are one quiet line at the end.
@@ -71,6 +71,7 @@ export function ChatHome() {
   const { mode, modes, pending: modesPending } = useChatMode();
   const { start } = useStartConversation();
   const startTemplate = useTemplateStart();
+  const askSample = useSampleQuestion();
 
   /* What the address hands over is taken once (a link may bring more while this page is open), then the address keeps
      only its mode. */
@@ -162,6 +163,9 @@ export function ChatHome() {
   const documents = useHasDocuments({ enabled: starters || (own === true && !visitor && !!mode && !mode.templateKind) });
   const nothingToAsk = own === true && !visitor && !mode?.templateKind && documents === false;
   const loading = assistant.isPending || own === null;
+  const asksSamples = !mode?.templateKind && (own === false || nothingToAsk);
+  /* A sample document waits in the composer: its finished sample is linked beside it. */
+  const attached = files.files.find((f) => f.sample)?.sample;
   return (
     <div className="chat-canvas" aria-busy={loading}>
       {/* The welcome is this page's heading: the top row stays empty. */}
@@ -171,18 +175,13 @@ export function ChatHome() {
         <h1 className={clsx("chat-canvas__title", !isNew && welcomeIn)}>{title}</h1>
         {lead ? <p className={clsx("chat-canvas__lead", !fresh && welcomeIn)}>{lead}</p> : null}
         <NewChatBox autoFocus />
-        {own === null ? null : own ? (
+        {own === null ? null : (
           <>
-            {mode?.templateKind ? <ModeStarts kind={mode.templateKind} /> : nothingToAsk ? <HomeSamples key={mode?.key} mode={isDefault ? null : (mode?.key ?? null)} /> : <ExampleQuestions mode={mode} />}
-            {mode?.templateKind || visitor ? null : <ToReview settled={!loading} />}
-            {nothingToAsk ? null : <SamplesEntry />}
-          </>
-        ) : (
-          <>
-            {starters && documents ? <ExampleQuestions mode={mode} /> : null}
-            {/* Another mode's samples are its own; the row of a mode without any is only its quick starts. */}
-            <HomeSamples key={mode?.key} mode={isDefault ? null : (mode?.key ?? null)} />
-            {mode?.templateKind ? <ModeStarts kind={mode.templateKind} /> : null}
+            {/* Ask's own examples: always with work of one's own, else only the workspace's. */}
+            {mode?.templateKind ? <ModeStarts kind={mode.templateKind} /> : (own ? !nothingToAsk : starters && documents) ? <ExampleQuestions mode={mode} /> : null}
+            {asksSamples ? <SampleQuestions value={attached?.id} onAsk={askSample} /> : null}
+            {own && !mode?.templateKind && !visitor ? <ToReview settled={!loading} /> : null}
+            {attached ? null : <SamplesEntry />}
           </>
         )}
       </div>

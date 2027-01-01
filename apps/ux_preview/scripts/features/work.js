@@ -466,7 +466,7 @@
     const firstRun = () => `<div class="${arrival()}">${X.samples.empty({
       icon: 'work', title: inLang('Your quizzes and reports are kept here', 'Đề luyện tập và báo cáo của bạn nằm ở đây'),
       desc: inLang('Practice quizzes, mock exams and reports you make in New chat. Open them again to redo, edit or download.', 'Đề luyện tập, đề thi thử và báo cáo bạn tạo trong Trò chuyện mới. Mở lại bất cứ lúc nào để làm lại, chỉnh sửa hoặc tải xuống.'),
-      ids: ['normalization-quick', 'web-internship-report'], action: X.samples.ownFile(inLang('Make one from my file', 'Tạo từ tệp của tôi')),
+      ids: ['network-exam', 'chatgpt-survey-thesis'], action: X.samples.ownFile(inLang('Make one from my file', 'Tạo từ tệp của tôi')),
     })}</div>`;
     const body = gate({
       loading: () => gridSkeleton(),

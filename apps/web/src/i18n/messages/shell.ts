@@ -148,7 +148,7 @@ const vi = {
       },
       start: {
         title: "Thử với tài liệu mẫu",
-        body: (_: TourContext) => "Kết quả đã làm xong từ tài liệu mẫu: trả lời một câu hỏi, đọc câu trả lời có nguồn, mở một báo cáo.",
+        body: (_: TourContext) => "Câu hỏi trên tài liệu thật. Bấm một câu là tài liệu được đính kèm cùng câu hỏi, chỉ cần gửi.",
       },
       knowledge: {
         title: "Tài liệu",
@@ -357,7 +357,7 @@ export const shellText = defineMessages(vi, {
       },
       start: {
         title: "Try a sample",
-        body: () => "Finished results from a sample document: answer a question, read an answer with its source, open a report.",
+        body: () => "Questions on real documents. Press one and the document is attached with the question, ready to send.",
       },
       knowledge: {
         title: "Knowledge",

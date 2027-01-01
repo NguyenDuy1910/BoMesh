@@ -282,9 +282,10 @@ export interface ProcessingNoteProps {
 }
 
 /**
- * Where processing stands, as a quiet line above the file (document_viewer.md: processing never
- * hides the file). Only what needs processing waits for it — search, Ask and citations — and an
- * editor gets the run action. Nothing for a processed document.
+ * What someone may want to do about processing, as a quiet line above the file (document_viewer.md: processing never
+ * hides the file). Only search and citations wait for processing; Ask reads the file as it is. So a file of one's own
+ * waiting for it says nothing, and one in a shared collection tells only who can process it that search can't find it yet.
+ * A shared file that couldn't be processed says so to everyone.
  */
 export function ProcessingNote({ resource: r, error, canProcess, processing, onProcess }: ProcessingNoteProps) {
   const text = useMessages(readerText);
@@ -292,6 +293,7 @@ export function ProcessingNote({ resource: r, error, canProcess, processing, onP
   const doc = r.item.document;
   const state = doc?.contentState === "FAILED" ? "FAILED" : doc?.indexingState;
   if (state === "SUCCEEDED" || state === "OUTDATED") return null;
+  if (state !== "UNSUPPORTED" && doc?.contentState !== "FAILED" && (r.isPersonal || (state !== "FAILED" && !canProcess))) return null;
   const action = (label: string, Icon: typeof PlayIcon) =>
     canProcess ? (
       <Button size="sm" variant="ghost" onPress={onProcess} isPending={processing}>
@@ -323,7 +325,7 @@ export function ProcessingNote({ resource: r, error, canProcess, processing, onP
         "danger",
       );
     default:
-      return note(<ClockIcon className="i i-sm" aria-hidden />, t.pending, t.pendingDesc, action(r.isPersonal ? t.makeSearchable : t.process, PlayIcon));
+      return note(<ClockIcon className="i i-sm" aria-hidden />, t.pending, t.pendingDesc, action(t.process, PlayIcon));
   }
 }
 

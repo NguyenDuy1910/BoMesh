@@ -1,0 +1,40 @@
+kind: REPORT
+order: 4
+featured: false
+mode: report
+template: internship
+displayName: "Báo cáo thực tập: Lập trình web tại Glostars Oy"
+description: "Báo cáo thực tập hoàn chỉnh viết lại từ một báo cáo tiếng Anh đã công bố, có bảng vấn đề và cách giải quyết của từng nhiệm vụ."
+prompt: "Viết lại báo cáo thực tập tiếng Anh này thành báo cáo thực tập bằng tiếng Việt: giới thiệu công ty, công nghệ, thiết kế hệ thống, các nhiệm vụ kèm vấn đề và cách giải quyết, bài học và khuyến nghị. Chỉ dùng những gì có trong tài liệu và ghi rõ báo cáo được viết lại từ đâu."
+# Other templates the source fits: what a quick start sends with it.
+starts:
+  - template: project
+    prompt: "Viết đồ án về thiết kế và xây dựng giao diện web cho một mạng xã hội chia sẻ ảnh, dựa trên báo cáo thực tập này. Chỉ dùng những gì có trong báo cáo."
+source: bao-cao-thuc-tap
+# The passages the report rests on, in the order the report uses them.
+citations:
+  - "There is color miss match, function, validation problem into their website."
+  - "Glostars Oy is a software development Finnish company, having business and interest in Social Media software solutions in Finland."
+  - "It is there web product which is used by at least 4 thousand users."
+  - "Basically glostars chose a best user photo by searching the highest voting or starred picture every week."
+  - "In this minimum time they have prized or awarded more than 80 pictures which is collected from different parts of the world."
+  - "Also they have organized 3 international photo exhibitions in Finland portraying over 150 top voted pictures."
+  - "Also they have 2 Front-end web developer who are working into this web department."
+  - "visual studio was used for coding backend of software and the visual studio code was used for frontend development because it was lightweight."
+  - "Main thing is that this server opens the http port for connecting the website into the internet Figure 4.2."
+  - "React allows developers to create large web-applications that use data and can change over time without reloading the page."
+  - "The API gateway serves as the single entry point for all incoming client requests, functioning as the system’s front door."
+  - "The business logic is implemented through a set of specialized microservices, each responsible for a specific domain of functionality."
+  - "For high-performance needs, Redis provides in-memory caching for session data and frequently accessed information."
+  - "My task was that I need to convert this design to the ASP.Net design and then connect it to the backend server."
+  - "From the picture we saw that there is a total Eight Filed for Register a user."
+  - "But their website already used bootstrap3 version so there is a confliction between this two version."
+  - "That was a huge problem and it takes about a week to solve this problem."
+  - "I created a view and layout.cshtml file for adding those design and then merge them with their existing website."
+  - "I used Html Required validation for doing the task."
+  - "When anything is published on the server, the server response late at that time."
+  - "There was some code taken extra margin padding from the left side that’s why this problem occurred."
+  - "So after changing layout file all the pages have new navigation bar(Figure 6.23 6.24)."
+  - "I solved At least 40 bugs of their website and every bugs give me a new knowledge."
+  - "They need to change their System architectural design so that they can make their system faster to attract more customers."
+  - "They are totally depending on Microsoft its really well but if they have the scope of open source then it will be more better."

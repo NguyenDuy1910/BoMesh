@@ -1,31 +1,37 @@
 kind: ANSWER
-order: 4
+order: 2
 featured: false
 mode: ask
-displayName: "Điều kiện tốt nghiệp gồm những gì?"
-description: "Danh sách điều kiện rút từ quy chế, kèm lịch xét và cách xếp hạng."
-prompt: "Điều kiện tốt nghiệp gồm những gì?"
+displayName: Điều kiện để được xét tốt nghiệp là gì?
+description: Các điều kiện và trường hợp bị hạ hạng bằng, theo Điều 17 của Quy chế đào tạo đại học.
+prompt: Điều kiện để được xét tốt nghiệp là gì, và khi nào bị hạ hạng bằng?
 source: quy-che-dao-tao
-answer: |
-  Theo Điều 15, bạn được xét và công nhận tốt nghiệp khi có **đủ cả năm** điều kiện:
+answer: 'Theo Điều 17, bạn được xét và công nhận tốt nghiệp khi đáp ứng **đủ** các điều kiện sau [1]:
 
-  1. Tích lũy đủ học phần và số tín chỉ của chương trình, đồng thời đạt chuẩn đầu ra [1]. Chương trình cử nhân có tối thiểu 120 tín chỉ, không kể Giáo dục thể chất và Giáo dục quốc phòng và an ninh [2].
-  2. Điểm trung bình tích lũy toàn khóa từ 2,00 trở lên [3].
-  3. Có chứng chỉ Giáo dục quốc phòng và an ninh, hoàn thành học phần Giáo dục thể chất [4].
-  4. Đạt chuẩn ngoại ngữ và chuẩn kỹ năng công nghệ thông tin của chương trình [5].
-  5. Tại thời điểm xét, không bị truy cứu trách nhiệm hình sự và không đang bị đình chỉ học tập [6].
 
-  **Khi nào nộp:** trường xét bốn đợt mỗi năm, vào tháng 3, 6, 9 và 12 [7]; bạn đăng ký trên hệ thống chậm nhất 30 ngày trước đợt xét [8].
+  1. Tích lũy đủ số tín chỉ của chương trình và xếp loại học lực từ trung bình trở lên [2].
 
-  **Hạng tốt nghiệp** xếp theo điểm trung bình tích lũy: xuất sắc từ 3,60; giỏi từ 3,20; khá từ 2,50; trung bình từ 2,00 [9]. Hạng xuất sắc hoặc giỏi bị giảm một mức nếu phải học lại quá 5% tổng số tín chỉ, hoặc từng bị kỷ luật từ mức cảnh cáo trở lên [10].
+  2. Không đang trong thời gian bị kỷ luật ở mức đình chỉ học tập [3].
+
+  3. Hoàn thành các yêu cầu cần đạt của chương trình và các yêu cầu khác theo chuẩn chương trình đào tạo [4].
+
+
+  **Hạng bằng bị giảm một mức** chỉ áp dụng cho loại xuất sắc và giỏi [5], khi có một trong các lý do:
+
+
+  - Khối lượng học phần phải học lại quá 10% khối lượng học tập chuẩn [6].
+
+  - Từng bị kỷ luật từ mức cảnh cáo trở lên [7].
+
+  - Vi phạm quy định về liêm chính học thuật, liêm chính khoa học [8].
+
+  '
 citations:
-  - "Tích lũy đủ các học phần và số tín chỉ của chương trình đào tạo, đồng thời đạt chuẩn đầu ra của chương trình."
-  - "Chương trình đào tạo cử nhân có khối lượng tối thiểu 120 tín chỉ, không kể khối lượng Giáo dục thể chất và Giáo dục quốc phòng và an ninh."
-  - "Điểm trung bình tích lũy của toàn khóa học đạt từ 2,00 trở lên."
-  - "Có chứng chỉ Giáo dục quốc phòng và an ninh và hoàn thành học phần Giáo dục thể chất."
-  - "Đạt chuẩn ngoại ngữ và chuẩn kỹ năng sử dụng công nghệ thông tin theo quy định của chương trình."
-  - "Tại thời điểm xét, không bị truy cứu trách nhiệm hình sự và không trong thời gian bị kỷ luật ở mức đình chỉ học tập."
-  - "Trường tổ chức xét tốt nghiệp bốn đợt mỗi năm, vào các tháng 3, 6, 9 và 12."
-  - "Sinh viên đăng ký xét tốt nghiệp trên hệ thống chậm nhất 30 ngày trước đợt xét."
-  - "Hạng tốt nghiệp được xác định theo điểm trung bình tích lũy toàn khóa: xuất sắc từ 3,60 đến 4,00; giỏi từ 3,20 đến 3,59; khá từ 2,50 đến 3,19; trung bình từ 2,00 đến 2,49."
-  - "Hạng tốt nghiệp xuất sắc hoặc giỏi bị giảm một mức nếu khối lượng học phần phải học lại vượt quá 5% tổng số tín chỉ của chương trình, hoặc sinh viên đã bị kỷ luật từ mức cảnh cáo trở lên trong thời gian học."
+- Sinh viên được xét và công nhận tốt nghiệp khi đáp ứng đủ các điều kiện
+- Tích lũy đủ số tín chỉ của các học phần theo yêu cầu của chương trình đào tạo và được xếp loại học lực từ trung bình trở lên;
+- Tại thời điểm xét tốt nghiệp không đang trong thời gian bị kỷ luật ở mức đình chỉ học tập;
+- Hoàn thành các yêu cầu cần đạt của chương trình đào tạo và các yêu cầu khác theo quy định chuẩn chương trình đào tạo.
+- 'hạng tốt nghiệp của sinh viên có điểm trung bình tích lũy loại xuất sắc và giỏi sẽ bị giảm đi một mức nếu thuộc một trong các trường hợp sau:'
+- Khối lượng của các học phần phải học lại quá 10% khối lượng học tập chuẩn của chương trình đào tạo;
+- Sinh viên đã bị kỷ luật từ mức cảnh cáo trở lên trong thời gian học;
+- c) Sinh viên vi phạm các quy định về liêm chính học thuật, liêm chính khoa

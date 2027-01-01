@@ -297,8 +297,10 @@ export interface Resource {
   sizeBytes: number;
   trust: Trust;
   lifecycle: LifecycleKey;
-  /** Has searchable content (citations, Ask). */
+  /** Has searchable content (search, citations). */
   readable: boolean;
+  /** The assistant can answer from it: it reads a file it is given whether or not the file was processed. */
+  askable: boolean;
   /** Caller can edit (from `access`; confirm with testIamPermissions for actions). */
   editable: boolean;
   deleted: boolean;
@@ -360,6 +362,7 @@ export function toResource(item: Item, ctx: ModelContext, extra: { contribution?
     trust: trustOf(item, { personal: isPersonal, verifierName: extra.verifierName }),
     lifecycle: lifecycleKey({ item, contribution: extra.contribution }),
     readable: index === "SUCCEEDED" || index === "OUTDATED",
+    askable: doc?.contentState === "AVAILABLE" && index !== "UNSUPPORTED",
     editable: item.access === "EDITOR" || item.access === "OWNER",
     deleted: item.state === "DELETED",
     cover: doc?.cover,

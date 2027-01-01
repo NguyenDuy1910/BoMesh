@@ -1,0 +1,152 @@
+kind: QUIZ
+order: 5
+featured: false
+mode: practice
+template: exam
+difficulty: BALANCED
+displayName: 'Thi thử: Pháp luật đại cương'
+description: Giao kết, thực hiện và chấm dứt hợp đồng lao động, từ Bộ luật Lao động hợp nhất ngày 23/12/2026.
+prompt: Tạo đề thi thử 15 câu, mức vừa, làm trong 30 phút từ tài liệu này về giao kết, thực hiện và chấm dứt hợp đồng lao động.
+starts:
+- template: quick
+  prompt: Tạo 5 câu dễ từ tài liệu này để kiểm tra nhanh giao kết, thực hiện và chấm dứt hợp đồng lao động.
+- template: deep
+  prompt: Tạo 10 câu khó từ tài liệu này về giao kết, thực hiện và chấm dứt hợp đồng lao động, có giải thích từng bước.
+source: luat-lao-dong
+timeLimitMinutes: 30
+questions:
+- topic: Giao kết hợp đồng lao động
+  question: Một thỏa thuận có tên gọi khác nhưng thể hiện việc làm có trả công, tiền lương và sự quản lý, điều hành, giám sát của một bên thì được xác định là gì?
+  options:
+  - Hợp đồng lao động
+  - Thỏa ước lao động tập thể
+  - Hợp đồng dịch vụ
+  - Nội quy lao động
+  explanation: Thỏa thuận được coi là hợp đồng lao động khi có nội dung về việc làm có trả công, tiền lương và sự quản lý, điều hành, giám sát của một bên.
+  quote: Trường hợp hai bên thỏa thuận bằng tên gọi khác nhưng có nội dung thể hiện về việc làm có trả công, tiền lương và sự quản lý, điều hành, giám sát của một bên thì được coi là hợp đồng lao động.
+- topic: Giao kết hợp đồng lao động
+  question: Một hợp đồng lao động được giao kết bằng phương tiện điện tử dưới hình thức thông điệp dữ liệu có giá trị như loại hợp đồng nào?
+  options:
+  - Hợp đồng lao động bằng văn bản
+  - Hợp đồng thử việc
+  - Thỏa thuận dân sự thông thường
+  - Hợp đồng lao động bằng lời nói
+  explanation: Hợp đồng lao động được giao kết bằng thông điệp dữ liệu có giá trị như hợp đồng lao động bằng văn bản.
+  quote: Hợp đồng lao động được giao kết thông qua phương tiện điện tử dưới hình thức thông điệp dữ liệu theo quy định của pháp luật về giao dịch điện tử có giá trị như hợp đồng lao động bằng văn bản.
+- topic: Giao kết hợp đồng lao động
+  question: Khi giao kết hợp đồng, người sử dụng lao động không được làm việc nào sau đây?
+  options:
+  - Giữ bản chính bằng tốt nghiệp của người lao động
+  - Yêu cầu cung cấp thông tin về trình độ học vấn
+  - Thỏa thuận với người lao động về việc làm thử
+  - Giao kết hợp đồng bằng phương tiện điện tử
+  explanation: Luật cấm người sử dụng lao động giữ bản chính giấy tờ tùy thân, văn bằng, chứng chỉ. Ba việc còn lại đều được phép.
+  quote: Giữ bản chính giấy tờ tùy thân, văn bằng, chứng chỉ của người lao động.
+- topic: Giao kết hợp đồng lao động
+  question: Một nhóm người lao động từ đủ 18 tuổi làm công việc theo mùa vụ có thời hạn 10 tháng muốn ủy quyền cho một người trong nhóm ký hợp đồng. Điều kiện nào phù hợp?
+  options:
+  - Phải lập hợp đồng bằng văn bản kèm danh sách và chữ ký của từng người
+  - Có thể ủy quyền bằng lời nói và không cần danh sách
+  - Chỉ cần người sử dụng lao động xác nhận việc ủy quyền
+  - Có thể ủy quyền cho người ngoài nhóm để ký thay
+  explanation: Nhóm người lao động từ đủ 18 tuổi có thể ủy quyền cho một người trong nhóm, nhưng hợp đồng phải bằng văn bản và kèm danh sách thông tin, chữ ký của từng người lao động.
+  quote: Hợp đồng lao động do người được ủy quyền ký kết phải kèm theo danh sách ghi rõ họ tên, ngày tháng năm sinh, giới tính, nơi cư trú và chữ ký của từng người lao động.
+- topic: Giao kết hợp đồng lao động
+  question: Một hợp đồng xác định thời hạn 24 tháng hết hạn nhưng người lao động vẫn tiếp tục làm việc. Trong 30 ngày kể từ ngày hết hạn, hai bên chưa ký hợp đồng mới thì quyền và nghĩa vụ của họ được thực hiện như thế nào?
+  options:
+  - Theo hợp đồng cũ trong thời gian chưa ký hợp đồng mới
+  - Theo hợp đồng không xác định thời hạn ngay lập tức
+  - Theo nội quy lao động của doanh nghiệp
+  - Người lao động phải tạm ngừng làm việc
+  explanation: Trong thời hạn 30 ngày kể từ khi hợp đồng hết hạn, nếu chưa ký hợp đồng mới thì các bên vẫn thực hiện quyền, nghĩa vụ và lợi ích theo hợp đồng đã giao kết.
+  quote: trong thời gian chưa ký kết hợp đồng lao động mới thì quyền, nghĩa vụ và lợi ích của hai bên được thực hiện theo hợp đồng đã giao kết
+- topic: Giao kết hợp đồng lao động
+  question: Một sinh viên tốt nghiệp đại học thử việc ở vị trí kỹ sư, chức danh cần trình độ từ cao đẳng trở lên. Thời gian thử việc tối đa là bao lâu?
+  options:
+  - 60 ngày
+  - 30 ngày
+  - 180 ngày
+  - 06 ngày làm việc
+  explanation: Công việc cần trình độ chuyên môn từ cao đẳng trở lên được thử việc không quá 60 ngày. Mức 180 ngày chỉ dành cho người quản lý doanh nghiệp.
+  quote: Không quá 60 ngày đối với công việc có chức danh nghề nghiệp cần trình độ chuyên môn, kỹ thuật từ cao đẳng trở lên;
+- topic: Giao kết hợp đồng lao động
+  question: Mức lương chính thức của công việc là 10 triệu đồng một tháng. Tiền lương thử việc ít nhất phải là bao nhiêu?
+  options:
+  - 8,5 triệu đồng
+  - 7 triệu đồng
+  - 8 triệu đồng
+  - 10 triệu đồng
+  explanation: Tiền lương thử việc do hai bên thỏa thuận nhưng ít nhất bằng 85% mức lương của công việc đó, tức 8,5 triệu đồng.
+  quote: Tiền lương của người lao động trong thời gian thử việc do hai bên thỏa thuận nhưng ít nhất phải bằng 85% mức lương của công việc đó.
+- topic: Giao kết hợp đồng lao động
+  question: Trong thời gian thử việc, người lao động muốn nghỉ thì phải làm gì?
+  options:
+  - Không phải báo trước và không phải bồi thường
+  - Báo trước ít nhất 03 ngày làm việc
+  - Báo trước ít nhất 30 ngày
+  - Bồi thường nửa tháng tiền lương thử việc
+  explanation: Mỗi bên được hủy bỏ hợp đồng thử việc mà không cần báo trước và không phải bồi thường. Thời hạn 03 ngày hay 30 ngày là của hợp đồng lao động đã qua thử việc.
+  quote: Trong thời gian thử việc, mỗi bên có quyền hủy bỏ hợp đồng thử việc hoặc hợp đồng lao động đã giao kết mà không cần báo trước và không phải bồi thường.
+- topic: Thực hiện hợp đồng lao động
+  question: Khi thực hiện hợp đồng lao động, công việc phải do ai thực hiện, trừ trường hợp hai bên có thỏa thuận khác?
+  options:
+  - Người lao động đã giao kết hợp đồng
+  - Người lao động cùng bộ phận
+  - Người đại diện của người lao động
+  - Bất kỳ người nào do người sử dụng lao động chỉ định
+  explanation: Công việc theo hợp đồng phải do chính người lao động đã giao kết hợp đồng thực hiện.
+  quote: Công việc theo hợp đồng lao động phải do người lao động đã giao kết hợp đồng thực hiện.
+- topic: Thực hiện hợp đồng lao động
+  question: Do nhu cầu sản xuất, người sử dụng lao động muốn tạm thời chuyển người lao động sang công việc khác trong 45 ngày làm việc cộng dồn trong một năm. Điều kiện nào phải được bảo đảm?
+  options:
+  - Phải báo trước ít nhất 03 ngày làm việc và bố trí công việc phù hợp
+  - Chỉ được chuyển khi hợp đồng lao động đã hết hạn
+  - Không cần báo trước nếu tiền lương không thay đổi
+  - Phải có sự đồng ý bằng văn bản của người lao động trong mọi trường hợp
+  explanation: Việc chuyển tạm thời trong phạm vi không quá 60 ngày làm việc cộng dồn một năm phải được báo trước ít nhất 03 ngày làm việc, thông báo thời hạn và bố trí công việc phù hợp với sức khỏe, giới tính.
+  quote: người sử dụng lao động phải báo cho người lao động biết trước ít nhất 03 ngày làm việc, thông báo rõ thời hạn làm tạm thời và bố trí công việc phù hợp với sức khỏe, giới tính của người lao động.
+- topic: Thực hiện hợp đồng lao động
+  question: Trong thời gian tạm hoãn hợp đồng lao động, tiền lương được giải quyết thế nào nếu hai bên không thỏa thuận và pháp luật không quy định khác?
+  options:
+  - Người lao động không được hưởng lương
+  - Người lao động hưởng nửa lương
+  - Người lao động hưởng nguyên lương
+  - Người lao động hưởng 85% tiền lương
+  explanation: Trong thời gian tạm hoãn, người lao động không được hưởng lương và các quyền lợi đã giao kết, trừ khi hai bên có thỏa thuận hoặc pháp luật có quy định khác.
+  quote: Trong thời gian tạm hoãn thực hiện hợp đồng lao động, người lao động không được hưởng lương và quyền, lợi ích đã giao kết trong hợp đồng lao động, trừ trường hợp hai bên có thỏa thuận hoặc pháp luật có quy định khác.
+- topic: Thực hiện hợp đồng lao động
+  question: Sau khi hết thời hạn tạm hoãn hợp đồng, người lao động phải có mặt tại nơi làm việc trong thời hạn nào?
+  options:
+  - 15 ngày
+  - 07 ngày
+  - 10 ngày
+  - 30 ngày
+  explanation: Người lao động phải có mặt tại nơi làm việc trong thời hạn 15 ngày kể từ ngày hết thời hạn tạm hoãn.
+  quote: Trong thời hạn 15 ngày kể từ ngày hết thời hạn tạm hoãn thực hiện hợp đồng lao động
+- topic: Thực hiện hợp đồng lao động
+  question: Hai bên không thống nhất được việc sửa đổi, bổ sung hợp đồng lao động. Cách xử lý nào đúng?
+  options:
+  - Tiếp tục thực hiện hợp đồng đã giao kết
+  - Người lao động phải ký phụ lục mới
+  - Hợp đồng tự động chấm dứt
+  - Người sử dụng lao động được tự sửa hợp đồng
+  explanation: Nếu không đạt được thỏa thuận sửa đổi, bổ sung thì các bên tiếp tục thực hiện hợp đồng lao động đã giao kết.
+  quote: Trường hợp hai bên không thỏa thuận được việc sửa đổi, bổ sung nội dung hợp đồng lao động thì tiếp tục thực hiện hợp đồng lao động đã giao kết.
+- topic: Chấm dứt hợp đồng lao động
+  question: Trường hợp nào người lao động được đơn phương chấm dứt hợp đồng mà không cần báo trước?
+  options:
+  - Bị người sử dụng lao động ngược đãi, nhục mạ
+  - Tìm được công việc khác có lương cao hơn
+  - Muốn chuyển nơi ở về gần gia đình
+  - Không thống nhất được việc tăng lương
+  explanation: Khoản 2 Điều 35 liệt kê các trường hợp không cần báo trước, trong đó có bị ngược đãi, đánh đập, nhục mạ. Ba lý do còn lại là lý do cá nhân nên vẫn phải báo trước theo loại hợp đồng.
+  quote: 'Người lao động có quyền đơn phương chấm dứt hợp đồng lao động không cần báo trước trong trường hợp sau đây:'
+- topic: Chấm dứt hợp đồng lao động
+  question: Người lao động làm việc theo hợp đồng không xác định thời hạn muốn đơn phương chấm dứt hợp đồng vì lý do thông thường. Thời hạn báo trước tối thiểu là bao lâu?
+  options:
+  - 45 ngày
+  - 03 ngày làm việc
+  - 15 ngày
+  - 30 ngày
+  explanation: Đối với hợp đồng lao động không xác định thời hạn, người lao động phải báo trước ít nhất 45 ngày khi đơn phương chấm dứt, trừ trường hợp được miễn báo trước.
+  quote: Ít nhất 45 ngày nếu làm việc theo hợp đồng lao động không xác định thời hạn;

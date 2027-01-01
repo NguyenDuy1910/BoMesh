@@ -136,7 +136,7 @@
     const empty = () => X.samples.empty({
       icon: 'upload', title: inLang('Ask and practise on your own files', 'Hỏi và luyện tập trên tệp của bạn'),
       desc: inLang('Upload lecture notes, outlines or drafts to ask about them, make quizzes and write reports. Only you can see them.', 'Tải lên bài giảng, đề cương hoặc bản nháp để hỏi, tạo đề luyện tập và viết báo cáo. Chỉ bạn xem được.'),
-      ids: ['academic-warning', 'normalization-quick'], action: btn('Upload', { v: 'secondary', icon: 'upload', act: 'lib-upload' }),
+      ids: ['academic-warning', 'network-exam'], action: btn('Upload', { v: 'secondary', icon: 'upload', act: 'lib-upload' }),
     });
     return gate({
       loading: () => skelGallery(8), empty,
@@ -156,14 +156,13 @@
     <div class="lib-tile__media"><div class="doc-thumb doc-thumb--blank">${fileIcon(x.type, 'lg')}</div>${tileState('up', x.pct)}</div>
     <div class="lib-tile__text"><h3 class="lib-tile__title" translate="no">${esc(x.name)}</h3><p class="lib-tile__meta">${esc(fmtSize(x.size))}</p></div>
   </article>`;
-  /** What a file needs you to know, over its picture: uploading (with %), being prepared (how far its run is), couldn't be
-      prepared (Try again), a kind the assistant can't read (it still opens), or a reviewer asking for changes. Any other file
-      shows nothing. */
+  /** What a file needs you to know, over its picture: uploading (with %), being prepared (how far its run is), a kind the
+      assistant can't read (it still opens), or a reviewer asking for changes. Any other file shows nothing: one that couldn't
+      be prepared opens and answers questions all the same, and ⋯ › Use in answers prepares it again. */
   function tileState(kind, pct = 0, d = null) {
     const bar = `<span class="lib-tile__bar" style="--p:${Math.round(pct)}%"></span>`;
     if (kind === 'up') return `<span class="lib-tile__state">${spinner()}<span>Uploading ${Math.round(pct)}%</span></span>${bar}`;
     if (kind === 'prep') return `<span class="lib-tile__state">${spinner()}<span>Preparing…</span></span>${bar}`;
-    if (kind === 'failed') return `<span class="lib-tile__state lib-tile__state--danger">${ic('alert-circle', 'i-sm')}<span class="lib-tile__state-text">Couldn’t prepare</span>${btn('Try again', { v: 'ghost', size: 'sm', act: 'lib-retry', data: { id: d.id }, cls: 'lib-tile__retry' })}</span>`;
     if (kind === 'unsupported') return `<span class="lib-tile__state" data-tip="${esc('The assistant can’t read this kind of file. You can still open it.')}">${ic('eye', 'i-sm')}<span>Open only</span></span>`;
     if (kind === 'changes') return `<span class="lib-tile__state">${ic('pencil', 'i-sm')}<span class="lib-tile__state-text">Changes requested</span>${btn('Revise', { v: 'ghost', size: 'sm', act: 'ctb-open', data: { id: d.id }, cls: 'lib-tile__retry' })}</span>`;
     return '';
@@ -179,10 +178,10 @@
   X.libTile = (d, { meta = [], save = false, q = '' } = {}) => {
     const personal = !!kbById(d.kb)?.personal, busy = personal && d.status === 'processing';
     const state = isMine(d) && stageOf(d) === 'changes' ? tileState('changes', 0, d) : !personal ? '' : busy ? tileState('prep', runPct(d))
-      : d.status === 'failed' ? tileState('failed', 0, d) : d.status === 'unsupported' ? tileState('unsupported') : '';
+      : d.status === 'unsupported' ? tileState('unsupported') : '';
     // Each part of the line in its own span: the last one (a collection name, a kind) gives way first, with an ellipsis.
     const line = meta.filter(Boolean).map(m => `<span>${esc(m)}</span>`).join(dot);
-    return `<article class="${cx('lib-tile', busy && 'is-busy', personal && d.status === 'failed' && 'is-failed')}" ${busy ? 'aria-busy="true"' : ''}>
+    return `<article class="${cx('lib-tile', busy && 'is-busy')}" ${busy ? 'aria-busy="true"' : ''}>
       <div class="lib-tile__media">${X.res.media(d, { q })}${state}</div>
       <div class="lib-tile__text">
         <h3 class="lib-tile__title" translate="no"><a class="lib-tile__link" href="#/doc/${esc(d.id)}" data-act="res-open" data-id="${esc(d.id)}">${markTokens(docTitle(d), tokens(q))}</a></h3>
@@ -191,5 +190,4 @@
       <div class="lib-tile__tools">${save ? X.res.saveBtn(d) : ''}${X.res.moreBtn(d)}</div>
     </article>`;
   };
-  A['lib-retry'] = el => { const d = docById(el.dataset.id); if (d && !X.processDocs([d], { quiet: true, notify: false })) toast('This file can’t be prepared', { tone: 'danger' }); };
 })();

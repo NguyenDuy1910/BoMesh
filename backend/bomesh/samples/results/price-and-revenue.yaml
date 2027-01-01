@@ -1,0 +1,40 @@
+kind: ANSWER
+order: 7
+featured: false
+mode: ask
+displayName: Khi nào tăng giá lại giảm doanh thu?
+description: Giải thích một ý khó của kinh tế vi mô từ giáo trình tiếng Anh.
+prompt: Khi nào tăng giá lại làm giảm doanh thu? Giải thích dễ hiểu.
+source: kinh-te-vi-mo
+answer: 'Tăng giá làm giảm doanh thu khi **cầu co giãn**, tức là khách hàng phản ứng mạnh với giá.
+
+
+  Mỗi lần tăng giá có hai tác động ngược nhau:
+
+
+  - **Hiệu ứng giá:** mỗi sản phẩm bán được thu về nhiều tiền hơn [1].
+
+  - **Hiệu ứng lượng:** số sản phẩm bán được ít đi [2].
+
+
+  Bên nào mạnh hơn thì quyết định doanh thu:
+
+
+  | Cầu | Bên mạnh hơn | Nên làm gì để tăng doanh thu |
+
+  |---|---|---|
+
+  | Co giãn | Hiệu ứng lượng | Giảm giá [3] |
+
+  | Không co giãn | Hiệu ứng giá | Tăng giá [4] |
+
+
+  Doanh thu cao nhất ở điểm **co giãn đơn vị**, khi hai hiệu ứng cân bằng [5].
+
+  '
+citations:
+- When you increase price, you increase revenue on units sold (The Price Effect).
+- When you increase price, you sell fewer units (The Quantity Effect).
+- The quantity effect outweighs the price effect, meaning if we decrease prices, the revenue gained from the more units sold will outweigh the revenue lost from the decrease in price.
+- The price effect outweighs the quantity effect, meaning if we increase prices, the revenue gained from the higher price will outweigh the revenue lost from less units sold.
+- The first thing to note is that revenue is maximized at the point where elasticity is unit elastic.

@@ -66,7 +66,7 @@ const vi = {
   /** Where processing stands, above the file. */
   processing: {
     running: "Đang xử lý",
-    runningDesc: "Sau vài phút, bạn có thể tìm kiếm và đặt câu hỏi về tài liệu này.",
+    runningDesc: "Tìm kiếm sẽ thấy tài liệu này sau vài phút.",
     unsupported: "Chưa tra cứu được",
     unsupportedDesc: "Tìm kiếm và Hỏi không đọc được loại tệp này.",
     failed: "Không xử lý được",
@@ -75,8 +75,7 @@ const vi = {
     askOwner: ({ error, collection }: { error: string; collection: string }) => `${error} Hãy nhờ chủ sở hữu ${collection} sửa lỗi.`,
     itsCollection: "kho tài liệu chứa tài liệu",
     pending: "Chưa xử lý",
-    pendingDesc: "Bạn có thể tìm kiếm và đặt câu hỏi về tài liệu này sau khi được xử lý.",
-    makeSearchable: "Cho phép tra cứu",
+    pendingDesc: "Tìm kiếm chưa thấy tài liệu này.",
     process: "Xử lý",
   },
 
@@ -239,7 +238,7 @@ export const readerText = defineMessages(vi, {
   },
   processing: {
     running: "Processing",
-    runningDesc: "Search and Ask will work with it in a few minutes.",
+    runningDesc: "Search will find it in a few minutes.",
     unsupported: "Not searchable",
     unsupportedDesc: "Search and Ask can’t read this file type.",
     failed: "Processing failed",
@@ -247,8 +246,7 @@ export const readerText = defineMessages(vi, {
     askOwner: ({ error, collection }) => `${error} Ask an owner of ${collection} to fix it.`,
     itsCollection: "its collection",
     pending: "Not processed yet",
-    pendingDesc: "Search and Ask will work with it once it’s processed.",
-    makeSearchable: "Make searchable",
+    pendingDesc: "Search can’t find it yet.",
     process: "Process",
   },
 

@@ -9,6 +9,7 @@ requires:
 templates: DRAFT
 tools:
   - knowledge_search
+  - find_resources
   - inspect_resource
   - read_resource
   - create_report

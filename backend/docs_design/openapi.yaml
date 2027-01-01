@@ -2807,7 +2807,7 @@ paths:
         - Assistant
       operationId: ReadSampleFile
       summary: Read a sample's files.
-      description: 'The bytes of `file`: its source document, or the finished report as PDF or Word (a sample without a report → 400 INVALID_ARGUMENT).'
+      description: 'The bytes of `file`: its source document, a small WebP of the page that shows that document (480 px wide; the first page unless it says nothing), or the finished report as PDF or Word (a sample without a report → 400 INVALID_ARGUMENT).'
       x-permission: none
       x-authorization: 'public'
       security: []
@@ -2818,6 +2818,10 @@ paths:
         '200':
           description: OK
           content:
+            image/webp:
+              schema:
+                type: string
+                format: binary
             application/pdf:
               schema:
                 type: string
@@ -10479,6 +10483,7 @@ components:
         type: string
         enum:
           - SOURCE
+          - SOURCE_COVER
           - REPORT_PDF
           - REPORT_DOCX
     AiProvider:
@@ -12569,7 +12574,7 @@ components:
     Sample:
       type: object
       additionalProperties: false
-      description: 'A finished example shipped with BoMesh (`samples/{sample}`): fictional content, read-only.'
+      description: 'A finished example shipped with BoMesh (`samples/{sample}`), made from a real, openly licensed document; read-only.'
       properties:
         name:
           type: string
@@ -12656,6 +12661,51 @@ components:
           format: int32
           readOnly: true
           description: 'Pages.'
+        subject:
+          type: object
+          additionalProperties:
+            type: string
+          readOnly: true
+          description: 'The course or matter it belongs to, by language (`vi`, `en`): what New chat lists it under.'
+        languageCode:
+          type: string
+          readOnly: true
+          description: 'Language it is written in (BCP-47).'
+        origin:
+          $ref: '#/components/schemas/SampleOrigin'
+    SampleOrigin:
+      type: object
+      additionalProperties: false
+      description: 'Where a sample document comes from and what allows it to be shared; its last page says the same.'
+      properties:
+        title:
+          type: string
+          readOnly: true
+          description: 'Title of the work it is, or is taken from.'
+        authors:
+          type: string
+          readOnly: true
+          description: 'Who wrote it.'
+        publisher:
+          type: string
+          readOnly: true
+          description: 'Who published it.'
+        uri:
+          type: string
+          readOnly: true
+          description: 'Where the work is published.'
+        license:
+          type: string
+          readOnly: true
+          description: 'Licence, e.g. `CC BY 4.0`, or that it is in the public domain.'
+        licenseUri:
+          type: string
+          readOnly: true
+          description: 'The licence, or the rule that makes it public domain.'
+        changes:
+          type: string
+          readOnly: true
+          description: 'What was taken and changed.'
     SampleOutline:
       type: object
       additionalProperties: false

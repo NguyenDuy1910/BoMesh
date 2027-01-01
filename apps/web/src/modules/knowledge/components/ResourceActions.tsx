@@ -141,7 +141,7 @@ export function ResourceMenu({ resource: r, size = "sm", context, extra = [] }: 
   const askShown = context === "reader" || context === "peek";
 
   const reading = [
-    !askShown && r.readable && { id: "ask", label: common.askAboutDocument, icon: AskIcon, run: () => router.push(askHref(r.id)) },
+    !askShown && r.askable && { id: "ask", label: common.askAboutDocument, icon: AskIcon, run: () => router.push(askHref(r.id)) },
     { id: "link", label: t.copyLink, icon: LinkIcon, run: () => void ops.copyLink(r) },
     { id: "download", label: common.download, icon: DownloadIcon, run: () => void ops.download(r) },
     ...extra,

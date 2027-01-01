@@ -130,7 +130,7 @@ export interface AnswerMarker {
   available: boolean;
 }
 
-export type StepKind = "search" | "read" | "view" | "skill" | "prepare" | "code" | "export" | "tool";
+export type StepKind = "search" | "find" | "read" | "view" | "skill" | "prepare" | "code" | "export" | "tool";
 
 /** What a `runtime_limit` event names: the turn's steps, tool calls or time ran out, or one command timed out or ran out
  *  of resources. */
@@ -155,7 +155,7 @@ export interface WorkStep {
   shown: boolean;
   /** What it says (`stepLabel`), in the language it was folded in: the flow renders `stepLabel` in the active one. */
   label: string;
-  /** What a search looks for (its first query), as soon as its arguments parse. */
+  /** What a search looks for (its first query, or the name of the file), as soon as its arguments parse. */
   query?: string;
   /** The ID of the item a read opens, as the call names it. */
   item?: string;
@@ -503,6 +503,7 @@ export function utf16Offsets(text: string, codePoints: readonly number[]): numbe
 
 const TOOL_KIND: Record<string, StepKind> = {
   knowledge_search: "search",
+  find_resources: "find",
   read_resource: "read",
   inspect_resource: "read",
   materialize_sandbox_resource: "prepare",
@@ -519,12 +520,12 @@ const TOOL_KIND: Record<string, StepKind> = {
  * saving it) is not: the answer and the file card are its result. While a step that isn't shown runs, the live row only
  * says the assistant is working.
  */
-const SHOWN: Partial<Record<StepKind, true>> = { search: true, read: true };
+const SHOWN: Partial<Record<StepKind, true>> = { search: true, find: true, read: true };
 
 /** What a step says in `t`'s language: what it does while it runs, then what it did. */
 export function stepLabel(t: ChatText, step: Pick<WorkStep, "kind" | "live">): string {
   const kind = step.kind;
-  if (kind !== "search" && kind !== "read") return t.steps.working;
+  if (kind !== "search" && kind !== "find" && kind !== "read") return t.steps.working;
   return step.live ? t.steps[kind].live : t.steps[kind].done;
 }
 
@@ -646,7 +647,7 @@ function step(id: string, tool: string, fact: ToolFact | undefined, output: stri
   const bad = fact?.state === "failed" || fact?.state === "timeout" || (kind === "code" && shellFailed(output));
   const detail = fact?.state === "timeout" ? "timedOut" : fact?.state === "failed" ? "failed" : undefined;
   const sources = !live && fact?.sources?.length ? fact.sources : undefined;
-  const query = kind === "search" ? searchQuery(args) : undefined;
+  const query = kind === "search" ? searchQuery(args) : kind === "find" ? nameLookedFor(args) : undefined;
   const label = stepLabel(textOf(chatText), { kind, live });
   return { id, tool, kind, shown, label, live, ...(query ? { query } : {}), ...(kind === "read" ? { item: resource.slice(resource.lastIndexOf("/") + 1) } : {}), ...(detail ? { detail } : {}), ...(bad ? { bad } : {}), ...(sources ? { sources } : {}) };
 }
@@ -667,6 +668,9 @@ function resourceKind(id: string): StepKind {
 function searchQuery(args: string | undefined): string | undefined {
   return streamedString(args && /"quer(?:ies|y)"\s*:\s*\[?\s*"((?:[^"\\]|\\.)*)/.exec(args)?.[1])?.trim() || undefined;
 }
+
+/** The words of the name a `find_resources` call looks for (`null` when it goes by other facts only). */
+const nameLookedFor = (args: string | undefined): string | undefined => streamedString(args && /"name"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(args)?.[1])?.trim() || undefined;
 
 /** A JSON string's streamed contents, decoded; a cut escape (`\`, `\u00`) waits for the rest of it. */
 function streamedString(written: string | undefined): string | undefined {

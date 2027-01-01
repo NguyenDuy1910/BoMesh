@@ -1,0 +1,40 @@
+kind: ANSWER
+order: 6
+featured: false
+mode: ask
+displayName: Khi nào dùng thì hiện tại hoàn thành?
+description: Giải thích ngữ pháp bằng tiếng Việt từ bài học tiếng Anh, kèm ví dụ của bài.
+prompt: Khi nào dùng hiện tại hoàn thành thay cho quá khứ đơn? Cho ví dụ.
+source: tieng-anh
+answer: 'Cả hai thì đều nói về việc đã xong trong quá khứ. Khác nhau ở chỗ bạn có gắn việc đó với **một thời điểm cụ thể** hay không.
+
+
+  - **Quá khứ đơn:** việc đã xong vào một thời điểm cụ thể [1]. Ví dụ: *I went out with my friends last night.*
+
+  - **Hiện tại hoàn thành:** thời điểm không được nói rõ [2]. Cấu tạo là *have/has* + past participle [3].
+
+
+  **Bốn trường hợp thường dùng hiện tại hoàn thành**
+
+
+  1. Việc đã xảy ra nhiều lần [4]: *I have seen the movie three times.*
+
+  2. Đi với *for* và *since* [5]: *I have studied English for a long time.*
+
+  3. Đi với *never* [6]: *I have never been to France.*
+
+  4. Câu hỏi có *ever* [7]: *Have you ever won the lottery?*
+
+
+  **Mẹo:** hãy nhìn trạng từ trong câu, vì nó gợi ý nên dùng thì nào [8].
+
+  '
+citations:
+- Use the simple past to talk about a finished action that happened at a specific time.
+- “I have seen the movie” suggests that you saw the movie at an unknown time in the past.
+- You form the present perfect by using “have” or “has” followed by the past participle form of the verb.
+- When an action happened more than one time in the past, use the present perfect.
+- Second, it is common to use the present perfect with the words “for” and “since.”
+- Third, the negative adverb “never” requires the present perfect.
+- Finally, when asking a question in the present perfect, use “ever,” as in,
+- Adverbs give hints, or clues, about which verb tense you should use.

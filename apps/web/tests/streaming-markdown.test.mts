@@ -371,3 +371,14 @@ test("never shows a markdown run in part, an opening run alone, or a link or cit
     assert.ok(!/\]\([^)]*$/.test(cut), `"${cut}" shows a link target being written`);
   }
 });
+
+test("a link to a page of the app opens it, except where the reader can't open the sharer's files", () => {
+  const render = (text: string, value: Record<string, unknown> = {}) =>
+    renderToStaticMarkup(createElement(CitationContext.Provider, { value: { lookup: new Map(), ...value } }, createElement(Segments, { segments: segmentMarkdown(text, true) } as never)));
+  const text = "Đây: [Đề mạng](/work/1) và [web](https://a.vn/x)";
+  assert.match(render(text), /href="\/work\/1"/);
+  const shared = render(text, { renderCite: () => null });
+  assert.doesNotMatch(shared, /\/work\/1/);
+  assert.match(shared, /Đề mạng/);
+  assert.match(shared, /href="https:\/\/a\.vn\/x"/);
+});

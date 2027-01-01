@@ -29,7 +29,6 @@ import { useSession } from "@/lib/session";
 import { MODE_LABEL, themeLabel } from "@/lib/theme";
 import { leaveWorkspace, useOptionalWorkspace, type WorkspaceContextValue } from "@/lib/workspace";
 import { signOut, useRoleDisplayName } from "@/modules/auth/api";
-import { setSamplesHidden } from "@/modules/samples/state";
 import { canLeaveWorkspace } from "@/modules/workspace-settings/leave";
 
 import { LanguageSubmenu } from "./LanguagePicker";
@@ -127,11 +126,6 @@ export function AccountMenu({ mode }: { mode: ShellMode }) {
     });
   };
 
-  /* Help brings the samples back where they were hidden, and opens all of them. */
-  const seeSamples = () => {
-    setSamplesHidden(false);
-    router.push("/samples");
-  };
 
   const coarse = typeof window !== "undefined" && window.matchMedia("(hover: none), (pointer: coarse)").matches;
   const help = [!coarse && "shortcuts", !platform && "tour"].filter(Boolean);
@@ -198,7 +192,7 @@ export function AccountMenu({ mode }: { mode: ShellMode }) {
                         </Dropdown.Item>
                       ) : null}
                       {!platform ? (
-                        <Dropdown.Item id="samples" textValue={t.account.samples} onAction={seeSamples}>
+                        <Dropdown.Item id="samples" textValue={t.account.samples} onAction={() => router.push("/samples")}>
                           <FileTextIcon className="i" aria-hidden />
                           <Label>{t.account.samples}</Label>
                         </Dropdown.Item>

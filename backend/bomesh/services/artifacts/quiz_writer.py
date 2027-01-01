@@ -55,6 +55,7 @@ from bomesh.services.artifacts.quiz import (
     Reviewed,
     answer_stands_out,
     arrange,
+    asks_the_same,
     choose_passages,
     link_labels,
     planned,
@@ -334,7 +335,7 @@ def _add(
     sheet: _Sheet, reviewed: Reviewed, material: _Material, kept: dict[str, QuizSource | None]
 ) -> None:
     slot = Slot(sheet.next_place())
-    _place(slot, reviewed, material, kept, sheet.seen)
+    _place(slot, reviewed, material, kept, sheet.seen, [other.question for other in sheet.slots])
     sheet.add(slot)
 
 
@@ -530,11 +531,13 @@ def _place(
     material: _Material,
     kept: dict[str, QuizSource | None],
     seen: set[str],
+    others: Sequence[QuizQuestion | None],
 ) -> bool:
     """Put what the model wrote for ``slot`` there; whether it is a question to solve.
 
     Beyond the rules of :func:`review_questions`, a new question must not ask
-    what another place asks (``seen``, by :func:`question_key`) and must hold
+    what another place asks (``seen``, by :func:`question_key`; ``others``, in
+    other words, by :func:`asks_the_same`) and must hold
     no letter of a writing system the request and the material do not use (a
     slip of the model). A new question gets its options arranged; one whose
     correct option is much longer than the others is logged, not refused.
@@ -543,7 +546,10 @@ def _place(
     question, failure = reviewed.question, reviewed.rule
     if question is not None:
         key = question_key(question.text)
-        if key in seen:
+        if key in seen or (
+            key not in kept
+            and any(other is not None and asks_the_same(question, other) for other in others)
+        ):
             question, failure = None, "duplicate_question"
         elif key not in kept and stray_letters(
             " ".join((question.topic, question.text, *question.options, question.explanation)),
@@ -677,7 +683,8 @@ async def _rewrite(
             break
         index = reviewed.number - 1 if reviewed.number is not None and reviewed.number - 1 in free else free[0]
         free.remove(index)
-        if _place(failing[index], reviewed, material, {}, seen):
+        others = [*held, *(slot.question for slot in pending)]
+        if _place(failing[index], reviewed, material, {}, seen, others):
             pending.append(failing[index])
     for index in free:
         failing[index].failures.append("not_rewritten")

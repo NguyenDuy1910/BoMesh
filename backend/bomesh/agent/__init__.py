@@ -5,7 +5,7 @@ from __future__ import annotations
 import posixpath
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from time import perf_counter
 from typing import TYPE_CHECKING, Any, Literal, Protocol, TypeAlias
 from uuid import UUID, uuid4
@@ -50,6 +50,8 @@ class ResourceRef:
     index_status: str | None = None
     #: The caller's own My files collection.
     personal: bool = False
+    #: The Work artifact this file is the copy of (a quiz or a report), opened on its own page.
+    work_id: str | None = None
 
     def __post_init__(self) -> None:
         if not self.id.strip() or not self.name.strip() or not self.mime_type.strip():
@@ -68,6 +70,14 @@ class ResourceRef:
             raise ValueError("resource index status is invalid")
 
     @property
+    def address(self) -> str:
+        """The page of the app that opens it: a collection in Browse, work on its own page."""
+
+        if self.is_collection:
+            return "/knowledge/library?tab=files" if self.personal else f"/knowledge?kb={self.id}"
+        return f"/work/{self.work_id}" if self.work_id else f"/doc/{self.id}"
+
+    @property
     def is_image(self) -> bool:
         return self.mime_type.casefold().startswith("image/")
 
@@ -76,13 +86,62 @@ class ResourceRef:
         return self.mime_type == COLLECTION_MIME_TYPE
 
 
+#: What a resource can be, as a listing names it and ``find_resources`` filters it: a folder, a kind
+#: of Work, else the file's class (``Item.item_type``). A new kind of resource is a new value here.
+RESOURCE_TYPES = (
+    "collection",
+    "quiz",
+    "report",
+    "study_guide",
+    "evidence_review",
+    "pdf",
+    "word",
+    "presentation",
+    "spreadsheet",
+    "markdown",
+    "plain_text",
+    "image",
+    "data",
+    "archive",
+    "other",
+)
+
+ResourceOrder: TypeAlias = Literal["newest", "oldest", "name"]
+#: Whose a resource is: the caller's (either way it came to be), what they uploaded, what the
+#: assistant made for them.
+ResourceOrigin: TypeAlias = Literal["mine", "uploaded", "made"]
+
+
+@dataclass(frozen=True, slots=True)
+class ResourceQuery:
+    """What to find among the resources a caller can read, by their facts (never their text)."""
+
+    #: Words of the name, in any order; accents may be left out.
+    name: str | None = None
+    #: Values of ``RESOURCE_TYPES``; empty: any.
+    types: tuple[str, ...] = ()
+    origin: ResourceOrigin | None = None
+    #: The days it may have been added on, both included.
+    added_from: date | None = None
+    added_to: date | None = None
+    order: ResourceOrder = "newest"
+    offset: int = 1
+    limit: int = 20
+
+    def __post_init__(self) -> None:
+        if self.offset < 1 or self.limit < 1:
+            raise ValueError("resource query offset and limit must be positive")
+
+
 @dataclass(frozen=True, slots=True)
 class ListedResource:
-    """One entry of a collection: the resource and what tells it from its neighbours."""
+    """One resource found: the resource and what tells it from its neighbours."""
 
     resource: ResourceRef
-    #: The document's file class (``Item.item_type``: ``pdf``, ``presentation``…), ``""`` for a collection.
-    file_type: str = ""
+    #: One of ``RESOURCE_TYPES``.
+    type: str
+    #: The collection holding it; ``None`` at the top.
+    location: str | None = None
     added_at: datetime | None = None
     #: Uploads of the same file this entry stands for (My files only); ``resource`` is one of them.
     copies: int = 1
@@ -103,13 +162,15 @@ class ResourceText:
 
 @dataclass(frozen=True, slots=True)
 class ResourceListing:
-    """One page of what a collection holds: its readable documents and sub-collections."""
+    """One page of the resources a query found, in its order."""
 
     entries: tuple[ListedResource, ...]
-    #: Every readable entry of the collection, across pages.
+    #: Every resource it found, across pages.
     total: int
     #: 1-based position of the first entry of this page.
     offset: int = 1
+    #: No name holds every word asked for: these hold some of them, the most first.
+    partial: bool = False
 
     def __post_init__(self) -> None:
         if self.total < len(self.entries) or self.offset < 1:
@@ -255,8 +316,11 @@ class ResourceResolver(Protocol):
 
     async def materialize(self, resource: ResourceRef) -> tuple[ModelContent, ...]: ...
 
-    async def list(self, resource: ResourceRef, *, offset: int, limit: int) -> ResourceListing:
-        """A collection's readable documents (indexed or not) and sub-collections, by name."""
+    async def find(
+        self, query: ResourceQuery, *, within: tuple[ResourceRef, ...] = ()
+    ) -> ResourceListing:
+        """The readable resources ``query`` describes, indexed or not: everywhere, or ``within``
+        documents and collections (at any depth)."""
         ...
 
     @property
@@ -947,7 +1011,9 @@ __all__ = [
     "ModelInput",
     "ResourceInput",
     "ListedResource",
+    "RESOURCE_TYPES",
     "ResourceListing",
+    "ResourceQuery",
     "ResourceRef",
     "ResourceText",
     "ResourceResolver",

@@ -2,31 +2,28 @@ kind: ANSWER
 order: 5
 featured: false
 mode: ask
-displayName: "Giải thích 3NF kèm ví dụ"
-description: "Giải thích một khái niệm bằng đúng ví dụ trong bài giảng."
-prompt: "Giải thích 3NF kèm ví dụ"
-source: chuan-hoa-co-so-du-lieu
-answer: |
-  Một quan hệ ở **dạng chuẩn 3 (3NF)** khi nó đã ở 2NF và không có thuộc tính không khóa nào phụ thuộc bắc cầu vào khóa [1]. Nói đơn giản: thuộc tính không khóa phải do khóa xác định trực tiếp, không đi vòng qua một thuộc tính khác.
+displayName: Khi nào một bảng đạt dạng chuẩn 3?
+description: Giải thích ngắn bằng tiếng Việt từ một giáo trình tiếng Anh, có ví dụ.
+prompt: Khi nào một bảng đạt dạng chuẩn 3? Cho ví dụ.
+source: co-so-du-lieu
+answer: 'Một bảng đạt **dạng chuẩn 3 (3NF)** khi thỏa cả hai điều kiện:
 
-  **Ví dụ chưa đạt 3NF.** Quan hệ SV_KHOA(MaSV, TenSV, MaKhoa, TenKhoa) có khóa là MaSV. Vì MaSV → MaKhoa và MaKhoa → TenKhoa, tên khoa phụ thuộc bắc cầu vào mã sinh viên [2]. Hậu quả là tên khoa bị lặp ở mỗi sinh viên cùng khoa [3].
 
-  **Cách sửa.** Tách phụ thuộc gây lỗi ra một quan hệ riêng [4]:
+  1. Bảng đã đạt dạng chuẩn 2 [1].
 
-  | Quan hệ | Thuộc tính | Khóa |
-  |---|---|---|
-  | SINHVIEN | MaSV, TenSV, MaKhoa | MaSV |
-  | KHOA | MaKhoa, TenKhoa | MaKhoa |
+  2. Không còn phụ thuộc bắc cầu: thuộc tính không khóa không được phụ thuộc vào một thuộc tính không khóa khác [2].
 
-  MaKhoa ở lại SINHVIEN làm khóa ngoại [5]. Nay tên mỗi khoa chỉ ghi một lần, nên đổi tên khoa chỉ cần sửa một dòng [6]. Việc tách không làm mất thông tin, vì phần chung MaKhoa là khóa của KHOA [7].
 
-  **Cách kiểm tra nhanh.** Với mỗi phụ thuộc hàm không tầm thường X → A, quan hệ đạt 3NF nếu X là siêu khóa hoặc A là thuộc tính khóa [8].
+  **Ví dụ.** Bảng `CourseInstructor` có khóa chính là `CourseNo` và chứa cả tên, nơi làm việc của giảng viên [3]. Hai cột này phụ thuộc vào `InstructorNo`, không phụ thuộc trực tiếp vào `CourseNo`, nên bảng chưa đạt 3NF.
+
+
+  **Cách sửa.** Tách phần phụ thuộc bắc cầu ra khỏi bảng [4]. Kết quả là hai bảng: `Course` giữ `CourseNo`, `CourseName`, `InstructorNo` [5]; `Instructor` giữ thông tin giảng viên [6].
+
+  '
 citations:
-  - "Một quan hệ ở dạng chuẩn 3 khi nó ở 2NF và không có thuộc tính không khóa nào phụ thuộc bắc cầu vào khóa."
-  - "Trong SV_KHOA, khóa là MaSV, ta có MaSV → MaKhoa và MaKhoa → TenKhoa, nên TenKhoa phụ thuộc bắc cầu vào MaSV."
-  - "SV_KHOA vẫn lặp tên khoa ở mỗi sinh viên cùng khoa"
-  - "Tách phụ thuộc gây lỗi ra, ta được hai quan hệ SINHVIEN(MaSV, TenSV, MaKhoa) và KHOA(MaKhoa, TenKhoa)."
-  - "Thuộc tính MaKhoa ở lại SINHVIEN làm khóa ngoại tham chiếu đến KHOA."
-  - "Tên khoa Công nghệ giờ chỉ được ghi một lần, nên đổi tên khoa chỉ cần sửa một dòng."
-  - "Vì MaKhoa → TenKhoa nên MaKhoa là khóa của KHOA, do đó phân rã bảo toàn thông tin."
-  - "với mọi phụ thuộc hàm không tầm thường X → A, hoặc X là siêu khóa, hoặc A là thuộc tính khóa."
+- To be in third normal form, the relation must be in second normal form.
+- Also all transitive dependencies must be removed; a non-key attribute may not be functionally dependent on another non-key attribute.
+- CourseInstructor (CourseNo, CourseName, InstructorNo, InstructorName, InstructorLocation)
+- Eliminate all dependent attributes in transitive relationship(s) from each of the tables that have a transitive relationship.
+- Course (CourseNo, CourseName, InstructorNo)
+- Instructor (InstructorNo, InstructorName, InstructorLocation)

@@ -1,6 +1,5 @@
 /**
- * What the interface says of a sample, and which ones a place shows. Pure (runs under `node --test`): the cards, New chat's
- * first use and the empty screens read it.
+ * What the interface says of a sample, and which ones a place shows. Pure (runs under `node --test`).
  */
 import { samplesText } from "@/i18n/messages/samples";
 import { textOf } from "@/lib/i18n";
@@ -27,11 +26,6 @@ export function placeInSource(location: string | undefined): string {
   return first.charAt(0).toLowerCase() + first.slice(1);
 }
 
-/** The featured sample of each kind, in the order New chat shows them: practise, ask, report. */
-export function featuredTrio(samples: readonly Sample[]): Sample[] {
-  return (["QUIZ", "ANSWER", "REPORT"] as const).flatMap((kind) => samples.find((s) => s.featured && s.kind === kind) ?? []);
-}
-
 /** One sample per kind asked for: the featured one, else the first of its kind; a kind asked for twice gives two. */
 export function samplesOfKinds(samples: readonly Sample[], kinds: readonly SampleKind[]): Sample[] {
   const taken = new Set<Sample>();
@@ -43,20 +37,25 @@ export function samplesOfKinds(samples: readonly Sample[], kinds: readonly Sampl
   });
 }
 
-/** What to offer after `tried`: the other featured ones first. */
-export function otherSamples(samples: readonly Sample[], tried: Sample, count: number): Sample[] {
-  return [...samples].filter((s) => s !== tried).sort((a, b) => Number(!!b.featured) - Number(!!a.featured)).slice(0, count);
+/** The request that makes `template` from a sample's document; undefined when the document doesn't fit it. */
+function requestFor(s: Sample, template: string): string | undefined {
+  return s.template === template ? (s.prompt ?? "") : s.starts?.find((x) => x.template === template)?.prompt;
 }
 
-/** What a quick start sends for a template: the sample made with it, else one whose document fits it (`starts`). */
-export function sampleStart(samples: readonly Sample[], template: string): { sample: Sample; prompt: string } | null {
-  const made = samples.find((s) => s.template === template);
-  if (made) return { sample: made, prompt: made.prompt ?? "" };
-  for (const sample of samples) {
-    const start = sample.starts?.find((x) => x.template === template);
-    if (start) return { sample, prompt: start.prompt ?? "" };
-  }
-  return null;
+/** The samples whose document a template can start from, each document once. */
+export function samplesFor(samples: readonly Sample[], template: string): Sample[] {
+  const fits = samples.filter((s) => requestFor(s, template) !== undefined);
+  return fits.filter((s, i) => fits.findIndex((x) => x.source?.fileName === s.source?.fileName) === i);
+}
+
+/**
+ * What a quick start sends for a template: the chosen sample (its ID) when its document fits, else the one made with the
+ * template, else one whose document fits it (`starts`).
+ */
+export function sampleStart(samples: readonly Sample[], template: string, chosen?: string): { sample: Sample; prompt: string } | null {
+  const fits = samples.filter((s) => requestFor(s, template) !== undefined);
+  const sample = fits.find((s) => s.name === `samples/${chosen}`) ?? fits.find((s) => s.template === template) ?? fits[0];
+  return sample ? { sample, prompt: requestFor(sample, template) ?? "" } : null;
 }
 
 /**

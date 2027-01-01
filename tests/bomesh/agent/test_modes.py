@@ -31,6 +31,7 @@ pytestmark = pytest.mark.asyncio
 
 _ALL_TOOLS = (
     "knowledge_search",
+    "find_resources",
     "inspect_resource",
     "read_resource",
     "create_quiz",
@@ -113,14 +114,14 @@ async def test_the_turn_offers_the_modes_tools_narrowed_by_the_gates() -> None:
 
     assert offered(ask) == _ALL_TOOLS
     assert offered(practice) == (
-        "knowledge_search", "inspect_resource", "read_resource", "create_quiz", "revise_artifact",
+        "knowledge_search", "find_resources", "inspect_resource", "read_resource", "create_quiz", "revise_artifact",
     )
     assert offered(report) == (
-        "knowledge_search", "inspect_resource", "read_resource", "create_report", "revise_artifact",
+        "knowledge_search", "find_resources", "inspect_resource", "read_resource", "create_report", "revise_artifact",
         "run_shell", "materialize_sandbox_resource",
     )
     assert offered(report, file_work=False, work_module=False) == (
-        "knowledge_search", "inspect_resource", "read_resource",
+        "knowledge_search", "find_resources", "inspect_resource", "read_resource",
     )
 
 

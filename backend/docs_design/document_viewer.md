@@ -374,9 +374,13 @@ OUTLINE` lists the headings.
   `representation.kind` only: six viewers, each given a URL. It never looks
   at file names, MIME types or encodings, never parses CSV or decodes text
   encodings, and never reads `Range`s itself except through pdf.js.
-- **Processing never hides the file.** Its state is a quiet note above the
-  file (with the run action for editors); only Ask, search and citations wait
-  for it.
+- **Processing never hides the file.** Only search and citations wait for it;
+  Ask doesn't, as the assistant reads a file it is given unprocessed
+  (`document_contract.md` "Adding is not processing"). A quiet note above the
+  file appears only where someone can act: to who can process it, for a file of
+  a shared collection still waiting (search can't find it yet), and to everyone
+  when a shared file couldn't be processed. A file in one's own My files says
+  nothing about processing: it opens and can be asked about either way.
 - `PREPARING`: the cover as page 1 and "Preparing the preview…", polling every
   two seconds. `UNAVAILABLE`: why, and Download.
 - **Marks.** `?q=` marks its matches in the representation (the PDF text

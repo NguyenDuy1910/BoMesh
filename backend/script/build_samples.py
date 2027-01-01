@@ -3,14 +3,15 @@
 
     cd backend && uv run python -m script.build_samples
 
-Reads ``bomesh/samples/sources`` (documents) and ``bomesh/samples/results``
-(answers, quizzes, reports) and writes ``bomesh/samples/built``, which is
-committed: serving needs no converter. Each document becomes a PDF through the
-product's own Word writer and document converter (``BOMESH_GOTENBERG_URL``) and
-is parsed like an upload; each report becomes the PDF and Word files its owner
-would export. Every quote is looked for in the document's text, in its
-Structured Document and on its pages: one that is not there stops the build,
-as does a quiz question or a report the product would not accept. No model is
+Reads ``bomesh/samples/sources`` (documents, as published) and
+``bomesh/samples/results`` (answers, quizzes, reports) and writes
+``bomesh/samples/built``, which is committed: serving needs no converter. Each
+document gets a last page saying where it comes from and under which licence,
+and is parsed like an upload; each report becomes the PDF and Word files its
+owner would export (``BOMESH_GOTENBERG_URL``). Every quote is looked for in the
+document's Structured Document and on its pages: one that is not there, or is
+there twice, stops the build, as does a quiz question or a report the product
+would not accept, and a document no quick start of its mode can use. No model is
 called and no database is read. The same input builds the same files.
 """
 
@@ -25,7 +26,6 @@ import tempfile
 import unicodedata
 import zipfile
 from collections.abc import Mapping
-from dataclasses import dataclass
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
@@ -33,10 +33,9 @@ from typing import Any
 
 import pypdfium2 as pdfium
 import yaml
-from docling_core.types.doc import DoclingDocument, TableItem, TextItem
+from docling_core.types.doc import DoclingDocument, SectionHeaderItem, TableItem, TextItem
 from docling_core.types.doc.document import CURRENT_VERSION
 from dotenv import load_dotenv
-from markdown_it import MarkdownIt
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 if str(BACKEND_ROOT) not in sys.path:
@@ -63,6 +62,7 @@ from bomesh.samples import (  # noqa: E402
     Catalog,
     Sample,
     SampleCitation,
+    SampleOrigin,
     SampleQuestion,
     SampleSource,
 )
@@ -82,6 +82,10 @@ from bomesh.services.previews.gotenberg import GotenbergClient  # noqa: E402
 from config.env_config import AppConfig  # noqa: E402
 
 SAMPLES = BUILT.parent
+#: Names of ``sources.yaml`` that the model writes otherwise.
+_FIELDS = {"licenseUri": "license_uri"}
+_CREDIT_TITLE = "Nguồn và giấy phép của tài liệu"
+_COVER_WIDTH = 480
 _MARKER = re.compile(r"\[(\d+)\]")
 #: What LibreOffice writes anew into every PDF: its times and its file identifiers.
 _PDF_TIME = re.compile(rb"\(D:\d{14}[^)]*\)")
@@ -100,44 +104,39 @@ class BuildError(Exception):
 # -- Documents ----------------------------------------------------------------------------------
 
 
-@dataclass(frozen=True, slots=True)
-class Block:
-    """A block of a document's Markdown as plain text, and the heading it stands under."""
-
-    text: str
-    section: str
-
-
 class Document:
-    """A built source: finds a quote in its text, its Structured Document and its pages."""
+    """A built source: finds a quote in its Structured Document and on its pages."""
 
-    def __init__(self, source: SampleSource, markdown: str, parsed: DoclingDocument, pdf: Path) -> None:
+    def __init__(self, source: SampleSource, parsed: DoclingDocument, pdf: Path) -> None:
         self.source = source
-        self._blocks = _markdown_blocks(markdown)
         self._layer = PdfTextLayer(pdf)
-        #: The Structured Document's folded text, with the block of every character.
+        #: The Structured Document's folded text, with the block and the heading of every character.
         self._text = ""
         self._refs: list[str] = []
+        self._sections: list[str] = []
         tree = DoclingTree(parsed)
+        section = ""
         for item, _ in parsed.iterate_items(traverse_pictures=False):
-            if isinstance(item, TextItem) and not isinstance(item, TableItem):
-                folded = fold(item.text)
-                self._text += folded
-                self._refs += [block_ref(tree, node_ref(item.self_ref))] * len(folded)
+            if not isinstance(item, TextItem) or isinstance(item, TableItem):
+                continue
+            if isinstance(item, SectionHeaderItem):
+                section = _line(item.text)
+            folded = fold(item.text)
+            self._text += folded
+            self._refs += [block_ref(tree, node_ref(item.self_ref))] * len(folded)
+            self._sections += [section] * len(folded)
 
     def cite(self, number: int, quote: str) -> SampleCitation:
         words = _line(quote)
-        found = [block for block in self._blocks if words in block.text]
-        if len(found) != 1:
-            raise BuildError(f"{self.source.id}: the quote is in {len(found)} blocks of the document: {quote}")
         key = fold(words)
+        found = self._text.count(key)
+        if found != 1:
+            raise BuildError(f"{self.source.id}: the quote is {found} times in the document: {quote}")
         start = self._text.find(key)
-        if start < 0:
-            raise BuildError(f"{self.source.id}: the quote is not in the Structured Document: {quote}")
         return SampleCitation(
             number=number,
             quote=words,
-            section=found[0].section,
+            section=self._sections[start],
             refs=tuple(dict.fromkeys(self._refs[start : start + len(key)])),
             highlights=self._highlights(key, quote),
         )
@@ -168,21 +167,32 @@ class Document:
 
 
 async def build_document(
-    source_id: str, display_name: str, *, converter: GotenbergClient, processor: FileProcessor, out: Path
+    source_id: str,
+    entry: Mapping[str, Any],
+    *,
+    converter: GotenbergClient,
+    processor: FileProcessor,
+    out: Path,
 ) -> Document:
-    markdown = (SAMPLES / "sources" / f"{source_id}.md").read_text(encoding="utf-8")
-    pdf = _still_pdf(await docx_to_pdf(converter, markdown_docx(display_name, markdown)))
+    origin = SampleOrigin(**{_FIELDS.get(key, key): value for key, value in entry["origin"].items()})
+    original = (SAMPLES / "sources" / f"{source_id}.pdf").read_bytes()
+    credit = await docx_to_pdf(converter, markdown_docx(_CREDIT_TITLE, _credit(origin)))
+    pdf = _still_pdf(_joined(original, credit))
     path = out / "sources" / f"{source_id}.pdf"
     path.write_bytes(pdf)
+    (out / "sources" / f"{source_id}.webp").write_bytes(_cover(pdf, entry.get("coverPage", 1)))
     parsed = await asyncio.to_thread(processor.parse_path, path, file_name=path.name)
-    if parsed.pictures:
-        raise BuildError(f"{source_id}: a source with pictures needs them stored beside its structure")
+    if any(picture.image is not None for picture in parsed.pictures):
+        raise BuildError(f"{source_id}: a parse with picture bytes needs them stored beside its structure")
     structure = encode(parsed)
     (out / "sources" / f"{source_id}.json.gz").write_bytes(structure)
     source = SampleSource(
         id=source_id,
-        display_name=display_name,
-        file_name=f"{display_name}.pdf",
+        display_name=entry["displayName"],
+        subject=entry["subject"],
+        language=entry["language"],
+        origin=origin,
+        file_name=f"{entry['displayName']}.pdf",
         page_count=_page_count(pdf),
         sha256=sha256(pdf).hexdigest(),
         structure=StructureManifest(
@@ -192,27 +202,52 @@ async def build_document(
             ).fingerprint(),
             docling_schema=parsed.version,
             size_bytes=len(structure),
-            nodes=len(parsed.texts) + len(parsed.tables) + len(parsed.groups),
+            nodes=len(parsed.texts) + len(parsed.tables) + len(parsed.pictures) + len(parsed.groups),
             pictures=0,
             pages=len(parsed.pages),
         ),
     )
-    return Document(source, markdown, parsed, path)
+    return Document(source, parsed, path)
 
 
-def _markdown_blocks(markdown: str) -> list[Block]:
-    """Every heading, paragraph, list item and table cell as plain text."""
-    blocks: list[Block] = []
-    section = ""
-    tokens = MarkdownIt("commonmark").enable("table").parse(markdown)
-    for before, token in zip([None, *tokens], tokens, strict=False):
-        if token.type != "inline":
-            continue
-        text = _line("".join(child.content or " " for child in token.children or ()))
-        if before is not None and before.type == "heading_open":
-            section = text
-        blocks.append(Block(text, section))
-    return blocks
+def _credit(origin: SampleOrigin) -> str:
+    """The last page of a document: whose work it is, its licence and what was changed."""
+    lines = [
+        ("Tác phẩm", origin.title),
+        ("Tác giả", origin.authors),
+        ("Nơi công bố", origin.publisher),
+        ("Địa chỉ", origin.uri),
+        ("Giấy phép", f"{origin.license} ({origin.license_uri})"),
+        ("Phần sử dụng", origin.changes),
+    ]
+    return "\n\n".join(f"**{label}:** {value}" for label, value in lines if value) + (
+        "\n\nBoMesh dùng tài liệu này làm tài liệu mẫu. Tác giả và nơi công bố không bảo trợ BoMesh."
+    )
+
+
+def _joined(original: bytes, credit: bytes) -> bytes:
+    document, last = pdfium.PdfDocument(original), pdfium.PdfDocument(credit)
+    try:
+        document.import_pages(last)
+        output = BytesIO()
+        document.save(output)
+        return output.getvalue()
+    finally:
+        last.close()
+        document.close()
+
+
+def _cover(pdf: bytes, number: int) -> bytes:
+    """The page that shows the document, as the covers of uploads are made: a WebP 480 px wide."""
+    document = pdfium.PdfDocument(pdf)
+    try:
+        page = document[number - 1]
+        image = page.render(scale=_COVER_WIDTH / page.get_width()).to_pil().convert("RGB")
+        output = BytesIO()
+        image.save(output, "WEBP", quality=80, method=6)
+        return output.getvalue()
+    finally:
+        document.close()
 
 
 # -- Results ------------------------------------------------------------------------------------
@@ -357,7 +392,7 @@ def _still_docx(docx: bytes) -> bytes:
 async def build(out: Path) -> Catalog:
     (out / "sources").mkdir(parents=True)
     (out / "reports").mkdir()
-    names = yaml.safe_load((SAMPLES / "sources.yaml").read_text(encoding="utf-8"))
+    entries = yaml.safe_load((SAMPLES / "sources.yaml").read_text(encoding="utf-8"))
     specs = {
         path.stem: yaml.safe_load(path.read_text(encoding="utf-8"))
         for path in sorted((SAMPLES / "results").glob("*.yaml"))
@@ -365,12 +400,12 @@ async def build(out: Path) -> Catalog:
     config = AppConfig()
     converter = GotenbergClient(config.preview.gotenberg_url)
     limit = config.upload.processing_max_bytes
-    # As the API parses an upload, without a vision model: the documents have no pictures.
+    # As the API parses an upload, without a vision model.
     processor = FileProcessor(max_file_bytes=limit, docling=DoclingProcessor(max_file_bytes=limit))
     try:
         documents = {
-            source_id: await build_document(source_id, name, converter=converter, processor=processor, out=out)
-            for source_id, name in names.items()
+            source_id: await build_document(source_id, entry, converter=converter, processor=processor, out=out)
+            for source_id, entry in entries.items()
         }
         ordered = sorted(specs.items(), key=lambda entry: (not entry[1]["featured"], entry[1]["order"]))
         catalog = Catalog(

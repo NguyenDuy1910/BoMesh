@@ -24,7 +24,7 @@ export function templateLook(template: ArtifactTemplate, index: number, kindIcon
 
 export interface TemplateTileProps extends TemplateLook {
   title: string;
-  /** One line on when to use it, under the title (clamped to two lines). */
+  /** One line on when to use it, under the title (clamped to three lines). */
   description?: string;
   /** A quick start under a composer: it fills the box. */
   onPress: () => void;
@@ -49,7 +49,7 @@ export function TemplateTile({ tone, icon: Icon, sketch, title, description, onP
       <span className="tpl-tile__label clamp-2" translate="no">
         {title}
       </span>
-      {description ? <span className="tpl-tile__desc clamp-2">{description}</span> : null}
+      {description ? <span className="tpl-tile__desc clamp-3">{description}</span> : null}
     </button>
   );
 }

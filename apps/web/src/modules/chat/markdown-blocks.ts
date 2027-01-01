@@ -114,9 +114,11 @@ function Table({ children, node }: HTMLAttributes<HTMLTableElement> & { node?: H
   return h(TableFrame, { header }, children);
 }
 
-/** Links inside the app stay in the app; external ones open a new tab; sandbox paths keep only their label. */
+/** Links inside the app stay in the app; external ones open a new tab; sandbox paths keep only their label, and so does
+ *  a page of the app where nothing opens (a shared link: the reader can't open the sharer's files). */
 function Anchor({ children, href }: AnchorHTMLAttributes<HTMLAnchorElement> & { children?: ReactNode }) {
-  if (!href || /^(sandbox|file|attachment):/i.test(href)) return h(Fragment, null, children);
+  const { renderCite } = useContext(CitationContext);
+  if (!href || /^(sandbox|file|attachment):/i.test(href) || (renderCite && href.startsWith("/"))) return h(Fragment, null, children);
   if (href.startsWith("/")) return h(Link, { className: "chat-link", href }, children);
   return h("a", { className: "chat-link", href, target: "_blank", rel: "noopener noreferrer" }, children);
 }

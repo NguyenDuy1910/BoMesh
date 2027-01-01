@@ -1,0 +1,40 @@
+kind: ANSWER
+order: 9
+featured: false
+mode: ask
+displayName: Chia mạng con như thế nào?
+description: Từng bước chia mạng con theo giáo trình, kèm ví dụ có kết quả.
+prompt: Chia mạng con cho mạng 192.168.1.0 như thế nào? Trình bày từng bước với 2 bit mạng con.
+source: mang-may-tinh
+answer: 'Chia mạng con là lấy bớt một số bit của phần nhận dạng máy để nhận dạng mạng con. Với mạng `192.168.1.0`, mặt nạ mặc định là `255.255.255.0` [1].
+
+
+  **Bước 1. Chọn số bit.** Ví dụ này dùng 2 bit cho phần nhận dạng mạng con [2].
+
+
+  **Bước 2. Tính mặt nạ mới.** Hai bit đầu của byte cuối bằng 1: 128 + 64 = 192, nên mặt nạ là `255.255.255.192` [3].
+
+
+  **Bước 3. Liệt kê địa chỉ mạng con.** Hai bit cho bốn giá trị, mỗi bước cách nhau 64:
+
+
+  - `192.168.1.0`
+
+  - `192.168.1.64`
+
+  - `192.168.1.128`
+
+  - `192.168.1.192`
+
+
+  **Bước 4. Loại địa chỉ bị trùng.** Theo giáo trình, mạng con đầu trùng với địa chỉ mạng ban đầu [4] và mạng con cuối trùng địa chỉ quảng bá [5], nên không dùng hai địa chỉ này [6]. Với n bit, bạn được 2ⁿ − 2 mạng con [7]; ở đây là 2.
+
+  '
+citations:
+- 'Ví dụ : Cho địa chỉ mạng lớp C : 192.168.1.0 với mặt nạ mạng mặc định là 255.255.255.0.'
+- Xét trường hợp phân mạng con cho mạng trên sử dụng 2 bits để làm phần nhận dạng mạng con.
+- Mặt nạ mạng trong trường hợp này là 255.255.255.192.
+- Địa chỉ mạng con thứ nhất 192.168.1.0 trùng với địa chỉ mạng ban đầu.
+- Địa chỉ mạng con thứ tư 192.168.1.192 có địa chỉ quảng bá trùng với địa chỉ quảng bá của mạng ban đầu .
+- Chính vì thế mà hai địa chỉ này ( có phần nhận dạng mạng con toàn bit 0 hoặc toàn bit 1) không được dùng để đánh địa chỉ cho mạng con.
+- với n bits làm phần nhận dạng mạng con ta chỉ có thể phân ra được 2 n -2 mạng con mà thôi.

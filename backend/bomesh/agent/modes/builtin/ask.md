@@ -6,6 +6,7 @@ placeholder: Hỏi bất cứ điều gì về tài liệu của tổ chức
 order: 1
 tools:
   - knowledge_search
+  - find_resources
   - inspect_resource
   - read_resource
   - create_quiz

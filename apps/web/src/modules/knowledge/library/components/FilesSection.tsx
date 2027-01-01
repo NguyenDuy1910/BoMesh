@@ -101,7 +101,9 @@ export function FilesSection() {
     const contribution = open?.get(r.name);
     const attachment = doc?.purpose === "CONVERSATION_ATTACHMENT";
     const busy = isPreparing(r.name, state);
-    const failed = doc?.contentState === "FAILED" || (state === "FAILED" && !preparing.has(r.name));
+    // Only a file whose content never arrived is broken. One that couldn't be prepared opens and answers questions all the
+    // same (the assistant reads the file itself); only search misses it, and ⋯ prepares it again.
+    const failed = doc?.contentState === "FAILED";
     let mark: ReactNode = null;
     if (contribution?.state === "CHANGES_REQUESTED") {
       mark = (
@@ -143,7 +145,7 @@ export function FilesSection() {
     const extra: MenuEntry[] = attachment
       ? []
       : [
-          ...(!busy && (state === "PENDING" || state === "OUTDATED") ? [{ id: "prepare", label: t.files.useInAnswers, icon: BotIcon, run: () => void prepareFiles(qc, ws, [r.name]) }] : []),
+          ...(!busy && (state === "PENDING" || state === "OUTDATED" || state === "FAILED") ? [{ id: "prepare", label: t.files.useInAnswers, icon: BotIcon, run: () => void prepareFiles(qc, ws, [r.name]) }] : []),
           ...(canContribute && !contribution ? [{ id: "contribute", label: t.files.contribute, icon: SendIcon, run: () => setSharing(r) }] : []),
         ];
     return (

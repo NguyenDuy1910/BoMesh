@@ -282,14 +282,22 @@
       const kind = c.messages ? 'chat' : c.questions ? 'quiz' : 'doc';
       const body = c.messages ? conversationHtml(c) : c.questions ? quizHtml(key, c) : documentHtml(key, c);
       return `<div class="sh-view sh-view--${kind}" id="work-scroll" data-keep-scroll>
-        <header class="sh-head"><span class="brand__mark" role="img" aria-label="BoMesh">${ic('layers', 'i-sm')}</span>
-          <div class="sh-head__text"><h1 class="sh-head__title" translate="no">${esc(c.title)}</h1><p class="sh-head__meta">${esc(`Shared by ${r.by} · content up to ${fmtDateTime(s.contentAt)}`)}</p></div>
-          ${S.signedIn ? '' : linkBtn('Sign in', { act: 'sh-signin' })}
+        <header class="sh-head">
+          <div class="sh-head__bar">${X.brandLink()}${btn(S.signedIn ? 'Open BoMesh' : 'Try BoMesh', { v: 'secondary', size: 'sm', href: '/chat' })}</div>
+          <h1 class="sh-head__title" translate="no">${esc(c.title)}</h1><p class="sh-head__meta">${esc(`Shared by ${r.by} · content up to ${fmtDateTime(s.contentAt)}`)}</p>
         </header>
-        <main class="sh-main">${s.by === me().id ? `<p class="sh-note">${ic('eye', 'i-sm')}<span>This is what others see.</span></p>` : ''}${body}</main>
+        <main class="sh-main">${s.by === me().id ? `<p class="sh-note">${ic('eye', 'i-sm')}<span>This is what others see.</span></p>` : ''}${body}${kind === 'quiz' && !X.quiz.sharedDone(key) ? '' : tryHtml(kind)}</main>
       </div>`;
     });
   }
+  /** After the content: how to do the same with one's own. It opens New chat in the mode that made what they just read (a
+      quiz: once it is graded, never mid-paper). */
+  const TRY = {
+    chat: ['Have a question of your own?', 'Ask BoMesh and get an answer that cites the documents it comes from.', 'Ask a question', '/chat'],
+    quiz: ['Make a quiz of your own', 'Add your outline, lecture or a past paper. BoMesh writes the questions and explains each answer.', 'Create a quiz', '/chat?mode=practice'],
+    doc: ['Write a report of your own', 'BoMesh drafts it from your outline and documents. You edit it, then download Word or PDF.', 'Write a report', '/chat?mode=report'],
+  };
+  const tryHtml = kind => { const [title, text, label, href] = TRY[kind]; return `<aside class="sh-try"><div class="sh-try__text"><h2 class="sh-try__title">${esc(title)}</h2><p class="muted">${esc(text)}</p></div>${btn(label, { v: 'primary', href })}</aside>`; };
   /** Questions as bubbles, answers as written; a marker only names its source, and so does the list under the answer. */
   function conversationHtml(c) {
     const chipOf = (lead, name) => `<span class="chat-source chat-source--static" role="listitem">${lead}<span class="truncate" translate="no">${esc(name)}</span></span>`;

@@ -235,7 +235,7 @@ function confirmLeave() {
 MENUS.help = () => [
   { section: 'Help' },
   !matchMedia('(hover: none), (pointer: coarse)').matches && { label: 'Keyboard shortcuts', icon: 'command', run: () => openModal('shortcuts') },
-  X.samples && S.cur.r.mode !== 'platform' && { label: inLang('See samples', 'Xem mẫu'), icon: 'file-text', run: () => X.samples.show() },
+  X.samples && S.cur.r.mode !== 'platform' && { label: inLang('See samples', 'Xem mẫu'), icon: 'file-text', run: () => go('/samples') },
   X.startTour && S.cur.r.mode !== 'platform' && { label: 'Product tour', icon: 'route', run: () => X.startTour() },
 ].filter(Boolean);
 

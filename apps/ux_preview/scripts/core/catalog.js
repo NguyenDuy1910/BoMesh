@@ -292,6 +292,8 @@ const READABLE_STATUS = ['ready', 'outdated'];
 /** Catalog records that are reader-facing: index status is an editor concern. */
 const isReaderVisible = doc => [...READABLE_STATUS, 'unsupported'].includes(doc.status);
 const isSearchable = doc => READABLE_STATUS.includes(doc.status);
+/** The assistant can answer from it: it reads a file it is given whether or not the file was processed. */
+const isAskable = doc => doc.status !== 'unsupported';
 function ownerOfKb(kb) {
   if (!kb) return '';
   if (kb.unit) return kb.unit;

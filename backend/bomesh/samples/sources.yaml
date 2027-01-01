@@ -1,6 +1,147 @@
-# The documents the samples are made from: sources/<id>.md, built to built/sources/<id>.pdf.
-quy-che-dao-tao: "Quy chế đào tạo (mẫu)"
-chuan-hoa-co-so-du-lieu: "Bài giảng Chuẩn hóa cơ sở dữ liệu"
-cung-cau-do-co-gian: "Bài giảng Cung, cầu và độ co giãn"
-nhat-ky-thuc-tap: "Nhật ký thực tập lập trình web"
-khao-sat-thu-vien: "Đề bài và số liệu khảo sát thư viện"
+# The documents the samples are made from: sources/<id>.pdf, as published (or a chapter of it).
+# Only texts anyone may share and change, commercially too: README.md "Add a document".
+mang-may-tinh:
+  displayName: "Bộ giao thức liên mạng (IP)"
+  subject: {vi: "Mạng máy tính", en: "Computer networks"}
+  language: vi
+  origin:
+    title: "Giáo trình mạng máy tính"
+    authors: "Ngô Bá Hùng, Phạm Thế Phi (Trường Đại học Cần Thơ)"
+    publisher: "Thư viện Học liệu Mở Việt Nam (VOER)"
+    uri: "https://voer.edu.vn/c/giao-trinh-mang-may-tinh/476ccb99"
+    license: "CC BY 3.0"
+    licenseUri: "https://creativecommons.org/licenses/by/3.0/deed.vi"
+    changes: "Nguyên văn chương Bộ giao thức liên mạng, dàn trang lại từ bản web."
+toan-roi-rac:
+  displayName: "Đề giữa kỳ Toán rời rạc 2024-2025 (có lời giải)"
+  subject: {vi: "Toán rời rạc", en: "Discrete mathematics"}
+  language: vi
+  origin:
+    title: "Đề kiểm tra giữa kỳ môn Toán rời rạc (MAT3500 2), học kỳ 1 năm học 2024-2025"
+    authors: "Hoàng Anh Đức"
+    publisher: "Trường Đại học Khoa học Tự nhiên, Đại học Quốc gia Hà Nội"
+    uri: "https://hoanganhduc.github.io/teaching/VNU-HUS/2024/winter/MAT3500-2/"
+    license: "CC BY-SA 4.0"
+    licenseUri: "https://creativecommons.org/licenses/by-sa/4.0/deed.vi"
+    changes: "Nguyên bản, không thay đổi."
+  # Page 1 is the copyright notice.
+  coverPage: 2
+tieng-anh:
+  displayName: "Everyday Grammar: Tenses, Passive Voice, Reported Speech"
+  subject: {vi: "Tiếng Anh", en: "English"}
+  language: en
+  origin:
+    title: "Everyday Grammar: Simple Past and Present Perfect; Using the Passive Voice; They Say That Reported Speech Is Easy"
+    authors: "VOA Learning English"
+    publisher: "Voice of America"
+    uri: "https://learningenglish.voanews.com/p/9392.html"
+    license: "Phạm vi công cộng"
+    licenseUri: "https://learningenglish.voanews.com/p/6861.html"
+    changes: "Ba bài ngữ pháp, dàn trang lại từ bản web, bỏ đoạn trích lời bài hát và phim."
+co-so-du-lieu:
+  displayName: "Functional Dependencies and Normalization"
+  subject: {vi: "Cơ sở dữ liệu", en: "Databases"}
+  language: en
+  origin:
+    title: "Database Design, 2nd Edition"
+    authors: "Adrienne Watt, Nelson Eng"
+    publisher: "BCcampus"
+    uri: "https://opentextbc.ca/dbdesign01/"
+    license: "CC BY 4.0"
+    licenseUri: "https://creativecommons.org/licenses/by/4.0/deed.vi"
+    changes: "Nguyên văn chương 11 và 12. Hệ tiên đề Armstrong trong chương 11 dẫn từ Wikipedia, CC BY-SA 3.0."
+luat-lao-dong:
+  displayName: "Bộ luật Lao động: Hợp đồng lao động"
+  subject: {vi: "Pháp luật đại cương", en: "Introduction to law"}
+  language: vi
+  origin:
+    title: "Văn bản hợp nhất số 221/2026/VBHN-LQ-VPQH ngày 23/12/2026: Bộ luật Lao động"
+    authors: "Quốc hội, Văn phòng Quốc hội"
+    publisher: "Cổng Thông tin điện tử Chính phủ"
+    uri: "https://datafiles.chinhphu.vn/cpp/files/vbpq/2026/12/221-vbhn-vpqh.signed.pdf"
+    license: "Văn bản quy phạm pháp luật, không thuộc phạm vi bảo hộ quyền tác giả"
+    licenseUri: "Luật Sở hữu trí tuệ, Điều 15"
+    changes: "Nguyên văn trang 7 đến 19: từ Điều 13 đến hết phần chấm dứt hợp đồng lao động."
+kinh-te-vi-mo:
+  displayName: "Elasticity"
+  subject: {vi: "Kinh tế vi mô", en: "Microeconomics"}
+  language: en
+  origin:
+    title: "Principles of Microeconomics"
+    authors: "Emma Hutchinson"
+    publisher: "University of Victoria, eCampusOntario"
+    uri: "https://ecampusontario.pressbooks.pub/uvicmicroeconomics/"
+    license: "CC BY 4.0"
+    licenseUri: "https://creativecommons.org/licenses/by/4.0/deed.vi"
+    changes: "Các mục 4.1 đến 4.3 về độ co giãn, dàn trang lại từ bản web, bỏ ba ảnh minh họa."
+cau-truc-du-lieu:
+  displayName: "Binary Trees"
+  subject: {vi: "Cấu trúc dữ liệu", en: "Data structures"}
+  language: en
+  origin:
+    title: "Open Data Structures (in Java)"
+    authors: "Pat Morin"
+    publisher: "Carleton University"
+    uri: "https://opendatastructures.org/"
+    license: "CC BY 2.5 CA"
+    licenseUri: "https://creativecommons.org/licenses/by/2.5/ca/"
+    changes: "Nguyên văn chương 6."
+xac-suat:
+  displayName: "Conditional Probability"
+  subject: {vi: "Xác suất thống kê", en: "Probability and statistics"}
+  language: en
+  origin:
+    title: "OpenIntro Statistics, 4th Edition"
+    authors: "David Diez, Mine Çetinkaya-Rundel, Christopher D. Barr"
+    publisher: "OpenIntro"
+    uri: "https://www.openintro.org/book/os/"
+    license: "CC BY-SA 3.0"
+    licenseUri: "https://creativecommons.org/licenses/by-sa/3.0/deed.vi"
+    changes: "Nguyên văn mục 3.2, kèm bài tập."
+mach-dien:
+  displayName: "Kirchhoff's Voltage Law"
+  subject: {vi: "Mạch điện", en: "Electric circuits"}
+  language: en
+  origin:
+    title: "Modular Electronics Learning (ModEL) project: Kirchhoff's Voltage Law"
+    authors: "Tony R. Kuphaldt"
+    publisher: "ibiblio"
+    uri: "https://www.ibiblio.org/kuphaldt/socratic/model/mod_kvl.pdf"
+    license: "CC BY 4.0"
+    licenseUri: "https://creativecommons.org/licenses/by/4.0/deed.vi"
+    changes: "Nguyên văn chương 4 (Full Tutorial)."
+quy-che-dao-tao:
+  displayName: "Quy chế đào tạo trình độ đại học (Thông tư 56/2026)"
+  subject: {vi: "Quy chế đào tạo", en: "Study regulations"}
+  language: vi
+  origin:
+    title: "Thông tư số 56/2026/TT-BGDĐT ngày 07/7/2026 ban hành Quy chế đào tạo trình độ đại học"
+    authors: "Bộ Giáo dục và Đào tạo"
+    uri: "https://vanban.chinhphu.vn/?docid=219044&pageid=27160"
+    license: "Văn bản quy phạm pháp luật, không thuộc phạm vi bảo hộ quyền tác giả"
+    licenseUri: "Luật Sở hữu trí tuệ, Điều 15"
+    changes: "Nguyên bản đã nhận dạng chữ."
+khao-sat-chatgpt:
+  displayName: "Khảo sát sử dụng ChatGPT của 906 sinh viên"
+  subject: {vi: "Nghiên cứu khảo sát", en: "Survey research"}
+  language: vi
+  origin:
+    title: "Sử dụng ChatGPT trong hỗ trợ học tập của sinh viên: Nghiên cứu tại Trường Đại học Tân Trào"
+    authors: "Đoàn Thị Cúc"
+    publisher: "Tạp chí Giáo dục, tập 25, số 15 (2025), trang 53-58"
+    uri: "https://tcgd.tapchigiaoduc.edu.vn/index.php/tapchi/article/view/3711"
+    license: "CC BY 4.0"
+    licenseUri: "https://creativecommons.org/licenses/by/4.0/deed.vi"
+    changes: "Nguyên bản, không thay đổi."
+bao-cao-thuc-tap:
+  displayName: "Báo cáo thực tập tại Glostars Oy"
+  subject: {vi: "Thực tập doanh nghiệp", en: "Internship"}
+  language: en
+  origin:
+    title: "Full Stack Development at Glostars Oy"
+    authors: "Md Julhas Hossain"
+    publisher: "University of Liberal Arts Bangladesh, Zenodo"
+    uri: "https://doi.org/10.5281/zenodo.17216064"
+    license: "CC BY 4.0"
+    licenseUri: "https://creativecommons.org/licenses/by/4.0/deed.vi"
+    changes: "Nguyên bản, giảm dung lượng ảnh."

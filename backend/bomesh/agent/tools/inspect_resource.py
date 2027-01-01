@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import asdict
 
 from bomesh.agent.models import ToolResult
 from bomesh.agent.tools import Tool, ToolInvocation, ToolSpec
@@ -19,8 +20,11 @@ class InspectResource(Tool):
             name="inspect_resource",
             description=(
                 "Inspect a resource's metadata without reading its contents. "
-                "resource_id is either an available resource id or a sandbox path "
-                "(~/…, /home/sandbox/…, /skills/<skill>/…). For a sandbox path it "
+                "resource_id is either an available resource id, the id of one of this "
+                "conversation's Work artifacts, or a sandbox path "
+                "(~/…, /home/sandbox/…, /skills/<skill>/…). A document or collection returns "
+                "its name, type, whether it is the user's, when it was added and changed, and "
+                "a file's size and format. For a sandbox path it "
                 "returns kind, size, a MIME type guess and, when they apply, the line "
                 "count of text, the page count of a PDF, image dimensions or the "
                 "number of directory entries. Use it to decide how to read a resource."
@@ -36,6 +40,12 @@ class InspectResource(Tool):
 
     async def handle(self, invocation: ToolInvocation) -> ToolResult:
         resource_id = str(invocation.payload.arguments["resource_id"])
+        artifact = invocation.artifact(resource_id)
+        if artifact is not None:
+            return ToolResult(
+                content=json.dumps(asdict(artifact), ensure_ascii=False, sort_keys=True),
+                metadata={"outcome": "success", "result_count": 1},
+            )
         resource = invocation.resource(resource_id)
         if resource is None:
             try:

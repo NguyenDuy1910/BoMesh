@@ -1,0 +1,38 @@
+kind: ANSWER
+order: 4
+featured: false
+mode: ask
+displayName: Sinh viên dùng ChatGPT để làm gì?
+description: Tóm tắt một bài báo khoa học, kèm đúng số liệu của bài.
+prompt: 'Tóm tắt bài báo này: sinh viên dùng ChatGPT để làm gì và gặp khó khăn gì? Nêu số liệu.'
+source: khao-sat-chatgpt
+answer: 'Bài báo khảo sát sinh viên Trường Đại học Tân Trào, chấm theo thang điểm 5.
+
+
+  **Dùng để làm gì**
+
+
+  - Nhiều nhất là hỗ trợ giải bài tập (3,7230) và tìm ví dụ minh họa (3,7009) [1].
+
+  - Ít hơn là viết luận, báo cáo nghiên cứu (3,5651) và soạn slide (3,5585). Tác giả cho rằng sinh viên còn dè dặt hoặc thiếu kĩ năng với các việc phức tạp [2].
+
+  - Cách dùng phổ biến nhất là ứng dụng điện thoại (3,7936) và tài khoản miễn phí (3,7903) [3].
+
+
+  **Khó khăn và lo ngại**
+
+
+  - Lớn nhất là sợ lệ thuộc vào công cụ (3,9481) và chưa hiểu rõ cách vận hành (3,9183) [4].
+
+  - Tiếp theo là nguy cơ vi phạm đạo đức học tập (3,7472) và lo ngại về quyền riêng tư (3,6987) [5].
+
+
+  Các mức điểm khá gần nhau, nên đây là thứ tự tương đối, không phải khác biệt lớn.
+
+  '
+citations:
+- Phổ biến nhất là “Gợi ý hoặc hỗ trợ giải bài tập” (Mean = 3.7230), “Tìm kiếm ví dụ minh họa” (Mean = 3.7009).
+- Ngược lại, các mục đích học thuật chuyên sâu như “Viết bài luận, báo cáo nghiên cứu” (Mean = 3.5651) và “Soạn slide, bài giảng” (Mean = 3.5585) có điểm thấp hơn
+- Phổ biến nhất là qua ứng dụng điện thoại (Mean = 3.7936) và tài khoản miễn phí dạng prompt (Mean = 3.7903).
+- Lớn nhất là lo ngại lệ thuộc công cụ (Mean = 3.9481) và chưa hiểu rõ cách vận hành (Mean = 3.9183), cho thấy thiếu kiến thức nền về AI.
+- Ngoài ra, nguy cơ vi phạm đạo đức học tập (Mean = 3.7472) và lo ngại quyền riêng tư (Mean = 3.6987) cũng được ghi nhận.
