@@ -341,7 +341,7 @@ export function DocumentPreview({ request, onClose }: { request: PreviewRequest;
                 <span>{t.common.download}</span>
               </Button>
             ) : null}
-            {r?.readable ? (
+            {r?.askable ? (
               <Button variant="secondary" className="pv-act" aria-label={t.common.askAboutDocument} onPress={() => open(askHref(show.item))}>
                 <AskIcon className="i" aria-hidden />
                 <span>{t.common.askAboutDocument}</span>

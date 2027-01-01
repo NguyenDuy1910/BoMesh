@@ -322,17 +322,18 @@
   const nItems = l => l.filter(x => x && !x.sep && !x.section).length;
   MENUS['res-more'] = el => {
     const d = docById(el.dataset.id); if (!d) return [];
-    const kb = kbById(d.kb), personal = !!kb?.personal, edit = canEditRes(d), readable = isSearchable(d);
+    const kb = kbById(d.kb), personal = !!kb?.personal, edit = canEditRes(d);
     const reader = S.cur.r.page === 'docViewer' && S.cur.params?.id === d.id;
     const askShown = reader || el.dataset.ctx === 'peek';
     const head = [
-      !askShown && readable && { label: 'Ask about this document', icon: 'ask', run: () => A['res-ask']({ dataset: { id: d.id } }) },
+      !askShown && isAskable(d) && { label: 'Ask about this document', icon: 'ask', run: () => A['res-ask']({ dataset: { id: d.id } }) },
       { label: 'Copy link', icon: 'link', run: () => A['res-copy-link']({ dataset: { id: d.id } }) },
       { label: 'Download', icon: 'download', run: () => X.downloadDocument?.(d) },
       ...(reader ? X.rdr?.panels?.(d, el) || [] : []),
       // A private file reaches the team only through review (My files has no other way to share).
-      // A copy the assistant made (or a file changed since) waits until its owner wants answers from it.
-      personal && ['pending', 'outdated'].includes(d.status) && { label: 'Use in answers', icon: 'bot', run: () => X.processDocs?.([d], { quiet: true, notify: false }) },
+      // A copy the assistant made (or a file changed since, or one that couldn't be prepared) waits until its owner wants
+      // search to find it.
+      personal && ['pending', 'outdated', 'failed'].includes(d.status) && { label: 'Use in answers', icon: 'bot', run: () => X.processDocs?.([d], { quiet: true, notify: false }) },
       personal && isMine(d) && canContribute() && contributionTargets().length && { label: 'Contribute…', icon: 'send', run: () => A['ctb-share']?.({ dataset: { id: d.id } }) },
     ].filter(Boolean);
     const manage = [

@@ -19,26 +19,22 @@ const practice = (paper: readonly PaperQuestion[]) => startAttempt({ mode: "prac
 /**
  * A quiz behind a public or invited link (preview `X.quiz.shared`): Practice, right there. The paper, its question list and
  * the graded paper are the app's; answers are graded here with the key the link carries, and nothing is sent or kept —
- * leaving the page forgets the attempt. A sample (modules/samples) is the same quiz with its document beside it: `first` is
- * the answer already given to question 1, and the callbacks name questions by their number in `quiz.questions`.
+ * leaving the page forgets the attempt. A sample (modules/samples) is the same quiz with its document beside it: the
+ * callbacks name questions by their number in `quiz.questions`.
  */
 export interface SharedQuizProps {
   quiz: Schema<"SharedQuiz">;
-  first?: number;
   onShow?: (question: number, graded: boolean) => void;
   onSource?: (question: number) => void;
   /** The whole quiz was handed in (not a round over the missed ones). */
   onScore?: (right: number, total: number) => void;
 }
 
-export function SharedQuiz({ quiz, first, onShow, onSource, onScore }: SharedQuizProps) {
+export function SharedQuiz({ quiz, onShow, onSource, onScore }: SharedQuizProps) {
   const t = useMessages(sharesText).page;
   const q = useMessages(workText).quiz;
   const { paper, key } = useMemo(() => sharedPaper(quiz.questions ?? []), [quiz.questions]);
-  const [attempt, setAttempt] = useState(() => {
-    const start = practice(paper);
-    return first === undefined ? start : gradeWithKey(reduceAttempt(start, { type: "answer", id: "q1", choice: first, now: Date.now() }), key);
-  });
+  const [attempt, setAttempt] = useState(() => practice(paper));
   const withheld = quiz.withheldCount ?? 0;
 
   /** Every answer that becomes final is graded at once. */

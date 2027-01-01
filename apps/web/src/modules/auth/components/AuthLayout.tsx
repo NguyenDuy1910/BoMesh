@@ -1,6 +1,7 @@
 "use client";
 
 import { Button, InputGroup } from "@heroui/react";
+import NextLink from "next/link";
 import { useState, type ReactNode } from "react";
 
 import { LanguageMenuButton } from "@/components/shell/LanguagePicker";
@@ -8,8 +9,21 @@ import { CheckCircleIcon, CircleDashedIcon, EyeIcon, EyeOffIcon, type IconCompon
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { authPagesText } from "@/i18n/messages/auth-pages";
 import { useMessages } from "@/lib/i18n";
+import { LANDING_PATH } from "@/lib/navigation";
 import { AuthAside } from "@/modules/auth/components/AuthArt";
 import { PASSWORD_RULES, passwordStrength } from "@/modules/auth/validation";
+
+/** The logo and the name, on every page outside the app: the way into BoMesh (New chat, open to visitors). */
+export function BrandLink() {
+  return (
+    <NextLink href={LANDING_PATH} className="brand">
+      <span className="brand__mark">
+        <LayersIcon className="i i-sm" aria-hidden />
+      </span>
+      <span translate="no">BoMesh</span>
+    </NextLink>
+  );
+}
 
 /**
  * Every auth page (preview `shell()` in features/auth.js): the brand bar (with the language picker), the centred
@@ -30,12 +44,7 @@ export function AuthLayout({
     <div className={art ? "auth au-page" : "auth auth--single au-page"}>
       <main className="auth__form">
         <div className="au-brand">
-          <div className="brand">
-            <span className="brand__mark">
-              <LayersIcon className="i i-sm" aria-hidden />
-            </span>
-            BoMesh
-          </div>
+          <BrandLink />
           <LanguageMenuButton />
         </div>
         <div className={innerClassName ? `auth__form-inner ${innerClassName}` : "auth__form-inner"}>{children}</div>

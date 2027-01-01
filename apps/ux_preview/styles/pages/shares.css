@@ -18,16 +18,19 @@
    the content column, as wide as the content needs (a quiz has its question list beside it). */
 .sh-view { --sh-max: var(--layout-conversation); --page-px: var(--space-8); height: 100%; overflow-y: auto; overflow-x: hidden; }
 .sh-view--quiz { --sh-max: 1160px; }
-.sh-head { display: flex; align-items: center; gap: 12px; width: 100%; max-width: var(--sh-max); margin: 0 auto; padding: 20px var(--page-px) 16px; }
-.sh-head > .brand__mark { flex: none; }
-.sh-head__text { flex: 1 1 auto; min-width: 0; }
+.sh-head { width: 100%; max-width: var(--sh-max); margin: 0 auto; padding: 16px var(--page-px); }
+.sh-head__bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 24px; }
 .sh-head__title { margin: 0; font-size: var(--text-lg); line-height: var(--leading-lg); font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
 .sh-head__meta { margin: 0; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--muted); }
-.sh-head > .button { flex: none; }
 .sh-main { width: 100%; max-width: var(--sh-max); margin: 0 auto; padding: 8px var(--page-px) var(--space-14); }
 .sh-main > .chat-thread { max-width: none; padding: 8px 0 0; }
 .sh-note { display: flex; align-items: center; gap: 8px; margin: 0 0 16px; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--muted); }
 .sh-note > .i { flex: none; }
+/* After the content: how to do the same with one's own. */
+.sh-try { display: flex; align-items: center; justify-content: space-between; gap: 16px 24px; margin-top: 40px; padding: 20px 24px; border-radius: var(--radius-2xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--separator); }
+.sh-try__title { margin: 0 0 4px; font-size: var(--text-md); line-height: var(--leading-md); font-weight: var(--weight-semibold); }
+.sh-try p { margin: 0; font-size: var(--text-sm); line-height: var(--leading-sm); }
+.sh-try > .button { flex: none; }
 .sh-doc__bar { display: flex; justify-content: flex-end; margin-bottom: 12px; }
 /* Sources are named, never opened, from a link. */
 .chat-source--static:hover { background: var(--surface-secondary); }
@@ -36,7 +39,7 @@
 .cite--static:hover { background: var(--evidence); }
 @container app (max-width: 1023px) { .sh-view { --page-px: var(--space-6); } }
 @container app (max-width: 679px) {
+  .sh-try { flex-direction: column; align-items: stretch; padding: 20px; }
   .sh-view { --page-px: var(--space-4); }
-  .sh-head { align-items: flex-start; padding-top: 16px; }
   .sh-main > .doc-page { padding: 24px 20px; }
 }

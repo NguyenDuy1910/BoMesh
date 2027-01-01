@@ -193,13 +193,16 @@
   }
 
   /* ═══════════════ States ═══════════════ */
-  /** Processing state as a quiet note above the Original: the file can always be opened; search, Ask and citations wait for
-      processing (with the editor's fix as its action). */
+  /** What someone may want to do about processing, as a quiet note above the Original. Only search and citations wait for it;
+      Ask reads the file as it is. So a file of one's own says nothing while it waits, and one in a shared collection tells
+      only its editors that search can't find it yet. A shared file that couldn't be processed says so to
+      everyone. */
   function procNote(doc, edit) {
     const fix = edit ? X.docFix(doc, { size: 'sm' }) : '';
+    if (kbById(doc.kb)?.personal || (['processing', 'pending'].includes(doc.status) && !edit)) return '';
     switch (doc.status) {
-      case 'processing': return alertBox('accent', 'Processing', 'Its content, search and Ask will be ready in a few minutes.', '', { icon: 'loader' });
-      case 'pending': return alertBox('default', 'Not processed yet', 'Its content, search and Ask work once it’s processed.', fix, { icon: 'clock' });
+      case 'processing': return alertBox('accent', 'Processing', 'Search will find it in a few minutes.', '', { icon: 'loader' });
+      case 'pending': return alertBox('default', 'Not processed yet', 'Search can’t find it yet.', fix, { icon: 'clock' });
       case 'failed': return alertBox('danger', 'Processing failed', esc(doc.error || 'The file couldn’t be processed.') + ' Search and Ask don’t include it.', fix);
       default: return '';
     }
@@ -414,7 +417,7 @@
     const conv = query.from ? convById(query.from) : null;
     // An older version (?v=): the header, trust and Ask follow it — Ask and Save work on the current version only.
     const vq = +query.v, ver = vq && vq !== r.version ? r.versions.find(x => x.v === vq) : null;
-    const askable = readable && !ver;
+    const askable = isAskable(doc) && !ver;
     const open = railOpen(u);
 
     /* What's marked: the citations of this document in reading order, stepped through one at a time; else a search's matches. */
@@ -626,7 +629,7 @@
     ask: () => {
       if (S.cur?.r.page !== 'docViewer') return undefined;
       const d = curDoc(), older = d && +S.cur.query.v && +S.cur.query.v !== res(d).version;
-      return d && isSearchable(d) && !older ? t => { const quote = X.selectAsk.quote(t); askDoc(inLang(`Explain this passage: “${quote}”`, `Giải thích đoạn trích này: “${quote}”`), quote); } : null;
+      return d && isAskable(d) && !older ? t => { const quote = X.selectAsk.quote(t); askDoc(inLang(`Explain this passage: “${quote}”`, `Giải thích đoạn trích này: “${quote}”`), quote); } : null;
     },
   });
   const prevEsc = A['esc-page'];

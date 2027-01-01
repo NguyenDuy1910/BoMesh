@@ -174,6 +174,15 @@ const vi = {
     /** The pages' accessible name. */
     document: "Tài liệu",
     openingDocument: "Đang mở tài liệu…",
+    /** The way into BoMesh, beside the brand: signed out, signed in. */
+    try: "Dùng thử BoMesh",
+    open: "Mở BoMesh",
+    /** After the content: how to do the same with one's own. */
+    tryIt: {
+      conversation: { title: "Bạn cũng có câu hỏi?", text: "Hỏi BoMesh và nhận câu trả lời có dẫn nguồn từ tài liệu.", action: "Đặt câu hỏi" },
+      quiz: { title: "Tạo đề của riêng bạn", text: "Thêm đề cương, bài giảng hoặc đề cũ. BoMesh soạn câu hỏi và giải thích từng đáp án.", action: "Tạo đề" },
+      document: { title: "Viết báo cáo của riêng bạn", text: "BoMesh viết bản nháp từ đề cương và tài liệu của bạn. Bạn chỉnh sửa rồi tải về Word hoặc PDF.", action: "Viết báo cáo" },
+    },
   },
 };
 
@@ -322,5 +331,12 @@ export const sharesText = defineMessages(vi, {
     documentText: "It uses restricted documents. Ask whoever sent you the link.",
     document: "Document",
     openingDocument: "Opening the document…",
+    try: "Try BoMesh",
+    open: "Open BoMesh",
+    tryIt: {
+      conversation: { title: "Have a question of your own?", text: "Ask BoMesh and get an answer that cites the documents it comes from.", action: "Ask a question" },
+      quiz: { title: "Make a quiz of your own", text: "Add your outline, lecture or a past paper. BoMesh writes the questions and explains each answer.", action: "Create a quiz" },
+      document: { title: "Write a report of your own", text: "BoMesh drafts it from your outline and documents. You edit it, then download Word or PDF.", action: "Write a report" },
+    },
   },
 });

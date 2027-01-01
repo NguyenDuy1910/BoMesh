@@ -94,7 +94,7 @@
       desc,
       head: bar,
       body,
-      foot: btn('Download', { v: 'ghost', icon: 'download', act: 'pv-download', data: { id: d.id }, cls: 'pv-act' }) + (isSearchable(d) ? btn('Ask about this document', { v: 'secondary', icon: 'ask', act: 'pv-ask', data: { id: d.id }, cls: 'pv-act' }) : '') + btn('Open full document', { v: 'primary', icon: 'arrow-up-right', act: 'pv-open' }),
+      foot: btn('Download', { v: 'ghost', icon: 'download', act: 'pv-download', data: { id: d.id }, cls: 'pv-act' }) + (isAskable(d) ? btn('Ask about this document', { v: 'secondary', icon: 'ask', act: 'pv-ask', data: { id: d.id }, cls: 'pv-act' }) : '') + btn('Open full document', { v: 'primary', icon: 'arrow-up-right', act: 'pv-open' }),
       after: root => settle(root, d),
     };
   };
