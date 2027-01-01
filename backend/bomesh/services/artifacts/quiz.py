@@ -575,6 +575,30 @@ def question_key(text: str) -> str:
     return " ".join(text.split()).casefold()
 
 
+def asks_the_same(one: QuizQuestion, other: QuizQuestion) -> bool:
+    """Whether two questions, worded differently or not, test one fact: most of their words and
+    their right answer are the same. Questions of one pattern (the default mask of class B, of
+    class C) share words but not the answer."""
+    return _overlap(one.text, other.text) >= 0.5 and _same_answer(
+        one.options[one.answer], other.options[other.answer]
+    )
+
+
+def _words(text: str) -> set[str]:
+    # Split at spaces only: ``255.255.0.0`` and ``n + 1`` are told apart by their signs.
+    return {word.strip(".,;:?!()“”\"'") for word in question_key(text).split()} - {""}
+
+
+def _overlap(one: str, other: str) -> float:
+    a, b = _words(one), _words(other)
+    return len(a & b) / len(a | b) if a | b else 0.0
+
+
+def _same_answer(one: str, other: str) -> bool:
+    a, b = _words(one), _words(other)
+    return bool(a and b) and (a <= b or b <= a or _overlap(one, other) >= 0.6)
+
+
 # -- Canonical Markdown -------------------------------------------------------------------------
 
 
@@ -825,6 +849,7 @@ __all__ = [
     "link_labels",
     "parse_questions",
     "planned",
+    "asks_the_same",
     "question_key",
     "read_quiz",
     "reader_href",

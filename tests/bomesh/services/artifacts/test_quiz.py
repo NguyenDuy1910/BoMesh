@@ -18,6 +18,7 @@ from bomesh.services.artifacts.quiz import (
     QuizSettings,
     QuizSource,
     arrange,
+    asks_the_same,
     choose_passages,
     link_labels,
     parse_questions,
@@ -314,6 +315,34 @@ def test_arranging_keeps_the_four_options_and_the_correct_one(options: tuple[str
         assert sorted(arranged.options) == sorted(options)
         assert arranged.options[arranged.answer] == options[answer]
         assert replace(arranged, options=options, answer=answer) == question
+
+
+@pytest.mark.parametrize(
+    ("one", "other", "same"),
+    [
+        # The fact of another question in other words.
+        (
+            ("Thông điệp dữ liệu có giá trị như loại hợp đồng nào?", "Hợp đồng bằng văn bản"),
+            ("Hợp đồng bằng thông điệp dữ liệu có giá trị như loại nào?", "Hợp đồng bằng văn bản"),
+            True,
+        ),
+        (
+            ("Người sử dụng lao động cung cấp thông tin như thế nào?", "Cung cấp trung thực, đầy đủ"),
+            ("Người sử dụng lao động phải cung cấp thông tin như thế nào?", "Trung thực"),
+            True,
+        ),
+        # One pattern, two facts; and one answer to two questions.
+        (("Mặt nạ mặc định của lớp C?", "255.255.255.0"), ("Mặt nạ mặc định của lớp B?", "255.255.0.0"), False),
+        (("Giao thức nào tìm địa chỉ MAC?", "ARP"), ("Bảng nào lưu cặp IP và MAC?", "ARP"), False),
+    ],
+)
+def test_questions_that_test_one_fact_are_told_from_ones_of_one_pattern(
+    one: tuple[str, str], other: tuple[str, str], same: bool
+) -> None:
+    def question(text: str, right: str) -> Any:
+        return _stored(text=text, options=("a", right, "c", "d"), answer=1)
+
+    assert asks_the_same(question(*one), question(*other)) is same
 
 
 def test_the_same_question_always_gets_the_same_option_order() -> None:
